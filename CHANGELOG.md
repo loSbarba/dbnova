@@ -10,16 +10,14 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+## [0.8.1] - 2026-11-23
+
 ### Miglioramenti
-- Le pagine delle versioni su GitHub riportano l'elenco completo delle modifiche e le istruzioni
-  di installazione per Windows, macOS e Linux.
 - Le Preferenze sono divise in sezioni (Generale, Formattazione, Schede, Cronologia, Protezioni,
   Password), scelte dall'elenco a sinistra.
-- Nella finestra per una nuova connessione MongoDB non è più segnato come "nuovo": resta
-  l'indicazione delle versioni supportate (2.6+).
-- Nella finestra per una nuova connessione non compaiono più IBM Db2, DuckDB, Snowflake, H2 e
-  Firebird, che non saranno supportati a breve. Restano "in arrivo" Oracle, Cassandra,
-  Elasticsearch e Redis.
+- Finestra per una nuova connessione più ordinata: tra i database "in arrivo" restano solo quelli
+  previsti (Oracle, Cassandra, Elasticsearch e Redis) e MongoDB mostra solo le versioni
+  supportate (2.6+).
 
 ### Correzioni
 - Le Preferenze non escono più dallo schermo: prima, con la finestra di Dbnova bassa, la parte
