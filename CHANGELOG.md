@@ -17,6 +17,9 @@ Le versioni pubblicate si scaricano da
   Password), scelte dall'elenco a sinistra.
 - Nella finestra per una nuova connessione MongoDB non è più segnato come "nuovo": resta
   l'indicazione delle versioni supportate (2.6+).
+- Nella finestra per una nuova connessione non compaiono più IBM Db2, DuckDB, Snowflake, H2 e
+  Firebird, che non saranno supportati a breve. Restano "in arrivo" Oracle, Cassandra,
+  Elasticsearch e Redis.
 
 ### Correzioni
 - Le Preferenze non escono più dallo schermo: prima, con la finestra di Dbnova bassa, la parte

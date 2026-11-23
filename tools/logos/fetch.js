@@ -14,11 +14,11 @@ const si = JSON.parse(fs.readFileSync(siData, "utf8"));
 const MAP = {
   sqlite: ["si", "sqlite"], postgres: ["si", "postgresql"], mysql: ["si", "mysql"], mariadb: ["si", "mariadb"],
   mongodb: ["si", "mongodb"], timescale: ["si", "timescale"], cockroach: ["si", "cockroachlabs"], tidb: ["si", "tidb"],
-  duckdb: ["si", "duckdb"], snowflake: ["si", "snowflake"], redis: ["si", "redis"], cassandra: ["si", "apachecassandra"],
-  elastic: ["si", "elasticsearch"], h2: ["si", "h2database"], neon: ["si", "neon"], supabase: ["si", "supabase"],
+  redis: ["si", "redis"], cassandra: ["si", "apachecassandra"],
+  elastic: ["si", "elasticsearch"], neon: ["si", "neon"], supabase: ["si", "supabase"],
   cratedb: ["si", "cratedb"], planetscale: ["si", "planetscale"], singlestore: ["si", "singlestore"], doris: ["si", "apachedoris"],
   oceanbase: ["si", "oceanbase"], "clickhouse-my": ["si", "clickhouse"], ferretdb: ["si", "ferretdb"],
-  sqlserver: ["dev", "microsoftsqlserver"], oracle: ["dev", "oracle"], firebird: ["dev", "firebird"],
+  sqlserver: ["dev", "microsoftsqlserver"], oracle: ["dev", "oracle"],
   yugabyte: ["dev", "yugabytedb"], azuresql: ["dev", "azuresqldatabase"], cosmos: ["dev", "cosmosdb"],
 };
 

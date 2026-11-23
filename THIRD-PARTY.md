@@ -24,11 +24,8 @@ marchio indicato dalla raccolta stessa.
 | ClickHouse | Simple Icons 16.38.0 | CC0-1.0 | clickhouse (colore #FFCC01) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/clickhouse.svg |
 | CockroachDB | Simple Icons 16.38.0 | CC0-1.0 | cockroachlabs (colore #6933FF) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/cockroachlabs.svg |
 | CrateDB | Simple Icons 16.38.0 | CC0-1.0 | cratedb (colore #009DC7) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/cratedb.svg |
-| DuckDB | Simple Icons 16.38.0 | CC0-1.0 | duckdb (colore #FFF000) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/duckdb.svg |
 | Elasticsearch | Simple Icons 16.38.0 | CC0-1.0 | elasticsearch (colore #005571) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/elasticsearch.svg |
 | FerretDB | Simple Icons 16.38.0 | CC0-1.0 | ferretdb (colore #042133) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/ferretdb.svg |
-| Firebird | Devicon 2.18.0 | MIT | firebird-original | https://cdn.jsdelivr.net/npm/devicon@2.18.0/icons/firebird/firebird-original.svg |
-| H2 | Simple Icons 16.38.0 | CC0-1.0 | h2database (colore #09476B) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/h2database.svg |
 | MariaDB | Simple Icons 16.38.0 | CC0-1.0 | mariadb (colore #003545) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/mariadb.svg |
 | MongoDB | Simple Icons 16.38.0 | CC0-1.0 | mongodb (colore #47A248) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/mongodb.svg |
 | MySQL | Simple Icons 16.38.0 | CC0-1.0 | mysql (colore #4479A1) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/mysql.svg |
@@ -39,7 +36,6 @@ marchio indicato dalla raccolta stessa.
 | PostgreSQL | Simple Icons 16.38.0 | CC0-1.0 | postgresql (colore #4169E1) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/postgresql.svg |
 | Redis | Simple Icons 16.38.0 | CC0-1.0 | redis (colore #FF4438) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/redis.svg |
 | SingleStore | Simple Icons 16.38.0 | CC0-1.0 | singlestore (colore #AA00FF) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/singlestore.svg |
-| Snowflake | Simple Icons 16.38.0 | CC0-1.0 | snowflake (colore #29B5E8) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/snowflake.svg |
 | SQL Server | Devicon 2.18.0 | MIT | microsoftsqlserver-original | https://cdn.jsdelivr.net/npm/devicon@2.18.0/icons/microsoftsqlserver/microsoftsqlserver-original.svg |
 | SQLite | Simple Icons 16.38.0 | CC0-1.0 | sqlite (colore #003B57) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/sqlite.svg |
 | Supabase | Simple Icons 16.38.0 | CC0-1.0 | supabase (colore #3FCF8E) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/supabase.svg |
@@ -47,7 +43,7 @@ marchio indicato dalla raccolta stessa.
 | TimescaleDB | Simple Icons 16.38.0 | CC0-1.0 | timescale (colore #FDB515) | https://cdn.jsdelivr.net/npm/simple-icons@16.38.0/icons/timescale.svg |
 | YugabyteDB | Devicon 2.18.0 | MIT | yugabytedb-original | https://cdn.jsdelivr.net/npm/devicon@2.18.0/icons/yugabytedb/yugabytedb-original.svg |
 
-I database senza un logo in queste raccolte (Amazon Redshift, Aurora, DocumentDB, IBM Db2,
+I database senza un logo in queste raccolte (Amazon Redshift, Aurora, DocumentDB,
 Greenplum, Citus, QuestDB, Materialize, RisingWave, Percona, StarRocks, Manticore, File CSV)
 mantengono il riquadro con la sigla, disegnato da Dbnova.
 

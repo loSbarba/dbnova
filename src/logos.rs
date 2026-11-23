@@ -25,13 +25,9 @@ const FILES: &[(&str, &[u8])] = &[
     ("cockroach", include_bytes!("../assets/logos/cockroach.png")),
     ("tidb", include_bytes!("../assets/logos/tidb.png")),
     ("oracle", include_bytes!("../assets/logos/oracle.png")),
-    ("duckdb", include_bytes!("../assets/logos/duckdb.png")),
-    ("snowflake", include_bytes!("../assets/logos/snowflake.png")),
     ("redis", include_bytes!("../assets/logos/redis.png")),
     ("cassandra", include_bytes!("../assets/logos/cassandra.png")),
     ("elastic", include_bytes!("../assets/logos/elastic.png")),
-    ("h2", include_bytes!("../assets/logos/h2.png")),
-    ("firebird", include_bytes!("../assets/logos/firebird.png")),
     ("yugabyte", include_bytes!("../assets/logos/yugabyte.png")),
     ("neon", include_bytes!("../assets/logos/neon.png")),
     ("supabase", include_bytes!("../assets/logos/supabase.png")),
@@ -170,7 +166,7 @@ mod tests {
     #[test]
     fn light_logos_get_a_dark_tile() {
         let get = |id: &str| image::load_from_memory(FILES.iter().find(|f| f.0 == id).unwrap().1).unwrap().to_rgba8();
-        assert!(brightness(&get("duckdb")) > 0.7);
+        assert!(brightness(&get("clickhouse-my")) > 0.7);
         assert!(brightness(&get("mariadb")) < 0.7);
         assert!(brightness(&get("postgres")) < 0.7);
     }

@@ -5,8 +5,8 @@ const [input, output] = process.argv.slice(2);
 const logos = JSON.parse(fs.readFileSync(input, "utf8"));
 const drivers = {
   sqlite: "SQLite", postgres: "PostgreSQL", mysql: "MySQL", mariadb: "MariaDB", mongodb: "MongoDB", sqlserver: "SQL Server",
-  timescale: "TimescaleDB", cockroach: "CockroachDB", tidb: "TiDB", oracle: "Oracle", duckdb: "DuckDB", snowflake: "Snowflake",
-  redis: "Redis", cassandra: "Cassandra", elastic: "Elasticsearch", h2: "H2", firebird: "Firebird", yugabyte: "YugabyteDB",
+  timescale: "TimescaleDB", cockroach: "CockroachDB", tidb: "TiDB", oracle: "Oracle",
+  redis: "Redis", cassandra: "Cassandra", elastic: "Elasticsearch", yugabyte: "YugabyteDB",
   neon: "Neon", supabase: "Supabase", cratedb: "CrateDB", planetscale: "PlanetScale", singlestore: "SingleStore",
   doris: "Apache Doris", oceanbase: "OceanBase", "clickhouse-my": "ClickHouse", azuresql: "Azure SQL Database",
   cosmos: "Azure Cosmos DB", ferretdb: "FerretDB",
@@ -36,7 +36,7 @@ for (const l of [...logos].sort((a, b) => (drivers[a.id] || a.id).localeCompare(
   md += `| ${drivers[l.id] || l.id} | ${l.collection} ${l.version} | ${l.license} | ${icon} | ${l.url} |\n`;
 }
 md += `
-I database senza un logo in queste raccolte (Amazon Redshift, Aurora, DocumentDB, IBM Db2,
+I database senza un logo in queste raccolte (Amazon Redshift, Aurora, DocumentDB,
 Greenplum, Citus, QuestDB, Materialize, RisingWave, Percona, StarRocks, Manticore, File CSV)
 mantengono il riquadro con la sigla, disegnato da Dbnova.
 
