@@ -1,0 +1,81 @@
+# Registro delle modifiche
+
+Qui ci sono tutte le modifiche di Dbnova che si notano usando l'app, dalla più recente.
+Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e le versioni seguono il
+[versionamento semantico](https://semver.org/lang/it/). Le scorciatoie sono indicate con Ctrl: su
+macOS si usa Cmd.
+
+Le versioni pubblicate si scaricano da
+[loSbarba/dbnova-releases](https://github.com/loSbarba/dbnova-releases/releases).
+
+## [Non rilasciato]
+
+## [0.8.0] - 2026-11-22
+
+### Novità
+- Formattazione dell'SQL (Ctrl+Maiusc+F).
+- Snippet: frammenti di codice da riusare negli editor.
+- Cronologia delle query (Ctrl+Maiusc+H).
+- Palette comandi (Ctrl+P) per trovare ed eseguire qualsiasi azione dei menu.
+- Connessioni tramite tunnel SSH.
+- Aiuto > Copia diagnostica, per segnalare un problema senza dati personali.
+
+### Miglioramenti
+- Su Debian e Ubuntu gli aggiornamenti usano il pacchetto .deb.
+- "Apri editor SQL" (F3) riapre l'editor della connessione, distinto da "Nuovo script SQL" (Ctrl+]).
+- Esegui e Formatta sono attivi solo quando si è in un editor.
+
+## [0.7.1] - 2026-11
+
+### Miglioramenti
+- Nomi lunghi leggibili anche nel diagramma e nell'autocompletamento.
+- Le tabelle SQL si aprono nella vista a griglia.
+- L'ambiente di ogni connessione è indicato da un'etichetta invece che da un pallino.
+
+## [0.7.0] - 2026-11
+
+### Novità
+- Creazione e modifica di tabelle, indici, chiavi esterne, viste, schemi, database e collezioni
+  MongoDB, con l'anteprima dell'SQL prima di applicare.
+- Nuova finestra Informazioni.
+
+## [0.6.1] - 2026-11
+
+### Novità
+- Le licenze delle librerie di terze parti si leggono nell'app.
+
+### Correzioni
+- Connessioni a localhost funzionanti anche con i database in Docker.
+- Messaggi di errore in italiano.
+- Riconnessione automatica se il database si spegne e torna disponibile.
+
+### Sicurezza
+- Verifica dei certificati TLS attiva in modo predefinito.
+- Escape corretto delle stringhe in PostgreSQL.
+- Nessun crash con server MongoDB malevoli.
+
+## [0.6.0] - 2026-11
+
+### Novità
+- Ambiente per ogni connessione (produzione, test…).
+- Connessioni in sola lettura e conferma prima delle istruzioni rischiose.
+- Ripristino delle schede aperte all'avvio.
+- Annullamento delle query e limite di tempo.
+- Import delle connessioni da DBeaver.
+- Tema automatico, chiaro o scuro come il sistema.
+
+## [0.5.x] - 2026-11
+
+### Novità
+- Password cifrate, cartelle per le connessioni, export/import in file .dbnova, nomi lunghi
+  leggibili ed esito chiaro del test di connessione.
+
+## [0.4.x] - 2026-11
+
+### Novità
+- Versioni per macOS e Linux e loghi dei database.
+
+## [0.3.x] - 2026-11
+
+### Novità
+- Aggiornamento automatico e log; corretto il crash all'avvio con alcuni driver grafici Intel.
