@@ -1,0 +1,132 @@
+# Come si comporta Dbnova
+
+Questo documento descrive il comportamento di Dbnova che non si vede subito dal codice: le
+impostazioni predefinite, i protocolli usati, le versioni dei server su cui è stato provato e le
+scelte fatte (con i compromessi).
+
+Per l'organizzazione dell'interfaccia (menu, albero delle connessioni, procedura guidata) Dbnova
+si ispira a DBeaver Community.
+
+## Avvio e opzioni della riga di comando — `src/launch.rs`
+- Opzioni proprie: `--screenshot <file.png>` (salva una schermata e chiude) e `--demo <nome>`
+  (apre una situazione di esempio, per le prove e gli screenshot).
+- Per compatibilità con il launcher Eclipse, Dbnova accetta anche alcune sue opzioni, così
+  collegamenti e file `.ini` già pronti continuano a funzionare:
+  - gli argomenti in più si leggono da `<nome del programma>.ini` accanto all'eseguibile (uno per
+    riga), oppure dal file indicato con `--launcher.ini <file>`, e vanno **prima** di quelli della
+    riga di comando;
+  - il nome del programma (titolo della finestra) è il nome dell'eseguibile senza estensione con
+    l'iniziale maiuscola, oppure quello dato con `-name <titolo>`;
+  - con `--launcher.suppressErrors` gli errori di avvio vanno su stderr invece che in una finestra;
+  - `--launcher.library <percorso>` e `-protect <valore>` sono accettate e ignorate; tutto quello che segue `-vmargs` era
+    destinato a una macchina virtuale Java ed è ignorato.
+
+## Impostazioni predefinite delle connessioni
+| Database | Modello dell'indirizzo | Porta | Utente | Database |
+|---|---|---|---|---|
+| MySQL | `mysql://{host}[:{port}]/[{database}]` | 3306 | root | – |
+| MariaDB | `mariadb://{host}[:{port}]/[{database}]` | 3306 | root | – |
+| PostgreSQL | `postgresql://{host}[:{port}]/[{database}]` | 5432 | postgres | postgres |
+| SQLite | `sqlite:{file}` | – | – | – |
+| SQL Server | `sqlserver://{host}[:{port}][;databaseName={database}]` | 1433 | sa | master |
+| MongoDB | `mongodb://{host}[:{port}]/[{database}]` | 27017 | – | admin (database di autenticazione) |
+
+La scheda "Principale" della procedura guidata mostra l'anteprima dell'indirizzo con `{host}`,
+`{port}` e `{database}` compilati.
+
+Altri valori predefiniti:
+- l'editor dei dati legge le prime 200 righe;
+- le istruzioni SQL sono separate da `;`, e anche una riga vuota chiude un'istruzione;
+- tempo massimo per stabilire la connessione: 10 secondi;
+- al primo avvio viene creato un piccolo database SQLite di esempio, che si apre espanso quando è
+  l'unica connessione.
+
+## Database SQL
+- Provati su server reali: PostgreSQL 9.6 e 17, MySQL 5.7 e 8.4, MariaDB 10.3, SQL Server 2017 e
+  2022 (connessione, navigazione, lettura, filtri, salvataggio delle modifiche, annullamento in
+  caso di errore).
+- Albero di un server: Databases, Users (Crea nuovo user / Elimina user), Administer > Session
+  Manager, System Info > Session/Global Status, Session/Global Variables, Engines, Charsets,
+  User Privileges, Plugin (MySQL; PostgreSQL e SQL Server hanno le loro voci).
+- Dashboard di ogni connessione: sessioni attive/inattive/totali, transazioni al secondo (MongoDB:
+  operazioni al secondo), I/O dei blocchi al secondo (MongoDB: rete), campionati ogni secondo,
+  ultimi 120 campioni. Provata su PostgreSQL 9.6/17, MySQL 8.4, MariaDB 10.3, SQL Server 2022,
+  MongoDB 4.4/9.0.
+
+## MongoDB
+- Trasporto: il driver ufficiale per Rust (3.10) accetta solo le versioni del protocollo da 9 a
+  29 (`DRIVER_MIN_WIRE_VERSION` / `DRIVER_MAX_WIRE_VERSION` nel suo `sdam/description/server.rs`),
+  cioè MongoDB da 4.4 a 8.x/9.0. Per i server singoli fuori da questo intervallo Dbnova usa un
+  client di protocollo proprio (`src/db/mongo_wire.rs`): OP_MSG dal protocollo 6 (3.6+), OP_QUERY
+  sotto; `find` con query semplici prima della 3.2 (protocollo < 4); elenchi di collezioni e indici
+  da `system.namespaces`/`system.indexes` sulla 2.6; accesso SCRAM-SHA-256 (protocollo ≥ 7),
+  SCRAM-SHA-1 (protocollo ≥ 3), MONGODB-CR.
+- Provato su server reali: 3.2, 3.4, 3.6, 4.0, 4.4, 9.0.8. La 2.6 e la 3.0 sono implementate ma
+  non provate.
+- La versione mostrata viene dal comando `buildInfo`. Comandi in stile shell: `show dbs`,
+  `show collections`, `db.<coll>.find(filtro, proiezione)`, `.sort()`, `.limit()`, `.skip()`,
+  `countDocuments`, `aggregate`, `insertOne/insertMany`, `updateOne/updateMany`,
+  `deleteOne/deleteMany`, `db.runCommand(...)`, `db.getCollectionNames()`, `db.version()`.
+  I server vecchi usano SCRAM-SHA-1, quelli nuovi SCRAM-SHA-256: la procedura guidata permette di
+  scegliere.
+- Viste dei documenti: ogni collezione si apre come Elenco (schede con oggetti e array che si
+  aprono), JSON (testo colorato) o Tabella; l'ultima scelta viene ricordata (`mongo_view` in
+  `connections.json`). Un documento si modifica come JSON (anche con la sintassi della shell) e si
+  salva sostituendolo per `_id`; `_id` non si può cambiare; «Clona» inserisce un nuovo documento con gli stessi campi, senza `_id`;
+  Elimina chiede conferma sulla scheda. Gli interi a 64 bit restano `{"$numberLong": …}`, così un
+  documento salvato mantiene i suoi tipi. Provato su MongoDB 4.4 e 9.0.8.
+
+## Tunnel SSH — `src/db/ssh.rs`
+- Libreria: `russh` 0.65 senza il backend predefinito `aws-lc-rs` (richiede cmake/NASM):
+  compilata con `ring`, `rsa`, `flate2`; tutto in Rust, nessun pacchetto di sistema; su Windows
+  include il supporto a Pageant. Dipende da `ssh-key` **0.7.0-rc** (una pre-release): la versione
+  esatta è fissata da `Cargo.lock`, quindi va aggiornata solo di proposito, rilanciando poi i test
+  SSH.
+- Come `ssh -L`: accesso al server SSH, ascolto su `127.0.0.1:<porta libera>`, ogni connessione lì
+  diventa un canale `direct-tcpip` verso host:porta del database *come li vede il server SSH*.
+  `db::open` apre prima il tunnel, poi il driver con `ConnectionConfig::via` = l'indirizzo locale;
+  la sessione (`Tunneled`) possiede il tunnel, quindi riconnessioni, connessioni di KILL/annullamento
+  e le connessioni per database di PostgreSQL passano tutte da lì, e una nuova sessione apre un
+  nuovo tunnel.
+- Keepalive ogni 15 s, la connessione si chiude dopo 3 risposte mancate; un tunnel chiuso fa
+  fallire il `ping` con un errore di "connessione chiusa", che il worker tratta come una
+  connessione caduta (stato, riconnessione automatica, tunnel compreso).
+- TLS mantiene il nome reale del database: PostgreSQL riceve `host` = nome reale + `hostaddr`/porta
+  del tunnel; SQL Server (tiberius) riceve il flusso TCP del tunnel con il nome reale nella
+  configurazione; MongoDB: il TLS lo fa il tunnel (rustls, nome reale, file CA / certificato fissato
+  / "accetta qualsiasi" come configurato) e il driver parla in chiaro con 127.0.0.1, quindi MongoDB
+  attraverso un tunnel è un solo server (niente `mongodb+srv://`, niente replica set).
+- **Compromesso per MySQL (accettato)**: alla libreria `mysql` non si può dare un nome TLS diverso
+  dall'indirizzo a cui si collega. Attraverso il tunnel il certificato viene prima letto dallo
+  stesso tunnel e il suo nome controllato rispetto all'host reale (`tls::check_name_via`,
+  rustls-webpki); poi il driver si collega senza il controllo del dominio, ma verificando comunque
+  la catena. Tra le due connessioni c'è un istante in cui il certificato potrebbe cambiare.
+- Chiave del server: prima l'impronta salvata nella connessione (`ssh.host_key`, il formato
+  `SHA256:…` di OpenSSH); senza, il known_hosts dell'utente (`%USERPROFILE%\.ssh\known_hosts` su
+  Windows, `~/.ssh/known_hosts` altrove; solo letto, mai scritto): nomi cifrati `|1|salt|hash`
+  (HMAC-SHA1), `[host]:porta` per porte diverse dalla 22, modelli `*`/`?`, negazioni `!`,
+  `@revoked`; le righe `@cert-authority` sono saltate. Chiave sconosciuta → finestra con tipo e
+  impronta, salvata alla conferma; una chiave diversa dello stesso tipo (o revocata) → bloccato,
+  non viene inviato nulla (nemmeno il nome utente). L'impronta salvata si toglie solo con
+  "Dimentica chiave" (chiede conferma).
+- Accesso: password, file di chiave privata (OpenSSH o PEM, anche cifrati; i `.ppk` di PuTTY sono
+  rifiutati con le istruzioni per convertirli) o agente: la pipe di OpenSSH
+  `\\.\pipe\openssh-ssh-agent` e poi Pageant su Windows, `SSH_AUTH_SOCK` su macOS/Linux; vengono
+  provate tutte le chiavi dell'agente.
+- Segreti: la password / passphrase SSH è `#[serde(skip)]` (mai in `connections.json` né nei file
+  `.dbnova`, nemmeno in quelli protetti da password) e sta nell'archivio delle password come
+  `connessione-<id>-ssh` (`<id>-ssh` nel file di Linux). Del file di chiave si tiene solo il
+  percorso.
+- Export/import `.dbnova`: le impostazioni del tunnel e la chiave del server accettata viaggiano,
+  il segreto mai. Import da DBeaver: `configuration.handlers.ssh_tunnel` (nei file più vecchi
+  `handlers` accanto) quando è `enabled`: `properties.host`, `port`, `authType`
+  (PASSWORD/PUBLIC_KEY/AGENT), `keyPath`, `user` se scritto in chiaro (DBeaver di solito lo tiene
+  nelle sue credenziali cifrate: allora viene segnalato come mancante). Server intermedi
+  (`jumpServer.count`, `jumpServerN.host/port/name/authType/enabled`): le catene non sono
+  supportate, viene importato il primo server della catena e il riepilogo dell'import dice di
+  controllare la connessione. Due connessioni allo stesso host dietro server SSH diversi non sono
+  duplicati.
+- Errori per passaggio: "Server SSH non raggiungibile", "accesso rifiutato", "non permette di
+  inoltrare" (AllowTcpForwarding), "Server SSH raggiungibile, ma il database non risponde da lì",
+  poi gli errori del database. Provato con un server russh dentro i test (inoltro, accesso con
+  password e con chiave cifrata, chiave cambiata/sconosciuta, server fermato, TLS nel tunnel).

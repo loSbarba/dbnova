@@ -1,0 +1,70 @@
+[package]
+name = "dbnova"
+version = "0.8.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+base64 = "0.22"
+# buffers of PostgreSQL parameters (already used by the postgres client)
+bytes = "1"
+chrono = "0.4.45"
+dirs = "7.0.0"
+eframe = "0.37.0"
+egui = "0.37.0"
+egui_extras = "0.37.0"
+futures-util = "0.3.34"
+getrandom = "0.2"
+hmac = "0.13"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+md-5 = "0.11"
+mongodb = "3.10.1"
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
+native-tls = "0.2.18"
+pbkdf2 = "0.13"
+postgres = "0.19.14"
+# encryption of the Linux password file and of protected exports (already built for rustls)
+ring = "0.17"
+postgres-native-tls = "0.5.3"
+rfd = "0.18.0"
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+# SSH tunnel: pure Rust, ring for the cryptography (no cmake/NASM, no system packages); Pageant on Windows
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa", "flate2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# MySQL through an SSH tunnel: the certificate's name is checked here (already built for rustls)
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11"
+sha2 = "0.11"
+tiberius = { version = "0.13", default-features = false, features = ["tds73", "chrono", "native-tls"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+tokio-util = { version = "0.7.20", features = ["compat"] }
+# PostgreSQL with one pinned server certificate (already built for the MongoDB driver; ring, no new system packages)
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
+
+# Linux: OpenSSL is built into the program, so it runs whatever OpenSSL version the
+# distribution has (1.1 on older ones, 3 on Ubuntu 22.04+ / Debian 12+).
+[target.'cfg(target_os = "linux")'.dependencies]
+openssl = { version = "0.10", features = ["vendored"] }
+
+# Connection passwords in the system's own store: Windows Credential Manager, macOS Keychain.
+# Only native code, no system packages. Linux uses an encrypted file instead (no dbus needed).
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["apple-native"] }
+
+[profile.release]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[build-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }

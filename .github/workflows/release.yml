@@ -1,0 +1,233 @@
+# Rilascio di Dbnova: compila Windows, macOS e Linux e pubblica la release su
+# loSbarba/dbnova-releases (il repository pubblico da cui le app scaricano gli aggiornamenti).
+#
+# Rilascio vero: alza la versione in Cargo.toml, poi
+#     git tag -a vX.Y.Z -m "cosa cambia, in una frase per non tecnici"
+#     git push origin main vX.Y.Z
+# Il messaggio del tag diventa le note dell'aggiornamento e la descrizione della release.
+#
+# Prova (Actions > Rilascio > Run workflow): compila tutto e crea una release draft
+# "PROVA ..." con tag vX.Y.Z-prova-<run>, senza mai pubblicarla.
+#
+# Ordine: prepara (controlli, release draft) > windows, linux, macos in parallelo (ognuno carica
+# i suoi file nella draft) > pubblica (latest.json verificato, poi release pubblicata come latest).
+# Se un job fallisce la release resta draft (invisibile agli utenti): "Re-run failed jobs" la completa.
+# I file vanno direttamente nella release: niente "artifacts" di GitHub (la loro quota si esaurisce).
+# La cache di compilazione (Swatinem/rust-cache) usa la cache delle Actions, separata dagli artifacts.
+#
+# Serve il segreto RELEASES_TOKEN: token con "Contents: Read and write" solo su dbnova-releases.
+# I passaggi sono in .github/scripts/rilascio.sh.
+
+name: Rilascio
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Note per la release di prova (facoltative)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# una sola esecuzione alla volta per lo stesso tag (o ramo, per le prove)
+concurrency:
+  group: rilascio-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASES_REPO: loSbarba/dbnova-releases
+
+jobs:
+  prepara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.p.outputs.version }}
+      tag: ${{ steps.p.outputs.tag }}
+      prova: ${{ steps.p.outputs.prova }}
+      release_id: ${{ steps.p.outputs.release_id }}
+      notes: ${{ steps.p.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test di rilascio.sh (GitHub finto)
+        run: bash .github/scripts/rilascio-test.sh
+      - id: p
+        name: Controlli e release draft
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          NOTE_PROVA: ${{ inputs.note }}
+        run: bash .github/scripts/rilascio.sh prepara
+
+  windows:
+    needs: prepara
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      # Toolchain gnu come in locale (rust-toolchain.toml): solo con gnu build.rs mette nell'exe
+      # icona e informazioni di versione (windres). GCC, ar e windres vengono da MSYS2 UCRT64,
+      # lo stesso tipo di GCC di WinLibs UCRT; compilano anche il codice C di ring e SQLite.
+      - name: GCC (MSYS2 UCRT64)
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Toolchain Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --no-self-update
+          rustc -vV
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $paths = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          if (-not ($paths | Where-Object { Test-Path $_ })) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Installazione di Inno Setup non riuscita" }
+          }
+          $iscc = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe di Inno Setup 6 non trovato dopo l'installazione" }
+          Write-Host "Inno Setup: $iscc"
+
+      # cache per sistema e toolchain; se manca o non si ripristina si compila da zero
+      - name: Cache di compilazione
+        id: cache
+        continue-on-error: true
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
+          shared-key: windows-x86_64-pc-windows-gnu-ucrt64
+          cache-on-failure: true
+          cache-bin: false
+      - name: Compila e crea l'installer
+        shell: pwsh
+        env:
+          WINLIBS_BIN: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
+        run: |
+          $restored = Test-Path target
+          try {
+            .\build-installer.ps1
+          } catch {
+            # una cache rovinata non deve far fallire il rilascio: si riprova una volta da zero
+            if (-not $restored) { throw }
+            Write-Host "::warning::Compilazione non riuscita con la cache ($_): riprovo da zero"
+            Remove-Item -Recurse -Force target
+            .\build-installer.ps1
+          }
+      - name: Carica nella release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+        run: |
+          command -v jq >/dev/null || choco install jq -y --no-progress
+          bash .github/scripts/rilascio.sh carica "dist/Dbnova-Setup-$VERSION.exe"
+
+  linux:
+    needs: prepara
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # Debian 11: il programma gira anche su distribuzioni più vecchie (glibc 2.31+)
+    container: rust:1-bullseye
+    env:
+      # rust-toolchain.toml fissa la toolchain Windows; qui la normale stable
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pacchetti
+        run: |
+          # Il supporto di Debian 11 è finito: l'indice di bullseye-security elenca ancora i
+          # pacchetti ma i file sono stati tolti (404). Senza quella fonte apt usa l'archivio
+          # principale di Debian 11, che è completo.
+          grep -rl bullseye-security /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sed -i '/bullseye-security/d'
+          apt-get update -qq
+          apt-get install -y -qq pkg-config perl libfontconfig1-dev jq
+      - name: Cache di compilazione
+        id: cache
+        continue-on-error: true
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
+          shared-key: linux-x86_64-unknown-linux-gnu-bullseye
+          workspaces: ". -> target/linux"
+          cache-on-failure: true
+          cache-bin: false
+      - name: Compila
+        run: |
+          restored=false; [ -d target/linux ] && restored=true
+          if ! bash build-linux.sh; then
+            # una cache rovinata non deve far fallire il rilascio: si riprova una volta da zero
+            [ "$restored" = true ] || exit 1
+            echo "::warning::Compilazione non riuscita con la cache: riprovo da zero"
+            rm -rf target/linux
+            bash build-linux.sh
+          fi
+      - name: Carica nella release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+        run: |
+          bash .github/scripts/rilascio.sh carica \
+            "dist/Dbnova-$VERSION-linux-x86_64.tar.gz" "dist/dbnova_${VERSION}_amd64.deb"
+
+  macos:
+    needs: prepara
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache di compilazione
+        id: cache
+        continue-on-error: true
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
+          shared-key: macos-universal-apple-darwin
+          workspaces: ". -> target/macos"
+          cache-on-failure: true
+          cache-bin: false
+      - name: Compila (Apple Silicon + Intel in un solo programma)
+        run: |
+          restored=false; [ -d target/macos ] && restored=true
+          if ! bash build-macos.sh; then
+            # una cache rovinata non deve far fallire il rilascio: si riprova una volta da zero
+            [ "$restored" = true ] || exit 1
+            echo "::warning::Compilazione non riuscita con la cache: riprovo da zero"
+            rm -rf target/macos
+            bash build-macos.sh
+          fi
+      - name: Carica nella release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+        run: bash .github/scripts/rilascio.sh carica "dist/Dbnova-$VERSION-macos.dmg"
+
+  pubblica:
+    # parte solo se tutti e tre i sistemi sono riusciti
+    needs: [prepara, windows, linux, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: latest.json verificato e pubblicazione
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+          TAG: ${{ needs.prepara.outputs.tag }}
+          PROVA: ${{ needs.prepara.outputs.prova }}
+          NOTES: ${{ needs.prepara.outputs.notes }}
+        run: bash .github/scripts/rilascio.sh pubblica

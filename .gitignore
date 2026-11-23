@@ -1,0 +1,25 @@
+# compilazione e pacchetti
+/target/
+/dist/
+
+# screenshot e log di lavoro
+/shots/
+*.log
+build*.log
+
+# icone generate da build.rs a ogni compilazione
+/installer/app.ico
+/installer/app.png
+
+# impostazioni valide solo su un PC (percorsi del compilatore WinLibs ecc.)
+/.cargo/
+
+# file di sistema / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# impostazioni personali di Claude Code
+/.claude/settings.local.json
