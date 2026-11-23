@@ -1,4 +1,4 @@
-//! Start-up arguments. Besides Dbnova's own options (`--screenshot`, `--demo`), it accepts the
+//! Start-up arguments. Besides Dbnova's own options (`--screenshot`, `--demo`, `--size`), it accepts the
 //! options of the Eclipse launcher, so the same shortcuts and `.ini` files keep
 //! working (see MECHANICS.md):
 //! - extra arguments come from `<exe name>.ini` next to the program (or `--launcher.ini <file>`),
@@ -18,6 +18,8 @@ pub struct LaunchOptions {
     pub ini_used: Option<PathBuf>,
     /// Test aid: start with a screen open (`wizard`, `data`, `props`, `diagram`).
     pub demo: Option<String>,
+    /// Test aid: the window's starting size in points (`--size 900x560`).
+    pub size: Option<[f32; 2]>,
 }
 
 fn exe_path() -> Option<PathBuf> {
@@ -84,6 +86,9 @@ pub fn parse() -> LaunchOptions {
         } else if a == "--demo" && i + 1 < args.len() {
             opts.demo = Some(args[i + 1].clone());
             i += 1;
+        } else if a == "--size" && i + 1 < args.len() {
+            opts.size = parse_size(&args[i + 1]);
+            i += 1;
         } else if a == "--screenshot" && i + 1 < args.len() {
             opts.screenshot = Some(PathBuf::from(&args[i + 1]));
             i += 1;
@@ -99,6 +104,13 @@ pub fn parse() -> LaunchOptions {
     opts
 }
 
+/// "900x560" → [900, 560] (sizes below the window's minimum are left to the minimum).
+fn parse_size(s: &str) -> Option<[f32; 2]> {
+    let (w, h) = s.split_once(['x', 'X'])?;
+    let (w, h) = (w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?);
+    (w > 0.0 && h > 0.0).then_some([w, h])
+}
+
 /// Reports a start-up failure: a message box, or stderr with `--launcher.suppressErrors`.
 pub fn report_error(opts: &LaunchOptions, message: &str) {
     if opts.suppress_errors {
@@ -109,5 +121,19 @@ pub fn report_error(opts: &LaunchOptions, message: &str) {
             .set_description(message)
             .set_level(rfd::MessageLevel::Error)
             .show();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_size;
+
+    #[test]
+    fn window_size_from_the_command_line() {
+        assert_eq!(parse_size("900x560"), Some([900.0, 560.0]));
+        assert_eq!(parse_size("1600X900"), Some([1600.0, 900.0]));
+        assert_eq!(parse_size("900"), None);
+        assert_eq!(parse_size("0x560"), None);
+        assert_eq!(parse_size("ax560"), None);
     }
 }

@@ -162,9 +162,13 @@ fn field_label(ui: &mut Ui, p: &Palette, text: &str) {
 
 pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
     let mut action = WizardAction::None;
+    // as large as before (900 × 640) when the app window has room; smaller, the page shrinks
+    // (and scrolls) so that header and buttons stay inside the app window
+    let room = crate::theme::window_room(ctx);
+    let body_h = (room.y - 154.0).clamp(200.0, 520.0);
     let modal = egui::Modal::new(egui::Id::new("connection-wizard")).show(ctx, |ui| {
-        ui.set_width(900.0);
-        ui.set_min_height(640.0);
+        ui.set_width(room.x.min(900.0));
+        ui.set_min_height(body_h + 120.0);
         // header
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -188,7 +192,6 @@ pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
         });
         ui.add_space(8.0);
         ui.separator();
-        let body_h = 520.0;
         if w.step == 1 {
             step1(ui, w, p, body_h);
         } else {

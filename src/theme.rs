@@ -142,6 +142,13 @@ pub fn install_fonts(ctx: &egui::Context) {
 
 /// Shortcut text as the system writes it: "Ctrl+S" on Windows and Linux, "Cmd+S" on macOS
 /// (the keys themselves already follow the system: egui's COMMAND modifier).
+/// The room a window in the middle of Dbnova has for its content: the app window less a margin
+/// on every side, so it stays whole also at the smallest size (900×560).
+pub fn window_room(ctx: &egui::Context) -> egui::Vec2 {
+    let r = ctx.content_rect();
+    egui::vec2((r.width() - 48.0).max(300.0), (r.height() - 40.0).max(200.0))
+}
+
 pub fn kbd(text: &str) -> String {
     if cfg!(target_os = "macos") { text.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+") } else { text.to_string() }
 }

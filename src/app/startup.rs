@@ -117,6 +117,7 @@ impl App {
             shot_done: Arc::new(AtomicBool::new(false)),
             about_open: false,
             prefs_open: false,
+            prefs_section: 0,
             drivers_open: false,
             confirm_delete: None,
             pw_prompt: None,
@@ -475,9 +476,14 @@ impl App {
                 self.open_dbeaver_files(crate::dbeaver::files_in(&ws), vec![ws.clone()]);
             }
             // test aid: the Preferences window, with the theme set to follow the system
-            Some("prefs") => {
-                self.set_theme(ctx, "auto");
+            // ("prefs-cronologia", "prefs-password"… open that section; "…-dark" keeps the dark theme)
+            Some(v) if v == "prefs" || v.starts_with("prefs-") => {
+                if ctx.theme() != egui::Theme::Dark {
+                    self.set_theme(ctx, "auto");
+                }
                 self.prefs_open = true;
+                let want = v.trim_start_matches("prefs").trim_start_matches('-');
+                self.prefs_section = PREF_SECTIONS.iter().position(|s| s.to_lowercase().starts_with(want)).unwrap_or(0);
             }
             // test aid: a connection whose server was stopped while a query ran (the reply the
             // connection's thread sends when it can't reconnect)

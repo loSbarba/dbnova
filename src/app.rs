@@ -183,6 +183,8 @@ enum CancelWhy {
 
 /// The theme choices: (setting, label).
 const THEMES: &[(&str, &str)] = &[("chiaro", "Chiaro"), ("scuro", "Scuro"), ("auto", "Automatico (segui il sistema)")];
+/// The sections of Preferenze, in the list on the left.
+const PREF_SECTIONS: [&str; 6] = ["Generale", "Formattazione", "Schede", "Cronologia", "Protezioni", "Password"];
 
 /// An idle open connection is checked this often.
 const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(45);
@@ -440,6 +442,8 @@ pub struct App {
     shot_done: Arc<AtomicBool>,
     about_open: bool,
     prefs_open: bool,
+    /// the section shown in Preferenze (index in `PREF_SECTIONS`)
+    prefs_section: usize,
     drivers_open: bool,
     confirm_delete: Option<u64>,
     /// asking the password of a connection that doesn't save it: (connection, text, remember)

@@ -10,6 +10,13 @@ pub(super) fn elapsed_label(secs: f64) -> String {
     }
 }
 
+/// The part of a tall modal window above its buttons: it scrolls when the app window is too
+/// short for it, so the window stays inside and the buttons (`footer` points) stay visible.
+pub(super) fn modal_body<R>(ui: &mut Ui, footer: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let max = (theme::window_room(ui.ctx()).y - footer).max(120.0);
+    egui::ScrollArea::vertical().id_salt("modal-body").max_height(max).auto_shrink([false, true]).show(ui, add).inner
+}
+
 /// The colour of a connection (its environment's, or the one chosen), if any.
 pub(super) fn env_color(c: &ConnectionConfig) -> Option<Color32> {
     c.env_rgb().map(|[r, g, b]| Color32::from_rgb(r, g, b))

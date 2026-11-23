@@ -223,159 +223,204 @@ impl App {
         if self.prefs_open {
             let mut open = true;
             let mut theme_change: Option<&'static str> = None;
-            egui::Window::new("Preferenze").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Righe caricate per tabella / query:");
-                    if ui.add(egui::DragValue::new(&mut self.store.max_rows).range(10..=100_000)).changed() {
-                        self.store.save();
-                    }
-                    if ui.small_button("Predefinito (200)").clicked() {
-                        self.store.max_rows = model::DEFAULT_MAX_ROWS;
-                        self.store.save();
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Tema:");
-                    for (mode, label) in THEMES {
-                        if ui.radio(self.store.theme == *mode, *label).clicked() {
-                            theme_change = Some(mode);
-                        }
-                    }
-                });
-                if self.store.theme == "auto" {
-                    let now = match ctx.system_theme() {
-                        Some(egui::Theme::Dark) => "il sistema ora usa il tema scuro".to_string(),
-                        Some(egui::Theme::Light) => "il sistema ora usa il tema chiaro".to_string(),
-                        None => "il sistema non indica il suo tema: viene usato lo scuro".to_string(),
-                    };
-                    ui.label(RichText::new(format!("Cambia da solo quando cambia il tema del sistema ({now}).")).small().color(p.weak));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Limite di tempo per le query:");
-                    if ui.add(egui::DragValue::new(&mut self.store.query_timeout_secs).range(0..=86_400).suffix(" s")).changed() {
-                        self.store.save();
-                    }
-                    ui.label(RichText::new("0 = nessun limite · ogni connessione può averne uno suo").small().color(p.weak));
-                });
-                if ui
-                    .checkbox(&mut self.store.keepalive, "Controlla le connessioni aperte ogni 45 secondi")
-                    .on_hover_text("Una piccola richiesta alle connessioni inattive: se il database si è spento te ne accorgi subito, e alla prossima azione Dbnova si ricollega da solo")
-                    .changed()
-                {
-                    self.store.save();
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(RichText::new("Formattazione (Editor SQL > Formatta)").font(semibold(13.5)));
-                ui.horizontal(|ui| {
-                    ui.label("Parole chiave:");
-                    for (v, label) in [("maiuscole", "MAIUSCOLE"), ("minuscole", "minuscole"), ("invariate", "come sono scritte")] {
-                        if ui.radio(self.store.format_keywords == v, label).clicked() {
-                            self.store.format_keywords = v.into();
-                            self.store.save();
-                        }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Rientro:");
-                    for n in [2usize, 4] {
-                        if ui.radio(self.store.format_indent == n, format!("{n} spazi")).clicked() {
-                            self.store.format_indent = n;
-                            self.store.save();
-                        }
-                    }
-                });
-                ui.label(RichText::new("Nomi tra virgolette, backtick o parentesi quadre, stringhe e commenti non vengono mai cambiati.").small().color(p.weak));
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(RichText::new("Schede").font(semibold(13.5)));
-                if ui.checkbox(&mut self.store.restore_tabs, "Ripristina le schede all'avvio").changed() {
-                    self.store.save();
-                    if self.store.restore_tabs {
-                        self.session_last.clear();
-                    } else if self.session_enabled {
-                        crate::session::clear();
-                    }
-                }
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!(
-                            "L'SQL scritto nelle schede viene salvato sul disco in chiaro, in {} (mai password né risultati delle query).",
-                            crate::session::path().display()
-                        ))
-                        .small()
-                        .color(p.weak),
-                    )
-                    .wrap(),
-                );
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(RichText::new("Cronologia delle query").font(semibold(13.5)));
-                let mut keep_changed = false;
-                if ui.checkbox(&mut self.store.history_enabled, "Registra le query eseguite").on_hover_text(theme::kbd("Finestra > Cronologia (Ctrl+Maiusc+H)")).changed() {
-                    self.store.save();
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Conserva al massimo");
-                    keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(" giorni")).changed();
-                    ui.label("e");
-                    keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(" query")).changed();
-                    if ui.small_button("Predefinito").on_hover_text("90 giorni e 20.000 query").clicked() {
-                        self.store.history_days = model::HISTORY_DAYS;
-                        self.store.history_max = model::HISTORY_MAX_ENTRIES;
-                        keep_changed = true;
-                    }
-                });
-                ui.label(RichText::new("0 = nessun limite. Le query più vecchie vengono eliminate da sole.").small().color(p.weak));
-                if ui.checkbox(&mut self.store.history_skip_production, "Non registrare le query delle connessioni Produzione").changed() {
-                    self.store.save();
-                }
-                let where_ = self.history.path.as_ref().map(|f| format!("in {}", f.display())).unwrap_or_else(|| "(questa sessione la tiene solo in memoria)".into());
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!(
-                            "Il testo delle query viene salvato sul disco in chiaro, {where_}. Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
-                        ))
-                        .small()
-                        .color(p.weak),
-                    )
-                    .wrap(),
-                );
-                if keep_changed {
-                    self.store.save();
-                    let keep = self.store.history_keep();
-                    self.history.prune(keep);
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(RichText::new("Protezioni").font(semibold(13.5)));
-                if ui
-                    .checkbox(&mut self.store.confirm_risky, "Chiedi conferma prima delle istruzioni rischiose")
-                    .on_hover_text("UPDATE o DELETE senza WHERE, DROP e TRUNCATE; sulle connessioni Produzione ogni istruzione che modifica i dati")
-                    .changed()
-                {
-                    self.store.save();
-                }
-                ui.label(RichText::new("Le connessioni in sola lettura bloccano sempre le modifiche, anche con le conferme disattivate.").small().color(p.weak));
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(RichText::new("Password delle connessioni").font(semibold(13.5)));
-                ui.label(RichText::new(format!("Salvate cifrate in: {}. Il file delle impostazioni non contiene password.", crate::secrets::backend_label())).color(p.weak));
-                if crate::secrets::uses_file() {
-                    let has = crate::secrets::file_store().has_master();
-                    ui.horizontal(|ui| {
-                        ui.label(if has { "Protette da una password principale." } else { "Nessuna password principale." });
-                        let label = if has { "Cambia o togli…" } else { "Imposta una password principale…" };
-                        if ui.button(label).clicked() {
-                            if crate::secrets::file_store().is_locked() {
-                                self.unlock = Some((None, String::new(), None));
-                            } else {
-                                self.master_dlg = Some((String::new(), String::new(), None));
+            // as tall as the app window allows (with a margin): the title and its X always show and
+            // the section scrolls; the sections are listed on the left
+            let room = theme::window_room(ctx);
+            let size = vec2(room.x.min(760.0), (room.y - 94.0).clamp(160.0, 460.0));
+            egui::Window::new("Preferenze")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_pos(ctx.content_rect().center())
+                .pivot(egui::Align2::CENTER_CENTER)
+                .fixed_size(size)
+                .show(ctx, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(150.0);
+                            for (i, name) in PREF_SECTIONS.iter().enumerate() {
+                                let sel = self.prefs_section == i;
+                                let (rect, resp) = ui.allocate_exact_size(vec2(150.0, 28.0), Sense::click());
+                                if sel {
+                                    ui.painter().rect_filled(rect, CornerRadius::same(7), p.accent_soft);
+                                } else if resp.hovered() {
+                                    ui.painter().rect_filled(rect, CornerRadius::same(7), p.hover);
+                                }
+                                ui.painter().text(
+                                    rect.left_center() + vec2(10.0, 0.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    *name,
+                                    if sel { semibold(13.5) } else { FontId::proportional(13.5) },
+                                    if sel { p.accent } else { p.text },
+                                );
+                                if resp.clicked() {
+                                    self.prefs_section = i;
+                                }
                             }
-                        }
+                        });
+                        let (line, _) = ui.allocate_exact_size(vec2(9.0, size.y), Sense::hover());
+                        ui.painter().line_segment([line.center_top(), line.center_bottom()], Stroke::new(1.0, p.border));
+                        ui.vertical(|ui| {
+                            egui::ScrollArea::vertical().id_salt(("prefs", self.prefs_section)).max_height(size.y).auto_shrink([false, false]).show(ui, |ui| match self.prefs_section {
+                                0 => {
+                                    ui.label(RichText::new("Generale").font(semibold(13.5)));
+                                    ui.horizontal(|ui| {
+                                        ui.label("Righe caricate per tabella / query:");
+                                        if ui.add(egui::DragValue::new(&mut self.store.max_rows).range(10..=100_000)).changed() {
+                                            self.store.save();
+                                        }
+                                        if ui.small_button("Predefinito (200)").clicked() {
+                                            self.store.max_rows = model::DEFAULT_MAX_ROWS;
+                                            self.store.save();
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label("Tema:");
+                                        for (mode, label) in THEMES {
+                                            if ui.radio(self.store.theme == *mode, *label).clicked() {
+                                                theme_change = Some(mode);
+                                            }
+                                        }
+                                    });
+                                    if self.store.theme == "auto" {
+                                        let now = match ctx.system_theme() {
+                                            Some(egui::Theme::Dark) => "il sistema ora usa il tema scuro".to_string(),
+                                            Some(egui::Theme::Light) => "il sistema ora usa il tema chiaro".to_string(),
+                                            None => "il sistema non indica il suo tema: viene usato lo scuro".to_string(),
+                                        };
+                                        ui.label(RichText::new(format!("Cambia da solo quando cambia il tema del sistema ({now}).")).small().color(p.weak));
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.label("Limite di tempo per le query:");
+                                        if ui.add(egui::DragValue::new(&mut self.store.query_timeout_secs).range(0..=86_400).suffix(" s")).changed() {
+                                            self.store.save();
+                                        }
+                                        ui.label(RichText::new("0 = nessun limite · ogni connessione può averne uno suo").small().color(p.weak));
+                                    });
+                                    if ui
+                                        .checkbox(&mut self.store.keepalive, "Controlla le connessioni aperte ogni 45 secondi")
+                                        .on_hover_text("Una piccola richiesta alle connessioni inattive: se il database si è spento te ne accorgi subito, e alla prossima azione Dbnova si ricollega da solo")
+                                        .changed()
+                                    {
+                                        self.store.save();
+                                    }
+                                }
+                                1 => {
+                                    ui.label(RichText::new("Formattazione (Editor SQL > Formatta)").font(semibold(13.5)));
+                                    ui.horizontal(|ui| {
+                                        ui.label("Parole chiave:");
+                                        for (v, label) in [("maiuscole", "MAIUSCOLE"), ("minuscole", "minuscole"), ("invariate", "come sono scritte")] {
+                                            if ui.radio(self.store.format_keywords == v, label).clicked() {
+                                                self.store.format_keywords = v.into();
+                                                self.store.save();
+                                            }
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label("Rientro:");
+                                        for n in [2usize, 4] {
+                                            if ui.radio(self.store.format_indent == n, format!("{n} spazi")).clicked() {
+                                                self.store.format_indent = n;
+                                                self.store.save();
+                                            }
+                                        }
+                                    });
+                                    ui.label(RichText::new("Nomi tra virgolette, backtick o parentesi quadre, stringhe e commenti non vengono mai cambiati.").small().color(p.weak));
+                                }
+                                2 => {
+                                    ui.label(RichText::new("Schede").font(semibold(13.5)));
+                                    if ui.checkbox(&mut self.store.restore_tabs, "Ripristina le schede all'avvio").changed() {
+                                        self.store.save();
+                                        if self.store.restore_tabs {
+                                            self.session_last.clear();
+                                        } else if self.session_enabled {
+                                            crate::session::clear();
+                                        }
+                                    }
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(format!(
+                                                "L'SQL scritto nelle schede viene salvato sul disco in chiaro, in {} (mai password né risultati delle query).",
+                                                crate::session::path().display()
+                                            ))
+                                            .small()
+                                            .color(p.weak),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                                3 => {
+                                    ui.label(RichText::new("Cronologia delle query").font(semibold(13.5)));
+                                    let mut keep_changed = false;
+                                    if ui.checkbox(&mut self.store.history_enabled, "Registra le query eseguite").on_hover_text(theme::kbd("Finestra > Cronologia (Ctrl+Maiusc+H)")).changed() {
+                                        self.store.save();
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.label("Conserva al massimo");
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(" giorni")).changed();
+                                        ui.label("e");
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(" query")).changed();
+                                        if ui.small_button("Predefinito").on_hover_text("90 giorni e 20.000 query").clicked() {
+                                            self.store.history_days = model::HISTORY_DAYS;
+                                            self.store.history_max = model::HISTORY_MAX_ENTRIES;
+                                            keep_changed = true;
+                                        }
+                                    });
+                                    ui.label(RichText::new("0 = nessun limite. Le query più vecchie vengono eliminate da sole.").small().color(p.weak));
+                                    if ui.checkbox(&mut self.store.history_skip_production, "Non registrare le query delle connessioni Produzione").changed() {
+                                        self.store.save();
+                                    }
+                                    let where_ = self.history.path.as_ref().map(|f| format!("in {}", f.display())).unwrap_or_else(|| "(questa sessione la tiene solo in memoria)".into());
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(format!(
+                                                "Il testo delle query viene salvato sul disco in chiaro, {where_}. Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
+                                            ))
+                                            .small()
+                                            .color(p.weak),
+                                        )
+                                        .wrap(),
+                                    );
+                                    if keep_changed {
+                                        self.store.save();
+                                        let keep = self.store.history_keep();
+                                        self.history.prune(keep);
+                                    }
+                                }
+                                4 => {
+                                    ui.label(RichText::new("Protezioni").font(semibold(13.5)));
+                                    if ui
+                                        .checkbox(&mut self.store.confirm_risky, "Chiedi conferma prima delle istruzioni rischiose")
+                                        .on_hover_text("UPDATE o DELETE senza WHERE, DROP e TRUNCATE; sulle connessioni Produzione ogni istruzione che modifica i dati")
+                                        .changed()
+                                    {
+                                        self.store.save();
+                                    }
+                                    ui.label(RichText::new("Le connessioni in sola lettura bloccano sempre le modifiche, anche con le conferme disattivate.").small().color(p.weak));
+                                }
+                                5 => {
+                                    ui.label(RichText::new("Password delle connessioni").font(semibold(13.5)));
+                                    ui.label(RichText::new(format!("Salvate cifrate in: {}. Il file delle impostazioni non contiene password.", crate::secrets::backend_label())).color(p.weak));
+                                    if crate::secrets::uses_file() {
+                                        let has = crate::secrets::file_store().has_master();
+                                        ui.horizontal(|ui| {
+                                            ui.label(if has { "Protette da una password principale." } else { "Nessuna password principale." });
+                                            let label = if has { "Cambia o togli…" } else { "Imposta una password principale…" };
+                                            if ui.button(label).clicked() {
+                                                if crate::secrets::file_store().is_locked() {
+                                                    self.unlock = Some((None, String::new(), None));
+                                                } else {
+                                                    self.master_dlg = Some((String::new(), String::new(), None));
+                                                }
+                                            }
+                                        });
+                                    }
+                                }
+                                _ => {}
+                            });
+                        });
                     });
-                }
-            });
+                });
             if let Some(m) = theme_change {
                 self.set_theme(ctx, m);
             }

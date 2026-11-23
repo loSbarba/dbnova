@@ -13,6 +13,15 @@ Le versioni pubblicate si scaricano da
 ### Miglioramenti
 - Le pagine delle versioni su GitHub riportano l'elenco completo delle modifiche e le istruzioni
   di installazione per Windows, macOS e Linux.
+- Le Preferenze sono divise in sezioni (Generale, Formattazione, Schede, Cronologia, Protezioni,
+  Password), scelte dall'elenco a sinistra.
+
+### Correzioni
+- Le Preferenze non escono più dallo schermo: prima, con la finestra di Dbnova bassa, la parte
+  sulle password delle connessioni restava nascosta e non si poteva scorrere.
+- Con la finestra di Dbnova piccola, la finestra per una nuova connessione (con le sue schede) e
+  quelle di importazione ed esportazione restano intere: il contenuto scorre e i pulsanti si
+  vedono sempre. Anche l'editor della struttura di una tabella non esce più dalla sua scheda.
 
 ## [0.8.0] - 2026-11-22
 

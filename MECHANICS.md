@@ -8,8 +8,9 @@ Per l'organizzazione dell'interfaccia (menu, albero delle connessioni, procedura
 si ispira a DBeaver Community.
 
 ## Avvio e opzioni della riga di comando — `src/launch.rs`
-- Opzioni proprie: `--screenshot <file.png>` (salva una schermata e chiude) e `--demo <nome>`
-  (apre una situazione di esempio, per le prove e gli screenshot).
+- Opzioni proprie: `--screenshot <file.png>` (salva una schermata e chiude), `--demo <nome>`
+  (apre una situazione di esempio, per le prove e gli screenshot) e `--size <larghezza>x<altezza>`
+  (dimensione iniziale della finestra in punti, es. `900x560`, la minima).
 - Per compatibilità con il launcher Eclipse, Dbnova accetta anche alcune sue opzioni, così
   collegamenti e file `.ini` già pronti continuano a funzionare:
   - gli argomenti in più si leggono da `<nome del programma>.ini` accanto all'eseguibile (uno per

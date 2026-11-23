@@ -38,7 +38,7 @@ fn main() {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(title.clone())
-        .with_inner_size([1600.0, 900.0])
+        .with_inner_size(opts.size.unwrap_or([1600.0, 900.0]))
         .with_min_inner_size([900.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icon.png"))) {
         viewport = viewport.with_icon(icon);

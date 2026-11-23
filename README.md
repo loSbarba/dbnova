@@ -108,6 +108,7 @@ Opzioni utili:
 
 - `--screenshot <file.png>`: salva una schermata e chiude;
 - `--demo <nome>`: apre una situazione di esempio, per prove e screenshot;
+- `--size <larghezza>x<altezza>`: dimensione iniziale della finestra (es. `900x560`, la minima);
 - `DBNOVA_UPDATE_URL=<url>`: un altro manifesto degli aggiornamenti (per provare senza toccare la release pubblicata);
 - `WGPU_BACKEND=dx12|gl|vulkan`: forza il backend grafico. Su Windows il default è DX12 con OpenGL di riserva; Vulkan è escluso per un crash di alcuni driver Intel.
 

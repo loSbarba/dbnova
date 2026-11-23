@@ -1536,40 +1536,56 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
     let kind = ed.kind;
     let d = ed.dialect;
     let orig = ed.orig.clone();
-    // header: name and buttons
-    ui.horizontal(|ui| {
+    // header: name and buttons (when the tab is narrow the buttons go on their own lines, so
+    // nothing ends up outside the tab)
+    let narrow = ui.available_width() < 700.0;
+    let buttons = |ui: &mut Ui, ed: &mut Editor, save: &mut bool, reload: &mut bool| {
+        let dirty = ed.dirty();
+        let r = ui.add_enabled(editable && dirty, egui::Button::new(RichText::new(if ed.is_new() { "Crea tabella…" } else { "Salva…" }).color(Color32::WHITE)).fill(p.accent));
+        let r = match off {
+            Some(w) => r.on_disabled_hover_text(w),
+            None => r.on_disabled_hover_text("Nessuna modifica da salvare").on_hover_text("Mostra l'SQL prima di applicarlo"),
+        };
+        if r.clicked() {
+            *save = true;
+        }
+        if ui.add_enabled(dirty, egui::Button::new("Annulla modifiche")).clicked() {
+            match &orig {
+                Some(o) => ed.cur = o.clone(),
+                None => *reload = true,
+            }
+        }
+        if !ed.is_new() && ui.button("Ricarica").on_hover_text("Rilegge la struttura dal database").clicked() {
+            *reload = true;
+        }
+        if dirty {
+            ui.label(RichText::new(format!("● {} modifiche in sospeso", ed.changes())).color(p.folder));
+        }
+    };
+    let full_w = ui.available_width();
+    let row = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| if narrow { ui.horizontal_wrapped(|ui| add(ui)) } else { ui.horizontal(|ui| add(ui)) };
+    row(ui, &mut |ui: &mut Ui| {
         ui.label(RichText::new(if ed.is_new() { "Nuova tabella" } else { "Tabella" }).font(semibold(15.0)));
-        ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.name).desired_width(240.0).hint_text("nome della tabella"));
+        // a narrow tab puts the name under the title, as wide as there is room for
+        let name_w = if narrow { (full_w - 12.0).clamp(60.0, 240.0) } else { 240.0 };
+        ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.name).desired_width(name_w).hint_text("nome della tabella"));
+        if narrow {
+            return;
+        }
         if let Some(why) = off {
             ui.label(RichText::new(format!("🔒 {why}")).small().color(p.weak));
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let dirty = ed.dirty();
-            let r = ui.add_enabled(editable && dirty, egui::Button::new(RichText::new(if ed.is_new() { "Crea tabella…" } else { "Salva…" }).color(Color32::WHITE)).fill(p.accent));
-            let r = match off {
-                Some(w) => r.on_disabled_hover_text(w),
-                None => r.on_disabled_hover_text("Nessuna modifica da salvare").on_hover_text("Mostra l'SQL prima di applicarlo"),
-            };
-            if r.clicked() {
-                *save = true;
-            }
-            if ui.add_enabled(dirty, egui::Button::new("Annulla modifiche")).clicked() {
-                match &orig {
-                    Some(o) => ed.cur = o.clone(),
-                    None => *reload = true,
-                }
-            }
-            if !ed.is_new() && ui.button("Ricarica").on_hover_text("Rilegge la struttura dal database").clicked() {
-                *reload = true;
-            }
-            if dirty {
-                ui.label(RichText::new(format!("● {} modifiche in sospeso", ed.changes())).color(p.folder));
-            }
-        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| buttons(ui, ed, save, reload));
     });
+    if narrow {
+        if let Some(why) = off {
+            ui.add(egui::Label::new(RichText::new(format!("🔒 {why}")).small().color(p.weak)).wrap());
+        }
+        ui.horizontal_wrapped(|ui| buttons(ui, ed, save, reload));
+    }
     ui.add_space(6.0);
     // sections
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let counts = [ed.cur.columns.len(), ed.cur.indexes.len(), ed.cur.fks.len()];
         let labels = [format!("Colonne ({})", counts[0]), format!("Indici ({})", counts[1]), format!("Chiavi esterne ({})", counts[2]), "Opzioni".to_string(), "SQL".to_string()];
         for (i, l) in labels.iter().enumerate() {

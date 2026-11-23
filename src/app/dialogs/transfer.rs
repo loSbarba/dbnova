@@ -8,114 +8,116 @@ impl App {
             let total: usize = dlg.files.iter().map(|f| f.1.found.len()).sum();
             egui::Modal::new(egui::Id::new("dbeaver-import")).show(ctx, |ui| {
                 ui.set_width(700.0);
-                ui.label(RichText::new("Importa da DBeaver").font(semibold(17.0)));
-                if total == 0 && dlg.errors.is_empty() {
-                    ui.label(RichText::new("Nessuna connessione di DBeaver trovata. Ho cercato in:").color(p.text));
-                    for s in &dlg.searched {
-                        ui.label(RichText::new(s.display().to_string()).small().monospace().color(p.weak));
-                    }
-                    ui.label(RichText::new("Se DBeaver tiene il workspace altrove, scegli a mano il file data-sources.json (nella cartella .dbeaver del progetto).").color(p.weak));
-                } else {
-                    let files = dlg.files.len();
-                    ui.label(
-                        RichText::new(format!("{total} connessioni in {files} file di DBeaver. Scegli quali importare."))
-                            .color(p.weak),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new("Le password non vengono importate (DBeaver le tiene cifrate e non vengono lette): ti saranno chieste al primo collegamento, insieme al nome utente se manca, e potrai salvarle cifrate.")
-                                .small()
+                modal_body(ui, 50.0, |ui| {
+                    ui.label(RichText::new("Importa da DBeaver").font(semibold(17.0)));
+                    if total == 0 && dlg.errors.is_empty() {
+                        ui.label(RichText::new("Nessuna connessione di DBeaver trovata. Ho cercato in:").color(p.text));
+                        for s in &dlg.searched {
+                            ui.label(RichText::new(s.display().to_string()).small().monospace().color(p.weak));
+                        }
+                        ui.label(RichText::new("Se DBeaver tiene il workspace altrove, scegli a mano il file data-sources.json (nella cartella .dbeaver del progetto).").color(p.weak));
+                    } else {
+                        let files = dlg.files.len();
+                        ui.label(
+                            RichText::new(format!("{total} connessioni in {files} file di DBeaver. Scegli quali importare."))
                                 .color(p.weak),
-                        )
-                        .wrap(),
-                    );
-                }
-                for (f, e) in &dlg.errors {
-                    ui.label(RichText::new(format!("{}: {e}", f.display())).small().color(p.err));
-                }
-                ui.add_space(6.0);
-                let mut sel_all: Option<bool> = None;
-                ui.horizontal(|ui| {
-                    if total > 0 {
-                        if ui.small_button("Tutte").clicked() {
-                            sel_all = Some(true);
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new("Le password non vengono importate (DBeaver le tiene cifrate e non vengono lette): ti saranno chieste al primo collegamento, insieme al nome utente se manca, e potrai salvarle cifrate.")
+                                    .small()
+                                    .color(p.weak),
+                            )
+                            .wrap(),
+                        );
+                    }
+                    for (f, e) in &dlg.errors {
+                        ui.label(RichText::new(format!("{}: {e}", f.display())).small().color(p.err));
+                    }
+                    ui.add_space(6.0);
+                    let mut sel_all: Option<bool> = None;
+                    ui.horizontal(|ui| {
+                        if total > 0 {
+                            if ui.small_button("Tutte").clicked() {
+                                sel_all = Some(true);
+                            }
+                            if ui.small_button("Nessuna").clicked() {
+                                sel_all = Some(false);
+                            }
                         }
-                        if ui.small_button("Nessuna").clicked() {
-                            sel_all = Some(false);
+                        if ui.small_button("Scegli un file…").on_hover_text("Un data-sources.json di DBeaver scelto a mano").clicked() {
+                            pick = true;
+                        }
+                        let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
+                        if total > 0 {
+                            ui.label(RichText::new(format!("{n} selezionate")).color(p.weak));
+                        }
+                    });
+                    if let Some(v) = sel_all {
+                        for x in dlg.files.iter_mut().flat_map(|f| f.1.found.iter_mut()) {
+                            x.selected = v && x.conn.is_some();
                         }
                     }
-                    if ui.small_button("Scegli un file…").on_hover_text("Un data-sources.json di DBeaver scelto a mano").clicked() {
-                        pick = true;
-                    }
-                    let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
                     if total > 0 {
-                        ui.label(RichText::new(format!("{n} selezionate")).color(p.weak));
+                        // grouped by project, in the order found
+                        let mut projects: Vec<String> = Vec::new();
+                        for x in dlg.files.iter().flat_map(|f| f.1.found.iter()) {
+                            if !projects.contains(&x.project) {
+                                projects.push(x.project.clone());
+                            }
+                        }
+                        egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+                                for proj in &projects {
+                                    let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| &x.project == proj).count();
+                                    ui.horizontal(|ui| {
+                                        icons::icon(ui, Icon::Folder, &p, 14.0);
+                                        ui.label(RichText::new(format!("Progetto {proj}")).font(semibold(13.5)).color(p.text));
+                                        ui.label(RichText::new(format!("{n}")).small().color(p.weak));
+                                    });
+                                    for x in dlg.files.iter_mut().flat_map(|f| f.1.found.iter_mut()).filter(|x| &x.project == proj) {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(14.0);
+                                            let ok = x.conn.is_some();
+                                            ui.add_enabled(ok, egui::Checkbox::without_text(&mut x.selected));
+                                            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                                            if let Some(c) = &x.conn {
+                                                crate::logos::db_icon(ui.painter(), rect, c.driver(), &p, false);
+                                            }
+                                            ui.add(egui::Label::new(RichText::new(&x.name).font(semibold(13.0)).color(if ok { p.text } else { p.weak })).truncate());
+                                            if let Some((col, text)) = x.conn.as_ref().and_then(env_badge) {
+                                                badge(ui, col, &text);
+                                            }
+                                            if !ok {
+                                                ui.label(RichText::new("non supportata").small().color(p.err)).on_hover_text("Dbnova non apre ancora questo tipo di database: verrà saltata");
+                                            }
+                                            ui.label(RichText::new(&x.type_label).small().color(p.weak));
+                                            if !x.place.is_empty() {
+                                                ui.add(egui::Label::new(RichText::new(&x.place).small().color(p.weak)).truncate());
+                                            }
+                                        });
+                                        // already here: skip it (default) or import it anyway
+                                        if let (true, Some(d)) = (x.conn.is_some(), &x.duplicate_of) {
+                                            ui.horizontal(|ui| {
+                                                ui.add_space(62.0);
+                                                ui.label(RichText::new(format!("Già presente come «{d}»:")).small().color(p.folder));
+                                                egui::ComboBox::from_id_salt(("dbv-dup", &x.project, &x.name))
+                                                    .selected_text(if x.import_anyway { "Importa comunque" } else { "Salta" })
+                                                    .width(140.0)
+                                                    .show_ui(ui, |ui| {
+                                                        ui.selectable_value(&mut x.import_anyway, false, "Salta");
+                                                        ui.selectable_value(&mut x.import_anyway, true, "Importa comunque");
+                                                    });
+                                            });
+                                        }
+                                    }
+                                    ui.add_space(4.0);
+                                }
+                            });
+                        });
                     }
                 });
-                if let Some(v) = sel_all {
-                    for x in dlg.files.iter_mut().flat_map(|f| f.1.found.iter_mut()) {
-                        x.selected = v && x.conn.is_some();
-                    }
-                }
-                if total > 0 {
-                    // grouped by project, in the order found
-                    let mut projects: Vec<String> = Vec::new();
-                    for x in dlg.files.iter().flat_map(|f| f.1.found.iter()) {
-                        if !projects.contains(&x.project) {
-                            projects.push(x.project.clone());
-                        }
-                    }
-                    egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
-                            for proj in &projects {
-                                let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| &x.project == proj).count();
-                                ui.horizontal(|ui| {
-                                    icons::icon(ui, Icon::Folder, &p, 14.0);
-                                    ui.label(RichText::new(format!("Progetto {proj}")).font(semibold(13.5)).color(p.text));
-                                    ui.label(RichText::new(format!("{n}")).small().color(p.weak));
-                                });
-                                for x in dlg.files.iter_mut().flat_map(|f| f.1.found.iter_mut()).filter(|x| &x.project == proj) {
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(14.0);
-                                        let ok = x.conn.is_some();
-                                        ui.add_enabled(ok, egui::Checkbox::without_text(&mut x.selected));
-                                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                                        if let Some(c) = &x.conn {
-                                            crate::logos::db_icon(ui.painter(), rect, c.driver(), &p, false);
-                                        }
-                                        ui.add(egui::Label::new(RichText::new(&x.name).font(semibold(13.0)).color(if ok { p.text } else { p.weak })).truncate());
-                                        if let Some((col, text)) = x.conn.as_ref().and_then(env_badge) {
-                                            badge(ui, col, &text);
-                                        }
-                                        if !ok {
-                                            ui.label(RichText::new("non supportata").small().color(p.err)).on_hover_text("Dbnova non apre ancora questo tipo di database: verrà saltata");
-                                        }
-                                        ui.label(RichText::new(&x.type_label).small().color(p.weak));
-                                        if !x.place.is_empty() {
-                                            ui.add(egui::Label::new(RichText::new(&x.place).small().color(p.weak)).truncate());
-                                        }
-                                    });
-                                    // already here: skip it (default) or import it anyway
-                                    if let (true, Some(d)) = (x.conn.is_some(), &x.duplicate_of) {
-                                        ui.horizontal(|ui| {
-                                            ui.add_space(62.0);
-                                            ui.label(RichText::new(format!("Già presente come «{d}»:")).small().color(p.folder));
-                                            egui::ComboBox::from_id_salt(("dbv-dup", &x.project, &x.name))
-                                                .selected_text(if x.import_anyway { "Importa comunque" } else { "Salta" })
-                                                .width(140.0)
-                                                .show_ui(ui, |ui| {
-                                                    ui.selectable_value(&mut x.import_anyway, false, "Salta");
-                                                    ui.selectable_value(&mut x.import_anyway, true, "Importa comunque");
-                                                });
-                                        });
-                                    }
-                                }
-                                ui.add_space(4.0);
-                            }
-                        });
-                    });
-                }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
@@ -195,84 +197,86 @@ impl App {
             let mut reload = false;
             egui::Modal::new(egui::Id::new("import-data")).show(ctx, |ui| {
                 ui.set_width(720.0);
-                let mongo = im.kind == DriverKind::MongoDb;
-                let title = match (&im.new_coll, mongo) {
-                    (Some(_), true) => format!("Importa in una nuova raccolta di {}", im.target),
-                    (Some(_), false) => format!("Importa in una nuova tabella di {}", im.target),
-                    (None, _) => format!("Importa dati in {}", im.target),
-                };
-                ui.label(RichText::new(title).font(semibold(17.0)));
-                ui.add_space(8.0);
-                egui::Grid::new("import-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    ui.label(RichText::new("File:").color(p.weak));
-                    ui.add(egui::Label::new(im.file.display().to_string()).truncate());
-                    ui.end_row();
-                    ui.label(RichText::new("Formato:").color(p.weak));
-                    ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("import-format").selected_text(im.format.label()).width(280.0).show_ui(ui, |ui| {
-                            for f in [db::import::ImportFormat::Csv, db::import::ImportFormat::Json, db::import::ImportFormat::JsonLines] {
-                                if ui.selectable_value(&mut im.format, f, f.label()).changed() {
-                                    reload = true;
+                modal_body(ui, 50.0, |ui| {
+                    let mongo = im.kind == DriverKind::MongoDb;
+                    let title = match (&im.new_coll, mongo) {
+                        (Some(_), true) => format!("Importa in una nuova raccolta di {}", im.target),
+                        (Some(_), false) => format!("Importa in una nuova tabella di {}", im.target),
+                        (None, _) => format!("Importa dati in {}", im.target),
+                    };
+                    ui.label(RichText::new(title).font(semibold(17.0)));
+                    ui.add_space(8.0);
+                    egui::Grid::new("import-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                        ui.label(RichText::new("File:").color(p.weak));
+                        ui.add(egui::Label::new(im.file.display().to_string()).truncate());
+                        ui.end_row();
+                        ui.label(RichText::new("Formato:").color(p.weak));
+                        ui.horizontal(|ui| {
+                            egui::ComboBox::from_id_salt("import-format").selected_text(im.format.label()).width(280.0).show_ui(ui, |ui| {
+                                for f in [db::import::ImportFormat::Csv, db::import::ImportFormat::Json, db::import::ImportFormat::JsonLines] {
+                                    if ui.selectable_value(&mut im.format, f, f.label()).changed() {
+                                        reload = true;
+                                    }
                                 }
+                            });
+                            if im.format == db::import::ImportFormat::Csv && ui.checkbox(&mut im.empty_null, "Celle vuote = NULL").changed() {
+                                reload = true;
                             }
                         });
-                        if im.format == db::import::ImportFormat::Csv && ui.checkbox(&mut im.empty_null, "Celle vuote = NULL").changed() {
-                            reload = true;
+                        ui.end_row();
+                        if let Some(name) = &mut im.new_coll {
+                            ui.label(RichText::new(if mongo { "Nuova raccolta:" } else { "Nuova tabella:" }).color(p.weak));
+                            ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
+                            ui.end_row();
                         }
                     });
-                    ui.end_row();
-                    if let Some(name) = &mut im.new_coll {
-                        ui.label(RichText::new(if mongo { "Nuova raccolta:" } else { "Nuova tabella:" }).color(p.weak));
-                        ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(8.0);
-                match &im.data {
-                    Err(e) => {
-                        ui.label(RichText::new(format!("⚠ {e}")).color(p.err));
-                    }
-                    Ok(d) => {
-                        ui.label(RichText::new(format!("{} righe · {} colonne: {}", d.rows.len(), d.columns.len(), d.columns.join(", "))).color(p.text));
-                        ui.add_space(4.0);
-                        // the first rows, as they will be written
-                        egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            egui::ScrollArea::both().id_salt("import-preview").max_height(220.0).show(ui, |ui| {
-                                egui::Grid::new("import-preview-grid").striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
-                                    for c in &d.columns {
-                                        ui.label(RichText::new(c).font(semibold(12.5)));
-                                    }
-                                    ui.end_row();
-                                    for r in d.rows.iter().take(8) {
-                                        for v in r {
-                                            match v {
-                                                Some(s) => ui.label(RichText::new(s.chars().take(40).collect::<String>()).size(12.5)),
-                                                None => ui.label(RichText::new("[NULL]").italics().size(12.0).color(p.weak)),
-                                            };
+                    ui.add_space(8.0);
+                    match &im.data {
+                        Err(e) => {
+                            ui.label(RichText::new(format!("⚠ {e}")).color(p.err));
+                        }
+                        Ok(d) => {
+                            ui.label(RichText::new(format!("{} righe · {} colonne: {}", d.rows.len(), d.columns.len(), d.columns.join(", "))).color(p.text));
+                            ui.add_space(4.0);
+                            // the first rows, as they will be written
+                            egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                egui::ScrollArea::both().id_salt("import-preview").max_height(220.0).show(ui, |ui| {
+                                    egui::Grid::new("import-preview-grid").striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
+                                        for c in &d.columns {
+                                            ui.label(RichText::new(c).font(semibold(12.5)));
                                         }
                                         ui.end_row();
-                                    }
+                                        for r in d.rows.iter().take(8) {
+                                            for v in r {
+                                                match v {
+                                                    Some(s) => ui.label(RichText::new(s.chars().take(40).collect::<String>()).size(12.5)),
+                                                    None => ui.label(RichText::new("[NULL]").italics().size(12.0).color(p.weak)),
+                                                };
+                                            }
+                                            ui.end_row();
+                                        }
+                                    });
                                 });
                             });
-                        });
-                        let types;
-                        let note = if im.kind == DriverKind::MongoDb {
-                            "Ogni riga diventa un documento. I file JSON mantengono tipi e oggetti annidati."
-                        } else if im.new_coll.is_some() {
-                            let t = db::import::guess_types(im.kind, d);
-                            types = format!(
-                                "Verrà creata la tabella con queste colonne: {}. Se una riga non va bene non viene creato niente.",
-                                d.columns.iter().zip(&t).map(|(c, t)| format!("{c} ({t})")).collect::<Vec<_>>().join(", ")
-                            );
-                            types.as_str()
-                        } else {
-                            "Le colonne si abbinano per nome (maiuscole e minuscole non contano); quelle che la tabella non ha vengono ignorate. Se una riga non va bene non viene importato niente."
-                        };
-                        ui.add_space(4.0);
-                        ui.add(egui::Label::new(RichText::new(note).small().color(p.weak)).wrap());
+                            let types;
+                            let note = if im.kind == DriverKind::MongoDb {
+                                "Ogni riga diventa un documento. I file JSON mantengono tipi e oggetti annidati."
+                            } else if im.new_coll.is_some() {
+                                let t = db::import::guess_types(im.kind, d);
+                                types = format!(
+                                    "Verrà creata la tabella con queste colonne: {}. Se una riga non va bene non viene creato niente.",
+                                    d.columns.iter().zip(&t).map(|(c, t)| format!("{c} ({t})")).collect::<Vec<_>>().join(", ")
+                                );
+                                types.as_str()
+                            } else {
+                                "Le colonne si abbinano per nome (maiuscole e minuscole non contano); quelle che la tabella non ha vengono ignorate. Se una riga non va bene non viene importato niente."
+                            };
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(RichText::new(note).small().color(p.weak)).wrap());
+                        }
                     }
-                }
+                });
                 ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let ok = im.data.as_ref().map(|d| !d.rows.is_empty()).unwrap_or(false) && im.new_coll.as_ref().map(|n| !n.trim().is_empty()).unwrap_or(true);
@@ -336,85 +340,87 @@ impl App {
             let (mut go, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("conn-export")).show(ctx, |ui| {
                 ui.set_width(480.0);
-                ui.label(RichText::new("Esporta connessioni").font(semibold(16.0)));
-                ui.label(RichText::new("Scegli quali connessioni mettere nel file .dbnova.").color(p.weak));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.small_button("Tutte").clicked() {
-                        selected.extend(rows.iter().map(|r| r.0));
-                    }
-                    if ui.small_button("Nessuna").clicked() {
-                        selected.clear();
-                    }
-                    let what = match (n, nf) {
-                        (1, 0) => "1 connessione selezionata".to_string(),
-                        (n, 0) => format!("{n} connessioni selezionate"),
-                        (1, 1) => "1 connessione selezionata, con la sua cartella".to_string(),
-                        (1, nf) => format!("1 connessione selezionata, con le sue {nf} cartelle"),
-                        (n, 1) => format!("{n} connessioni selezionate, con la loro cartella"),
-                        (n, nf) => format!("{n} connessioni selezionate, con le loro {nf} cartelle"),
-                    };
-                    ui.add(egui::Label::new(RichText::new(what).color(p.weak)).truncate());
-                });
-                egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-                        for (id, name, detail) in &rows {
-                            let mut on = selected.contains(id);
-                            ui.horizontal(|ui| {
-                                if ui.checkbox(&mut on, "").changed() {
-                                    if on {
-                                        selected.insert(*id);
-                                    } else {
-                                        selected.remove(id);
-                                    }
-                                }
-                                let mut job = egui::text::LayoutJob::default();
-                                job.append(name, 0.0, egui::TextFormat { font_id: FontId::proportional(13.0), color: p.text, ..Default::default() });
-                                job.append(&format!("   {detail}"), 0.0, egui::TextFormat { font_id: FontId::proportional(12.0), color: p.weak, ..Default::default() });
-                                let r = ui.add(egui::Label::new(job).truncate().sense(Sense::click()));
-                                if r.clicked() {
-                                    if on {
-                                        selected.remove(id);
-                                    } else {
-                                        selected.insert(*id);
-                                    }
-                                }
-                                r.on_hover_text(format!("{name}\n{detail}"));
-                            });
+                modal_body(ui, 50.0, |ui| {
+                    ui.label(RichText::new("Esporta connessioni").font(semibold(16.0)));
+                    ui.label(RichText::new("Scegli quali connessioni mettere nel file .dbnova.").color(p.weak));
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Tutte").clicked() {
+                            selected.extend(rows.iter().map(|r| r.0));
                         }
-                        if rows.is_empty() {
-                            ui.label(RichText::new("Non ci sono connessioni da esportare.").color(p.weak));
+                        if ui.small_button("Nessuna").clicked() {
+                            selected.clear();
                         }
+                        let what = match (n, nf) {
+                            (1, 0) => "1 connessione selezionata".to_string(),
+                            (n, 0) => format!("{n} connessioni selezionate"),
+                            (1, 1) => "1 connessione selezionata, con la sua cartella".to_string(),
+                            (1, nf) => format!("1 connessione selezionata, con le sue {nf} cartelle"),
+                            (n, 1) => format!("{n} connessioni selezionate, con la loro cartella"),
+                            (n, nf) => format!("{n} connessioni selezionate, con le loro {nf} cartelle"),
+                        };
+                        ui.add(egui::Label::new(RichText::new(what).color(p.weak)).truncate());
                     });
-                });
-                ui.add_space(8.0);
-                if !custom.is_empty() {
-                    ui.checkbox(with_snips, format!("Includi gli snippet ({} creati o modificati)", custom.len()))
-                        .on_hover_text("Gli snippet predefiniti non servono: ci sono già in ogni Dbnova");
-                }
-                ui.checkbox(include, "Includi le password");
-                if *include {
-                    ui.add_space(4.0);
-                    ui.add(egui::Label::new(RichText::new("Il file intero sarà cifrato con una password che scegli adesso: senza quella password non si apre.").color(p.text)).wrap());
-                    ui.add(egui::TextEdit::singleline(pw1).password(true).hint_text("password del file (almeno 8 caratteri)").desired_width(f32::INFINITY));
-                    ui.add(egui::TextEdit::singleline(pw2).password(true).hint_text("ripetila").desired_width(f32::INFINITY));
-                    egui::Frame::new().fill(p.folder.gamma_multiply(0.12)).corner_radius(CornerRadius::same(6)).inner_margin(8).show(ui, |ui| {
+                    egui::Frame::new().stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new("Comunica la password a parte, non insieme al file (per esempio a voce o con un altro mezzo): chi ha il file e la password vede le password dei database.")
-                                    .color(p.text),
-                            )
-                            .wrap(),
-                        );
+                        egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
+                            for (id, name, detail) in &rows {
+                                let mut on = selected.contains(id);
+                                ui.horizontal(|ui| {
+                                    if ui.checkbox(&mut on, "").changed() {
+                                        if on {
+                                            selected.insert(*id);
+                                        } else {
+                                            selected.remove(id);
+                                        }
+                                    }
+                                    let mut job = egui::text::LayoutJob::default();
+                                    job.append(name, 0.0, egui::TextFormat { font_id: FontId::proportional(13.0), color: p.text, ..Default::default() });
+                                    job.append(&format!("   {detail}"), 0.0, egui::TextFormat { font_id: FontId::proportional(12.0), color: p.weak, ..Default::default() });
+                                    let r = ui.add(egui::Label::new(job).truncate().sense(Sense::click()));
+                                    if r.clicked() {
+                                        if on {
+                                            selected.remove(id);
+                                        } else {
+                                            selected.insert(*id);
+                                        }
+                                    }
+                                    r.on_hover_text(format!("{name}\n{detail}"));
+                                });
+                            }
+                            if rows.is_empty() {
+                                ui.label(RichText::new("Non ci sono connessioni da esportare.").color(p.weak));
+                            }
+                        });
                     });
-                } else {
-                    ui.add(egui::Label::new(RichText::new("Le password non vengono esportate: chi importa il file le inserirà al primo collegamento.").color(p.weak)).wrap());
-                }
-                if let Some(e) = error.as_ref() {
-                    ui.label(RichText::new(e).color(p.err));
-                }
+                    ui.add_space(8.0);
+                    if !custom.is_empty() {
+                        ui.checkbox(with_snips, format!("Includi gli snippet ({} creati o modificati)", custom.len()))
+                            .on_hover_text("Gli snippet predefiniti non servono: ci sono già in ogni Dbnova");
+                    }
+                    ui.checkbox(include, "Includi le password");
+                    if *include {
+                        ui.add_space(4.0);
+                        ui.add(egui::Label::new(RichText::new("Il file intero sarà cifrato con una password che scegli adesso: senza quella password non si apre.").color(p.text)).wrap());
+                        ui.add(egui::TextEdit::singleline(pw1).password(true).hint_text("password del file (almeno 8 caratteri)").desired_width(f32::INFINITY));
+                        ui.add(egui::TextEdit::singleline(pw2).password(true).hint_text("ripetila").desired_width(f32::INFINITY));
+                        egui::Frame::new().fill(p.folder.gamma_multiply(0.12)).corner_radius(CornerRadius::same(6)).inner_margin(8).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new("Comunica la password a parte, non insieme al file (per esempio a voce o con un altro mezzo): chi ha il file e la password vede le password dei database.")
+                                        .color(p.text),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    } else {
+                        ui.add(egui::Label::new(RichText::new("Le password non vengono esportate: chi importa il file le inserirà al primo collegamento.").color(p.weak)).wrap());
+                    }
+                    if let Some(e) = error.as_ref() {
+                        ui.label(RichText::new(e).color(p.err));
+                    }
+                });
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new("Esporta…").color(Color32::WHITE)).fill(p.accent)).clicked() {
@@ -507,58 +513,60 @@ impl App {
             };
             egui::Modal::new(egui::Id::new("conn-import")).show(ctx, |ui| {
                 ui.set_width(640.0);
-                ui.label(RichText::new("Importa connessioni").font(semibold(16.0)));
-                let pw_note = if bundle.with_passwords {
-                    "Il file contiene le password: verranno salvate cifrate."
-                } else {
-                    "Il file non contiene password: verranno chieste al primo collegamento."
-                };
-                ui.label(RichText::new(format!("{name} · {} connessioni. {pw_note}", rows.len())).color(p.weak));
-                if !bundle.snippets.is_empty() {
-                    ui.checkbox(&mut self.conn_import_snippets, format!("Importa anche gli snippet ({})", bundle.snippets.len()))
-                        .on_hover_text("Quelli uguali a uno già presente vengono saltati; se l'abbreviazione è già usata ne ricevono un'altra (es. sel2)");
-                }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.small_button("Seleziona tutte").clicked() {
-                        rows.iter_mut().for_each(|r| r.selected = true);
+                modal_body(ui, 50.0, |ui| {
+                    ui.label(RichText::new("Importa connessioni").font(semibold(16.0)));
+                    let pw_note = if bundle.with_passwords {
+                        "Il file contiene le password: verranno salvate cifrate."
+                    } else {
+                        "Il file non contiene password: verranno chieste al primo collegamento."
+                    };
+                    ui.label(RichText::new(format!("{name} · {} connessioni. {pw_note}", rows.len())).color(p.weak));
+                    if !bundle.snippets.is_empty() {
+                        ui.checkbox(&mut self.conn_import_snippets, format!("Importa anche gli snippet ({})", bundle.snippets.len()))
+                            .on_hover_text("Quelli uguali a uno già presente vengono saltati; se l'abbreviazione è già usata ne ricevono un'altra (es. sel2)");
                     }
-                    if ui.small_button("Nessuna").clicked() {
-                        rows.iter_mut().for_each(|r| r.selected = false);
-                    }
-                });
-                egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical().id_salt("conn-import-rows").max_height(320.0).show(ui, |ui| {
-                        for (i, r) in rows.iter_mut().enumerate() {
-                            ui.horizontal(|ui| {
-                                ui.checkbox(&mut r.selected, "");
-                                let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
-                                crate::logos::db_icon(ui.painter(), rect, r.conn.driver(), &p, false);
-                                ui.vertical(|ui| {
-                                    ui.add(egui::Label::new(RichText::new(&r.conn.name).font(semibold(13.0)).color(p.text)).truncate());
-                                    let folder = folder_of(r.conn.folder);
-                                    let detail = if folder.is_empty() { r.conn.display_detail() } else { format!("{} · {folder}", r.conn.display_detail()) };
-                                    ui.add(egui::Label::new(RichText::new(detail).small().color(p.weak)).truncate());
-                                });
-                                if r.existing.is_some() {
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        let label = match r.action {
-                                            crate::transfer::Conflict::Skip => "Salta",
-                                            crate::transfer::Conflict::Replace => "Sostituisci",
-                                            crate::transfer::Conflict::Rename => "Importa con un altro nome",
-                                        };
-                                        egui::ComboBox::from_id_salt(("conflict", i)).selected_text(label).width(190.0).show_ui(ui, |ui| {
-                                            ui.selectable_value(&mut r.action, crate::transfer::Conflict::Skip, "Salta");
-                                            ui.selectable_value(&mut r.action, crate::transfer::Conflict::Replace, "Sostituisci");
-                                            ui.selectable_value(&mut r.action, crate::transfer::Conflict::Rename, "Importa con un altro nome");
-                                        });
-                                        ui.label(RichText::new("esiste già").small().color(p.folder));
-                                    });
-                                }
-                            });
-                            ui.add_space(2.0);
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Seleziona tutte").clicked() {
+                            rows.iter_mut().for_each(|r| r.selected = true);
                         }
+                        if ui.small_button("Nessuna").clicked() {
+                            rows.iter_mut().for_each(|r| r.selected = false);
+                        }
+                    });
+                    egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical().id_salt("conn-import-rows").max_height(320.0).show(ui, |ui| {
+                            for (i, r) in rows.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut r.selected, "");
+                                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+                                    crate::logos::db_icon(ui.painter(), rect, r.conn.driver(), &p, false);
+                                    ui.vertical(|ui| {
+                                        ui.add(egui::Label::new(RichText::new(&r.conn.name).font(semibold(13.0)).color(p.text)).truncate());
+                                        let folder = folder_of(r.conn.folder);
+                                        let detail = if folder.is_empty() { r.conn.display_detail() } else { format!("{} · {folder}", r.conn.display_detail()) };
+                                        ui.add(egui::Label::new(RichText::new(detail).small().color(p.weak)).truncate());
+                                    });
+                                    if r.existing.is_some() {
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            let label = match r.action {
+                                                crate::transfer::Conflict::Skip => "Salta",
+                                                crate::transfer::Conflict::Replace => "Sostituisci",
+                                                crate::transfer::Conflict::Rename => "Importa con un altro nome",
+                                            };
+                                            egui::ComboBox::from_id_salt(("conflict", i)).selected_text(label).width(190.0).show_ui(ui, |ui| {
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Skip, "Salta");
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Replace, "Sostituisci");
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Rename, "Importa con un altro nome");
+                                            });
+                                            ui.label(RichText::new("esiste già").small().color(p.folder));
+                                        });
+                                    }
+                                });
+                                ui.add_space(2.0);
+                            }
+                        });
                     });
                 });
                 ui.add_space(8.0);
