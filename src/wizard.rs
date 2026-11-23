@@ -334,7 +334,7 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             let (small, small_col) = if !avail {
                                 ("in arrivo", p.weak)
                             } else if d.id == "mongodb" {
-                                ("nuovo · 2.6+", p.ok)
+                                ("2.6+", p.ok)
                             } else {
                                 (d.tag(), p.weak)
                             };

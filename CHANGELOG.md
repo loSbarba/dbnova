@@ -15,6 +15,8 @@ Le versioni pubblicate si scaricano da
   di installazione per Windows, macOS e Linux.
 - Le Preferenze sono divise in sezioni (Generale, Formattazione, Schede, Cronologia, Protezioni,
   Password), scelte dall'elenco a sinistra.
+- Nella finestra per una nuova connessione MongoDB non è più segnato come "nuovo": resta
+  l'indicazione delle versioni supportate (2.6+).
 
 ### Correzioni
 - Le Preferenze non escono più dallo schermo: prima, con la finestra di Dbnova bassa, la parte
