@@ -2,8 +2,9 @@
 # Passaggi del rilascio automatico (.github/workflows/release.yml) sulla release di
 # loSbarba/dbnova-releases. Usa solo curl e jq, così gira uguale su Linux, macOS e Windows (Git Bash).
 #
-#   prepara                          controlla tag e note, trova o crea la release draft
-#                                    (scrive version, tag, prova, release_id, notes in GITHUB_OUTPUT)
+#   prepara                          controlla tag, note e CHANGELOG.md, trova o crea la release draft
+#                                    (descrizione: note del tag, sezione di CHANGELOG.md, installazione,
+#                                    codice sorgente; scrive version, tag, prova, release_id, notes in GITHUB_OUTPUT)
 #   carica FILE...                   carica i file nella draft RELEASE_ID (sostituisce quelli con lo stesso nome)
 #   pubblica                         scarica i file dalla draft, crea e verifica latest.json, lo carica
 #                                    e, se non è una prova, pubblica la release come "latest"
@@ -109,6 +110,49 @@ release_name() {
     fi
 }
 
+# changelog_section VERSIONE: stampa la sezione "## [VERSIONE] - data" di CHANGELOG.md (o del file
+# in CHANGELOG), senza l'intestazione e senza righe vuote all'inizio e alla fine; niente se il file
+# o la sezione mancano. Il confronto è sul testo esatto tra parentesi: [0.8.1] non prende [0.8.10].
+changelog_section() {
+    local file=${CHANGELOG:-CHANGELOG.md}
+    [ -f "$file" ] || return 0
+    # le righe vuote si stampano solo se dopo c'è altro testo della sezione
+    tr -d '\r' < "$file" | awk -v want="## [$1]" '
+        index($0, "## ") == 1 {
+            if (on) exit
+            on = (index($0, want) == 1 && (length($0) == length(want) || substr($0, length(want) + 1, 1) == " "))
+            next
+        }
+        on && /^[[:space:]]*$/ { if (started) blank++; next }
+        on { while (blank > 0) { print ""; blank-- } print; started = 1 }'
+}
+
+# release_body NOTE SEZIONE VERSIONE: descrizione della release su dbnova-releases (Markdown)
+release_body() {
+    local notes=$1 section=$2 v=$3
+    cat <<EOF
+$notes
+
+## Cosa cambia
+
+$section
+
+## Installazione
+
+- **Windows**: scarica \`$(exe_name "$v")\` e avvialo; si installa per l'utente corrente, senza diritti di amministratore. L'installer non è firmato: se compare "Windows ha protetto il PC", scegli **Ulteriori informazioni** → **Esegui comunque**.
+- **macOS** (Intel e Apple Silicon): apri \`$(dmg_name "$v")\` e trascina Dbnova in Applicazioni. L'app non è firmata da Apple: la prima volta aprila con tasto destro > **Apri**, oppure dal Terminale con \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
+- **Linux** (x86_64, glibc 2.31 o successiva):
+  - Debian, Ubuntu, Mint: \`sudo apt install ./$(deb_name "$v")\`;
+  - altre distribuzioni: scompatta \`$(tgz_name "$v")\` ed esegui \`./install.sh\`.
+
+Chi ha già Dbnova riceve l'aggiornamento dall'app: su Windows si installa da solo, su macOS e Linux si apre il download del file giusto.
+
+## Codice sorgente
+
+https://github.com/loSbarba/dbnova (licenza Apache-2.0)
+EOF
+}
+
 # ramo principale di dbnova-releases: lì GitHub crea il tag quando la release viene pubblicata
 default_branch() {
     local b
@@ -164,9 +208,24 @@ cmd_prepara() {
     fi
     name=$(release_name "$version" "$prova")
 
+    # descrizione della release: note del tag + sezione di CHANGELOG.md + installazione + sorgente.
+    # Le note del tag (non la descrizione) restano il testo del popup di aggiornamento (latest.json).
+    local section body
+    section=$(changelog_section "$version")
+    if [ -z "$section" ]; then
+        if [ "$prova" = true ]; then
+            section="_Prova del workflow: CHANGELOG.md non ha ancora la sezione della versione $version._"
+        else
+            die "CHANGELOG.md non ha la sezione \"## [$version] - AAAA-MM-GG\" (o è vuota): aggiungila con le modifiche di questa versione (/rilascio lo fa), fai il commit e ricrea il tag su quel commit: git tag -d $tag; git push origin :refs/tags/$tag; git tag -a $tag -m \"cosa cambia\"; git push origin main $tag"
+        fi
+    fi
+    body=$(release_body "$notes" "$section" "$version")
+
     echo "Versione $version, tag $tag, prova: $prova"
     echo "Note:"
     printf '%s\n' "$notes"
+    echo "Descrizione della release:"
+    printf '%s\n' "$body"
 
     local rels published id branch old_tag saved
     branch=$(default_branch) || die "Non riesco a leggere il ramo principale di $REPO (controlla RELEASES_TOKEN)"
@@ -180,7 +239,7 @@ cmd_prepara() {
         // ([.[] | select(.draft and (.tag_name | startswith("untagged-")) and .name == $n)] | sort_by(.id) | .[0].id)
         // empty' <<<"$rels")
 
-    # descrizione = solo le note; niente note generate dai commit
+    # descrizione = $body; niente note generate dai commit
     if [ -n "$id" ]; then
         old_tag=$(jq -r --arg i "$id" '.[] | select((.id | tostring) == $i) | .tag_name' <<<"$rels")
         if [ "$old_tag" = "$tag" ]; then
@@ -189,11 +248,11 @@ cmd_prepara() {
             echo "::warning::Riuso la release draft \"$name\" (id $id) che aveva perso il tag ($old_tag): la riporto a $tag"
         fi
         saved=$(api_json PATCH "/releases/$id" "$(release_fields "$tag" "$branch" \
-            "$(jq -n --arg n "$name" --arg b "$notes" '{name: $n, body: $b, draft: true}')")") \
+            "$(jq -n --arg n "$name" --arg b "$body" '{name: $n, body: $b, draft: true}')")") \
             || die "Non riesco ad aggiornare la release draft $tag"
     else
         saved=$(api_json POST "/releases" "$(release_fields "$tag" "$branch" \
-            "$(jq -n --arg n "$name" --arg b "$notes" '{name: $n, body: $b, draft: true, prerelease: false, generate_release_notes: false}')")") \
+            "$(jq -n --arg n "$name" --arg b "$body" '{name: $n, body: $b, draft: true, prerelease: false, generate_release_notes: false}')")") \
             || die "Non riesco a creare la release draft $tag"
         id=$(jq -r '.id // empty' <<<"$saved")
         [ -n "$id" ] || die "GitHub non ha restituito l'id della nuova release"
@@ -207,7 +266,8 @@ cmd_prepara() {
     output prova "$prova"
     output release_id "$id"
     output notes "$notes"
-    summary "### Release draft $tag su $REPO" "" "- titolo: $name" "- prova: $prova" "" '```' "$notes" '```'
+    summary "### Release draft $tag su $REPO" "" "- titolo: $name" "- prova: $prova" "" \
+        "#### Note (popup di aggiornamento)" "" '```' "$notes" '```' "" "#### Descrizione della release" "" "$body"
 }
 
 # ---------------------------------------------------------------------------------------------

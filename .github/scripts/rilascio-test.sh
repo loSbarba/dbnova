@@ -149,12 +149,22 @@ state() { jq "$@" "$FAKE/state.json"; }
 state_is() { [ "$(jq -r "$1" "$FAKE/state.json")" = "$2" ] || { echo "       $1 = $(jq -c "$1" "$FAKE/state.json"), atteso $2" >&2; return 1; }; }
 output_of() { sed -n "/^$1<</,/^FINE_/p" "$FAKE/output" | sed '1d;$d'; }
 
+# CHANGELOG.md finto (a capo CRLF, come su Windows): la 0.8.0 tra "Non rilasciato" e una 0.8.0x
+# con un nome che inizia allo stesso modo, che non deve essere presa
+changelog_with_080() {
+    printf '%s\r\n' "# Registro delle modifiche" "" "## [Non rilasciato]" "" "### Novità" "- Cosa futura." "" \
+        "## [0.8.0x] - 2026-11" "" "### Novità" "- Da non prendere." "" \
+        "## [0.8.0] - 2026-11-22" "" "" "### Novità" "- Funzione nuova." "" "### Correzioni" "- Errore corretto." "" "" \
+        "## [0.7.1] - 2026-11" "" "### Miglioramenti" "- Vecchia modifica." > "$FAKE/repo/CHANGELOG.md"
+}
+
 reset() {   # stato iniziale: ramo principale "main", nessuna release
     FAKE=$(mktemp -d)
     export FAKE
     mkdir -p "$FAKE/files" "$FAKE/repo" "$FAKE/dist"
     echo '{"default_branch": "main", "next_id": 100, "next_asset": 1000, "latest": null, "releases": []}' > "$FAKE/state.json"
     printf '[package]\nname = "dbnova"\nversion = "0.8.0"\n' > "$FAKE/repo/Cargo.toml"
+    changelog_with_080
     : > "$FAKE/requests.log"
     : > "$FAKE/output"
 }
@@ -221,7 +231,20 @@ reset; as_tag_push
 run_cmd cmd_prepara
 expect "prepara riesce" succeeds
 expect "una sola release, draft, tag v0.8.0" state_is '[.releases[] | select(.draft and .tag_name == "v0.8.0")] | length' 1
-expect "titolo e note" state_is '.releases[0].name + " / " + .releases[0].body' "Dbnova 0.8.0 / Note della 0.8.0"
+expect "titolo" state_is '.releases[0].name' "Dbnova 0.8.0"
+expect "la descrizione inizia con le note del tag" state_is '.releases[0].body | startswith("Note della 0.8.0\n\n## Cosa cambia\n\n")' true
+expect "la descrizione ha la sezione 0.8.0 di CHANGELOG.md" state_is \
+    '.releases[0].body | contains("## Cosa cambia\n\n### Novità\n- Funzione nuova.\n\n### Correzioni\n- Errore corretto.\n\n## Installazione")' true
+expect "nessun'altra sezione del changelog" state_is \
+    '.releases[0].body | (contains("Cosa futura") or contains("Da non prendere") or contains("Vecchia modifica") or contains("\r"))' false
+expect "installazione per Windows" state_is \
+    '.releases[0].body | contains("Dbnova-Setup-0.8.0.exe") and contains("Windows ha protetto il PC") and contains("Ulteriori informazioni") and contains("Esegui comunque")' true
+expect "installazione per macOS" state_is \
+    '.releases[0].body | contains("Dbnova-0.8.0-macos.dmg") and contains("tasto destro > **Apri**") and contains("xattr -dr com.apple.quarantine /Applications/Dbnova.app")' true
+expect "installazione per Linux" state_is \
+    '.releases[0].body | contains("sudo apt install ./dbnova_0.8.0_amd64.deb") and contains("Dbnova-0.8.0-linux-x86_64.tar.gz") and contains("./install.sh")' true
+expect "link al codice sorgente" state_is '.releases[0].body | contains("https://github.com/loSbarba/dbnova ")' true
+expect "le note in uscita (latest.json) sono solo la frase del tag" test "$(output_of notes)" = "Note della 0.8.0"
 expect "release_id in uscita" test "$(output_of release_id)" = 100
 expect "POST con tag_name e target_commitish" writes_keep_tag v0.8.0
 
@@ -260,6 +283,57 @@ expect "prepara riesce" succeeds
 expect "riusa la draft 40" test "$(output_of release_id)" = 40
 expect "tag di prova" state_is '.releases[] | select(.id == 40) | .tag_name' v0.8.0-prova-555
 expect "in uscita prova=true" test "$(output_of prova)" = true
+
+echo "changelog_section: sezioni, versioni con lo stesso inizio, file mancante"
+reset
+run_cmd changelog_section 0.8.0
+expect "la 0.8.0 senza intestazione né righe vuote ai bordi" test "$(cat "$FAKE/log")" = "$(printf '### Novità\n- Funzione nuova.\n\n### Correzioni\n- Errore corretto.')"
+run_cmd changelog_section 0.7.1
+expect "l'ultima sezione del file" test "$(cat "$FAKE/log")" = "$(printf '### Miglioramenti\n- Vecchia modifica.')"
+run_cmd changelog_section 0.8
+expect "0.8 non prende 0.8.0" test ! -s "$FAKE/log"
+run_cmd changelog_section 0.9.0
+expect "versione assente: niente" test ! -s "$FAKE/log"
+rm "$FAKE/repo/CHANGELOG.md"
+run_cmd changelog_section 0.8.0
+expect "senza CHANGELOG.md: niente, nessun errore" test "$RC-$(wc -c < "$FAKE/log" | tr -d ' ')" = 0-0
+
+echo "prepara, rilascio vero, CHANGELOG.md senza la sezione della versione: si ferma prima di GitHub"
+reset; as_tag_push
+printf '%s\n' "# Registro delle modifiche" "" "## [Non rilasciato]" "" "## [0.7.1] - 2026-11" "- x" > "$FAKE/repo/CHANGELOG.md"
+run_cmd cmd_prepara
+expect "si ferma con l'errore" fails_with 'CHANGELOG.md non ha la sezione "## [0.8.0] - AAAA-MM-GG"'
+expect "nessuna release creata" state_is '.releases | length' 0
+expect "nessuna richiesta a GitHub" test ! -s "$FAKE/requests.log"
+
+echo "prepara, rilascio vero, sezione della versione vuota: si ferma"
+reset; as_tag_push
+printf '%s\n' "## [Non rilasciato]" "- in arrivo" "" "## [0.8.0] - 2026-11-22" "" "" "## [0.7.1] - 2026-11" "- x" > "$FAKE/repo/CHANGELOG.md"
+run_cmd cmd_prepara
+expect "si ferma con l'errore" fails_with "o è vuota"
+expect "nessuna release creata" state_is '.releases | length' 0
+
+echo "prepara, rilascio vero, senza CHANGELOG.md: si ferma"
+reset; as_tag_push
+rm "$FAKE/repo/CHANGELOG.md"
+run_cmd cmd_prepara
+expect "si ferma con l'errore" fails_with "CHANGELOG.md non ha la sezione"
+
+echo "prepara in prova senza la sezione della versione: testo segnaposto"
+reset; as_trial
+rm "$FAKE/repo/CHANGELOG.md"
+run_cmd cmd_prepara
+expect "prepara riesce" succeeds
+expect "segnaposto nella descrizione" state_is \
+    '.releases[0].body | contains("## Cosa cambia\n\n_Prova del workflow: CHANGELOG.md non ha ancora la sezione della versione 0.8.0._")' true
+expect "installazione e sorgente comunque presenti" state_is \
+    '.releases[0].body | contains("## Installazione") and contains("https://github.com/loSbarba/dbnova ")' true
+
+echo "prepara in prova con la sezione della versione: la usa"
+reset; as_trial
+run_cmd cmd_prepara
+expect "prepara riesce" succeeds
+expect "sezione 0.8.0 nella descrizione" state_is '.releases[0].body | contains("- Funzione nuova.") and (contains("Prova del workflow: CHANGELOG") | not)' true
 
 echo "prepara con una release già pubblicata v0.8.0: si ferma"
 reset; as_tag_push

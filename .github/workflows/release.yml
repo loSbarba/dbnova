@@ -1,10 +1,13 @@
 # Rilascio di Dbnova: compila Windows, macOS e Linux e pubblica la release su
 # loSbarba/dbnova-releases (il repository pubblico da cui le app scaricano gli aggiornamenti).
 #
-# Rilascio vero: alza la versione in Cargo.toml, poi
+# Rilascio vero (di solito con /rilascio in Claude Code): aggiungi a CHANGELOG.md la sezione
+# "## [X.Y.Z] - AAAA-MM-GG", alza la versione in Cargo.toml, poi
 #     git tag -a vX.Y.Z -m "cosa cambia, in una frase per non tecnici"
 #     git push origin main vX.Y.Z
-# Il messaggio del tag diventa le note dell'aggiornamento e la descrizione della release.
+# Il messaggio del tag diventa le note dell'aggiornamento (popup e latest.json). La descrizione
+# della release è: messaggio del tag, sezione della versione di CHANGELOG.md (senza, il rilascio
+# si ferma; nelle prove c'è un segnaposto), istruzioni di installazione e link al codice sorgente.
 #
 # Prova (Actions > Rilascio > Run workflow): compila tutto e crea una release draft
 # "PROVA ..." con tag vX.Y.Z-prova-<run>, senza mai pubblicarla.

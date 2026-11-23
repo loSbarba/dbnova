@@ -56,7 +56,9 @@ For tests, the environment variable `DBNOVA_UPDATE_URL` overrides `MANIFEST_URL`
 Everything is done by the workflow `.github/workflows/release.yml` (steps in
 `.github/scripts/rilascio.sh`) when a `vX.Y.Z` tag is pushed:
 
-1. change `version` in `Cargo.toml` and commit;
+1. move the entries of "Non rilasciato" in `CHANGELOG.md` to a new section
+   `## [X.Y.Z] - YYYY-MM-DD`, change `version` in `Cargo.toml` and commit (the `/rilascio`
+   command of Claude Code does all of this and the steps below, asking for confirmation);
 2. create an **annotated** tag whose message is the update note (one short sentence for
    non-technical people), and push it:
    ```powershell
@@ -66,11 +68,14 @@ Everything is done by the workflow `.github/workflows/release.yml` (steps in
 
 The workflow then:
 - checks that the tag equals `v<version>` of `Cargo.toml` and that it has a message (a plain
-  tag, or an empty message, stops it with an error);
+  tag, or an empty message, stops it with an error), and that `CHANGELOG.md` has a non-empty
+  section `## [X.Y.Z]` (if not it stops before touching GitHub; a trial run uses a placeholder);
 - stops if `dbnova-releases` already has a **published** release with that tag; a **draft**
   left by an earlier run is reused;
 - creates a draft release "Dbnova X.Y.Z" on `dbnova-releases` (drafts are invisible to users and
-  ignored by `releases/latest`), whose description is only the tag message;
+  ignored by `releases/latest`), whose description is the tag message, the section of
+  `CHANGELOG.md`, the installation instructions for the three systems and the link to the source
+  code (the update popup and `notes` in `latest.json` stay the tag message only);
 - builds in parallel Windows (`windows-latest`, toolchain gnu with GCC from MSYS2 UCRT64,
   `build-installer.ps1` and Inno Setup), Linux (`build-linux.sh` in `rust:1-bullseye`) and macOS
   (`build-macos.sh`); each job uploads its files straight into the draft (no GitHub artifacts);

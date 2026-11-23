@@ -10,6 +10,10 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Le pagine delle versioni su GitHub riportano l'elenco completo delle modifiche e le istruzioni
+  di installazione per Windows, macOS e Linux.
+
 ## [0.8.0] - 2026-11-22
 
 ### Novità
