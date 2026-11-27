@@ -57,6 +57,8 @@ Le versioni pubblicate si scaricano da
   tuo accesso SSH.
 - PostgreSQL, "Crea nuovo user": la password del nuovo utente parte già cifrata (SCRAM-SHA-256,
   md5 per PostgreSQL 9), quindi non finisce più in chiaro nei log del server.
+- "Esporta tutto": un database, uno schema o una tabella con un nome come `..` non può più far
+  scrivere i file fuori dalla cartella scelta (questi nomi diventano `_`).
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del

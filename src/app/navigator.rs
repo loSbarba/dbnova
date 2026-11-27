@@ -666,9 +666,17 @@ impl App {
             for &f in formats {
                 if ui.button(f.label()).clicked() {
                     ui.close();
-                    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+                    // a name from the server: never "." / ".." (the folder above), see safe_file_name
+                    let safe = db::export::safe_file_name(name);
                     let dest = if all {
-                        rfd::FileDialog::new().set_title("Cartella in cui salvare i file").pick_folder().map(|d| d.join(&safe))
+                        match rfd::FileDialog::new().set_title("Cartella in cui salvare i file").pick_folder().map(|d| db::export::file_in(&d, &safe)) {
+                            Some(Ok(d)) => Some(d),
+                            Some(Err(e)) => {
+                                self.toast(ctx, e, false);
+                                None
+                            }
+                            None => None,
+                        }
                     } else {
                         rfd::FileDialog::new().add_filter(f.label(), &[f.ext()]).set_file_name(format!("{safe}.{}", f.ext())).save_file()
                     };

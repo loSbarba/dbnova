@@ -135,6 +135,29 @@ pub fn object_paths(s: &mut dyn Session, kind: DriverKind, path: &[Seg]) -> DbRe
     Ok(out)
 }
 
+/// A name from the server (database, schema, table) as a file or folder name: letters, digits,
+/// `-`, `_` and `.` stay, anything else becomes `_`. A name of only dots ("." or "..": this
+/// folder or the one above) becomes "_", and so do Windows' device names (CON, NUL, COM1…).
+pub fn safe_file_name(name: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+    if s.chars().all(|c| c == '.') {
+        return "_".into();
+    }
+    let base = s.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let device = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")) && base.as_bytes()[3].is_ascii_digit());
+    if device { format!("_{s}") } else { s }
+}
+
+/// `dir/name`, checked to stay right inside `dir` (never above it, never deeper).
+pub fn file_in(dir: &Path, name: &str) -> DbResult<std::path::PathBuf> {
+    let p = dir.join(name);
+    if p.parent() != Some(dir) || p.file_name().and_then(|f| f.to_str()) != Some(name) {
+        return Err(format!("Nome di file non valido: {name}"));
+    }
+    Ok(p)
+}
+
 pub fn export_all(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: ExportFormat, dir: &Path) -> DbResult<String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let objects = object_paths(s, kind, path)?;
@@ -142,8 +165,14 @@ pub fn export_all(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: Expo
     let mut errors = Vec::new();
     for p in &objects {
         let name = p.last().map(|x| x.name.clone()).unwrap_or_default();
-        let safe: String = name.chars().map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
-        match write_object(s, kind, p, fmt, &dir.join(format!("{safe}.{}", fmt.ext()))) {
+        let file = match file_in(dir, &format!("{}.{}", safe_file_name(&name), fmt.ext())) {
+            Ok(f) => f,
+            Err(e) => {
+                errors.push(format!("{name}: {e}"));
+                continue;
+            }
+        };
+        match write_object(s, kind, p, fmt, &file) {
             Ok(n) => rows += n,
             Err(e) => errors.push(format!("{name}: {e}")),
         }
@@ -176,6 +205,35 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&one).unwrap(), "id,v\n1,x\n2,y\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
+    /// Names from the server never lead outside the chosen folder: "." and ".." (and names of
+    /// only dots) become "_", separators become "_", Windows device names get a "_" in front.
+    #[test]
+    fn server_names_stay_inside_the_folder() {
+        for (name, want) in [(".", "_"), ("..", "_"), ("....", "_"), ("", "_"), ("a/../b", "a_.._b"), ("..\\x", ".._x"), ("con", "_con"), ("Com1.txt", "_Com1.txt"), ("vendite.2024", "vendite.2024"), ("prova", "prova")] {
+            assert_eq!(safe_file_name(name), want, "{name:?}");
+        }
+        let dir = std::env::temp_dir().join(format!("dbnova-export-names-{}", std::process::id()));
+        assert!(file_in(&dir, "..").is_err());
+        assert!(file_in(&dir, "a/b").is_err());
+        assert_eq!(file_in(&dir, "_.csv").unwrap(), dir.join("_.csv"));
+        // a table named ".." is written as "_.csv" inside the folder, nothing next to it
+        let db = dir.with_extension("sqlite");
+        let _ = std::fs::remove_file(&db);
+        let _ = std::fs::remove_dir_all(&dir);
+        let cfg = ConnectionConfig { file_path: db.to_string_lossy().to_string(), ..Default::default() };
+        let mut s = super::super::sqlite::SqliteSession::open(&cfg).unwrap();
+        s.execute("CREATE TABLE \"..\" (v TEXT); INSERT INTO \"..\" VALUES ('x'); CREATE TABLE \"con\" (v TEXT)", 10).unwrap();
+        let inner = dir.join("scelta");
+        export_all(&mut s, DriverKind::Sqlite, &[], ExportFormat::Csv, &inner).unwrap();
+        let mut files: Vec<String> = std::fs::read_dir(&inner).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        files.sort();
+        assert_eq!(files, vec!["_.csv", "_con.csv"]);
+        assert!(std::fs::read_dir(&dir).unwrap().all(|e| e.unwrap().file_name() == "scelta"), "nothing outside the chosen folder");
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&db);
+    }
+
     #[test]
     fn json_and_inserts() {
         let rs = ResultSet {
