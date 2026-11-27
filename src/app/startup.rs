@@ -348,12 +348,14 @@ impl App {
                 if let Some(f) = self.store.folders.iter_mut().find(|f| f.id == test) {
                     f.open = false;
                 }
-                for (name, drv, host, folder) in [
-                    ("Ordini Europa", "postgres", "ordini.eu.example.internal", Some(eu)),
-                    ("Clienti Europa", "mysql", "clienti.eu.example.internal", Some(eu)),
-                    ("Catalogo prodotti", "mongodb", "catalogo.example.internal", Some(prod)),
-                    ("Contabilità", "sqlserver", "contabilita.example.internal", Some(prod)),
-                    ("Prove locali", "postgres", "localhost", Some(test)),
+                // some in an environment: its stripe follows the indent of the row
+                for (name, drv, host, folder, env) in [
+                    ("Ordini Europa", "postgres", "ordini.eu.example.internal", Some(eu), "prod"),
+                    ("Clienti Europa", "mysql", "clienti.eu.example.internal", Some(eu), ""),
+                    ("Catalogo prodotti", "mongodb", "catalogo.example.internal", Some(prod), "staging"),
+                    ("Contabilità", "sqlserver", "contabilita.example.internal", Some(prod), ""),
+                    ("Prove locali", "postgres", "localhost", Some(test), "dev"),
+                    ("Magazzino", "mysql", "magazzino.example.internal", None, "dev"),
                 ] {
                     let mut c = ConnectionConfig::for_driver(model::driver(drv));
                     c.id = self.store.next_id;
@@ -361,6 +363,7 @@ impl App {
                     c.name = name.into();
                     c.host = host.into();
                     c.folder = folder;
+                    c.environment = env.into();
                     self.store.connections.push(c);
                 }
                 if v == "folders-filter" {

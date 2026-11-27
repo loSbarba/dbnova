@@ -120,9 +120,10 @@ fn conn_row(ui: &mut Ui, p: &Palette, indent: f32, expanded: bool, driver: &mode
         ui.painter().circle_filled(b.right_bottom() - vec2(1.0, 1.0), 4.5, p.surface);
         ui.painter().circle_filled(b.right_bottom() - vec2(1.0, 1.0), 3.3, col);
     }
-    // the environment: a thin stripe on the left edge, and its label after the name
+    // the environment: a thin stripe just before the arrow (so inside a folder it stays at the
+    // row's indent, within the hierarchy), and its label after the name
     if let Some((col, _)) = &env {
-        let stripe = egui::Rect::from_min_max(egui::pos2(rect.left() + 2.0, rect.top() + 3.0), egui::pos2(rect.left() + 5.0, rect.bottom() - 3.0));
+        let stripe = egui::Rect::from_min_max(egui::pos2(x0 - 4.0, rect.top() + 3.0), egui::pos2(x0 - 1.0, rect.bottom() - 3.0));
         ui.painter().rect_filled(stripe, CornerRadius::same(2), *col);
     }
     let x = x0 + 46.0;

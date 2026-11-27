@@ -17,6 +17,9 @@ Le versioni pubblicate si scaricano da
   centrato in altezza, nell'elenco delle connessioni, nella barra di stato, nella finestra della
   connessione e nelle altre finestre. Lo stesso per le sigle nei riquadri dei database senza logo
   (per esempio RS, AP).
+- Elenco delle connessioni: per una connessione dentro una cartella, la striscia colorata
+  dell'ambiente sta ora subito prima della sua freccia, al rientro della riga, invece che sul bordo
+  del pannello: si vede che la connessione è dentro la cartella.
 
 ## [0.8.2] - 2026-11-27
 
