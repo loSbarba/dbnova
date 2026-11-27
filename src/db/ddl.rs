@@ -477,6 +477,9 @@ fn validate(d: &Dialect, t: &TableDef, p: &mut DdlPlan) {
         if c.auto_inc && !is_integer_type(&c.data_type) {
             p.errors.push(format!("L'autoincremento richiede un tipo intero (colonna «{}»).", c.name));
         }
+        if !type_is_safe(d.kind, &c.data_type) {
+            p.errors.push(format!("Il tipo della colonna «{}» non è valido: non può contenere ; né commenti, e le parentesi devono essere bilanciate.", c.name));
+        }
     }
     let autos: Vec<&ColumnDef> = t.columns.iter().filter(|c| c.auto_inc).collect();
     if autos.len() > 1 && matches!(d.kind, DriverKind::MySql | DriverKind::SqlServer | DriverKind::Sqlite) {
@@ -498,6 +501,54 @@ fn validate(d: &Dialect, t: &TableDef, p: &mut DdlPlan) {
             p.errors.push(format!("La chiave esterna «{}» deve avere le colonne, la tabella di riferimento e lo stesso numero di colonne di riferimento.", f.name));
         }
     }
+}
+
+/// A column type goes into the SQL as written (it can have lengths, enum values, quoted
+/// names of user-defined types): nothing in it may end the statement or start a comment.
+/// Outside quoted parts: no `;`, `--`, `/*`, `*/`, `#`, no backslash, and balanced parentheses;
+/// every quoted part closed.
+fn type_is_safe(kind: DriverKind, ty: &str) -> bool {
+    if ty.contains('\\') {
+        return false;
+    }
+    let chars: Vec<char> = ty.chars().collect();
+    let closer = |c: char| match c {
+        '\'' | '"' => Some(c),
+        '`' if matches!(kind, DriverKind::MySql | DriverKind::Sqlite) => Some('`'),
+        '[' if matches!(kind, DriverKind::SqlServer | DriverKind::Sqlite) => Some(']'),
+        _ => None,
+    };
+    let (mut depth, mut i) = (0i32, 0);
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if let Some(end) = closer(c) {
+            // to the closing character; doubled, it stands for itself
+            i += 1;
+            loop {
+                match chars.get(i) {
+                    None => return false,
+                    Some(&x) if x == end && chars.get(i + 1) == Some(&end) => i += 2,
+                    Some(&x) if x == end => break,
+                    Some(_) => i += 1,
+                }
+            }
+        } else {
+            match (c, next) {
+                (';', _) | ('#', _) | ('-', Some('-')) | ('/', Some('*')) | ('*', Some('/')) => return false,
+                ('(', _) => depth += 1,
+                (')', _) => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    depth == 0
 }
 
 // ------------------------------------------------------------------------------------- changes
@@ -1359,5 +1410,42 @@ mod tests {
         assert!(!mongo_drop_index("shop", "c", "_id_").errors.is_empty(), "never the _id index");
         assert_eq!(mongo_rename_collection("shop", "a", "b").stmts, vec!["use shop", "db.getCollection(\"a\").renameCollection(\"b\")"]);
         assert!(mongo_duplicate_collection("shop", "a", "b", true).stmts[1].contains("$out: \"b\""));
+    }
+
+    /// A type that ends the statement or starts a comment (for example a SQL Server user-defined
+    /// type name read from the server) never reaches the SQL that runs.
+    #[test]
+    fn column_types_cannot_add_statements() {
+        for (kind, ty) in [
+            (DriverKind::SqlServer, "int; DROP TABLE x; --"),
+            (DriverKind::SqlServer, "int /* x */"),
+            (DriverKind::SqlServer, "varchar(10)) DROP TABLE x ("),
+            (DriverKind::SqlServer, "decimal(10,2"),
+            (DriverKind::SqlServer, "[dbo].[tipo"),
+            (DriverKind::Postgres, "int[;DROP TABLE x]"),
+            (DriverKind::Postgres, "text -- commento"),
+            (DriverKind::MySql, "enum('a') # x"),
+            (DriverKind::MySql, "enum('a\\';DROP TABLE x;')"),
+            (DriverKind::Sqlite, "TEXT'"),
+        ] {
+            let mut t = table(kind);
+            t.columns[1].data_type = ty.into();
+            let plan = create_table_plan(&Dialect::new(kind), &t);
+            assert!(plan.errors.iter().any(|e| e.contains("tipo della colonna")), "{kind:?} {ty}: {:?}", plan.errors);
+            let plan = alter_table(&Dialect::new(kind), &table(kind), &t);
+            assert!(!plan.errors.is_empty() && plan.stmts.is_empty(), "{kind:?} {ty}");
+        }
+        for (kind, ty) in [
+            (DriverKind::SqlServer, "nvarchar(max)"),
+            (DriverKind::SqlServer, "[vendite].[codice;fiscale]]x]"),
+            (DriverKind::SqlServer, "decimal(10, 2)"),
+            (DriverKind::Postgres, "integer[]"),
+            (DriverKind::Postgres, "\"vendite\".\"tipo (a)\""),
+            (DriverKind::MySql, "enum('a;b','c(')"),
+            (DriverKind::MySql, "set('x','it''s')"),
+            (DriverKind::Sqlite, "VARCHAR(20)"),
+        ] {
+            assert!(type_is_safe(kind, ty), "{kind:?} {ty}");
+        }
     }
 }

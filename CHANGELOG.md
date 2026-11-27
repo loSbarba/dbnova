@@ -20,6 +20,10 @@ Le versioni pubblicate si scaricano da
 - Il file delle impostazioni, quello delle schede aperte e quello degli snippet su macOS e Linux
   sono leggibili solo dal tuo utente e vengono sostituiti in un solo passaggio (un'interruzione
   a metà salvataggio non li lascia rovinati).
+- SQL Server: quando duplichi una tabella o ne modifichi la struttura, i tipi di dato creati
+  dagli utenti del database vengono scritti tra parentesi quadre, così un nome di tipo scelto
+  apposta non può aggiungere altre istruzioni. In tutti i database l'editor della struttura
+  rifiuta un tipo con `;`, commenti o parentesi non bilanciate.
 
 ## [0.8.1] - 2026-11-23
 

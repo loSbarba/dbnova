@@ -225,34 +225,28 @@ impl Session for MsSession {
         )?;
         let pk_cols: Vec<String> = pk.iter().map(|r| r[1].clone()).collect();
         let cols = self.strings_p(
-            "SELECT c.name, TYPE_NAME(c.user_type_id), CAST(c.max_length AS int), CAST(c.precision AS int), CAST(c.scale AS int), CAST(c.is_nullable AS int), CAST(c.is_identity AS int), \
-             COALESCE(OBJECT_DEFINITION(c.default_object_id), N''), CAST(COALESCE(ep.value, N'') AS nvarchar(4000)) \
-             FROM sys.columns c LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = N'MS_Description' \
+            "SELECT c.name, ty.name, CAST(ty.is_user_defined AS int), COALESCE(SCHEMA_NAME(ty.schema_id), N''), CAST(c.max_length AS int), CAST(c.precision AS int), CAST(c.scale AS int), \
+             CAST(c.is_nullable AS int), CAST(c.is_identity AS int), COALESCE(OBJECT_DEFINITION(c.default_object_id), N''), CAST(COALESCE(ep.value, N'') AS nvarchar(4000)) \
+             FROM sys.columns c JOIN sys.types ty ON ty.user_type_id = c.user_type_id \
+             LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = N'MS_Description' \
              WHERE c.object_id = OBJECT_ID(@P1) ORDER BY c.column_id",
             &o,
         )?;
         let columns = cols
             .into_iter()
             .map(|r| {
-                let base = r[1].to_lowercase();
-                let len: i64 = r[2].parse().unwrap_or(0);
-                let ty = match base.as_str() {
-                    "varchar" | "char" | "varbinary" | "binary" => format!("{base}({})", if len < 0 { "max".to_string() } else { len.to_string() }),
-                    "nvarchar" | "nchar" => format!("{base}({})", if len < 0 { "max".to_string() } else { (len / 2).to_string() }),
-                    "decimal" | "numeric" => format!("{base}({},{})", r[3], r[4]),
-                    _ => base,
-                };
+                let ty = column_type(&r[1], r[2] == "1", &r[3], r[4].parse().unwrap_or(0), &r[5], &r[6]);
                 // "((0))" → "(0)": the outer brackets SQL Server adds to every default
-                let d = r[7].trim();
+                let d = r[9].trim();
                 let default = if d.starts_with('(') && d.ends_with(')') { d[1..d.len() - 1].to_string() } else { d.to_string() };
                 ddl::ColumnDef {
                     pk: pk_cols.contains(&r[0]),
                     orig: Some(r[0].clone()),
                     data_type: ty,
-                    not_null: r[5] == "0",
+                    not_null: r[7] == "0",
                     default,
-                    auto_inc: r[6] == "1",
-                    comment: r[8].clone(),
+                    auto_inc: r[8] == "1",
+                    comment: r[10].clone(),
                     name: r[0].clone(),
                 }
             })
@@ -498,5 +492,48 @@ impl MsSession {
             }
             _ => Ok(vec![]),
         }
+    }
+}
+
+/// A column's type as it goes back into CREATE / ALTER TABLE, from `sys.types`: a system type by
+/// its name with the length or precision; a user-defined (alias) type, whose name anyone who can
+/// create types chooses, as [schema].[name] (it carries its own length).
+fn column_type(name: &str, user_defined: bool, schema: &str, len: i64, precision: &str, scale: &str) -> String {
+    if user_defined {
+        let k = DriverKind::SqlServer;
+        return if schema.is_empty() { quote_ident(k, name) } else { format!("{}.{}", quote_ident(k, schema), quote_ident(k, name)) };
+    }
+    let base = name.to_lowercase();
+    match base.as_str() {
+        "varchar" | "char" | "varbinary" | "binary" => format!("{base}({})", if len < 0 { "max".to_string() } else { len.to_string() }),
+        "nvarchar" | "nchar" => format!("{base}({})", if len < 0 { "max".to_string() } else { (len / 2).to_string() }),
+        "decimal" | "numeric" => format!("{base}({},{})", precision.trim(), scale.trim()),
+        _ => base,
+    }
+}
+
+#[cfg(test)]
+mod type_tests {
+    use super::*;
+
+    /// User-defined type names come back quoted, so a name with ; or ] can't add statements.
+    #[test]
+    fn user_defined_types_are_quoted() {
+        assert_eq!(column_type("codice; DROP TABLE x; --", true, "vendite", 20, "0", "0"), "[vendite].[codice; DROP TABLE x; --]");
+        assert_eq!(column_type("a]b", true, "dbo", 4, "10", "0"), "[dbo].[a]]b]");
+        assert_eq!(column_type("Importo", true, "", 9, "18", "2"), "[Importo]");
+        assert_eq!(column_type("nvarchar", false, "sys", 40, "0", "0"), "nvarchar(20)");
+        assert_eq!(column_type("varbinary", false, "sys", -1, "0", "0"), "varbinary(max)");
+        assert_eq!(column_type("decimal", false, "sys", 9, "18", "2"), "decimal(18,2)");
+        assert_eq!(column_type("INT", false, "sys", 4, "10", "0"), "int");
+        let ddl_kind = DriverKind::SqlServer;
+        let t = ddl::TableDef {
+            name: "t".into(),
+            columns: vec![ddl::ColumnDef { name: "c".into(), data_type: column_type("x;DROP TABLE y", true, "dbo", 4, "0", "0"), ..Default::default() }],
+            ..Default::default()
+        };
+        let plan = ddl::create_table_plan(&ddl::Dialect::new(ddl_kind), &t);
+        assert!(plan.errors.is_empty(), "{:?}", plan.errors);
+        assert!(plan.stmts.iter().any(|s| s.contains("[dbo].[x;DROP TABLE y]")));
     }
 }
