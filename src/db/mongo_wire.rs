@@ -72,6 +72,93 @@ pub const MAX_MESSAGE: i32 = 48_000_000;
 /// would keep the app busy for minutes).
 pub const SCRAM_ITERATIONS: std::ops::RangeInclusive<u32> = 4096..=1_000_000;
 
+/// How deep a document from the server may be nested. MongoDB stores documents up to 100 levels;
+/// a reply wraps them in a few more (cursor, batch). Deeper ones are refused before they are
+/// read: reading them recursively could overflow the stack and close the whole app.
+pub const MAX_DEPTH: usize = 150;
+
+/// Checks the nesting of a BSON document (`b` is the whole document) without recursion, with
+/// a stack of where each open document ends. Also refuses lengths that don't add up.
+pub fn check_depth(b: &[u8], max: usize) -> Result<(), String> {
+    let bad = || "documento non valido nella risposta del server".to_string();
+    let int = |at: usize| -> Result<usize, String> {
+        let s = b.get(at..at.checked_add(4).ok_or_else(bad)?).ok_or_else(bad)?;
+        let v = i32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+        usize::try_from(v).map_err(|_| bad())
+    };
+    // ends: the position of each open document's final 0
+    let mut ends: Vec<usize> = Vec::new();
+    let open = |at: usize, ends: &mut Vec<usize>| -> Result<usize, String> {
+        let len = int(at)?;
+        let end = at.checked_add(len).ok_or_else(bad)?;
+        let limit = ends.last().map(|e| e + 1).unwrap_or(b.len());
+        if len < 5 || end > limit {
+            return Err(bad());
+        }
+        if ends.len() >= max {
+            return Err(format!("documento della risposta annidato oltre {max} livelli: rifiutato"));
+        }
+        ends.push(end - 1);
+        Ok(at + 4)
+    };
+    let mut i = open(0, &mut ends)?;
+    while let Some(&term) = ends.last() {
+        if i == term {
+            if b[i] != 0 {
+                return Err(bad());
+            }
+            ends.pop();
+            i += 1;
+            continue;
+        }
+        if i > term {
+            return Err(bad());
+        }
+        let t = b[i];
+        i += 1;
+        // the element's name
+        let nul = b.get(i..term).and_then(|k| k.iter().position(|x| *x == 0)).ok_or_else(bad)?;
+        i += nul + 1;
+        let string = |at: usize| -> Result<usize, String> {
+            let len = int(at)?;
+            if len < 1 {
+                return Err(bad());
+            }
+            at.checked_add(4 + len).ok_or_else(bad)
+        };
+        let cstring = |at: usize| -> Result<usize, String> { Ok(at + b.get(at..term).and_then(|k| k.iter().position(|x| *x == 0)).ok_or_else(bad)? + 1) };
+        i = match t {
+            0x03 | 0x04 => open(i, &mut ends)?,
+            0x01 | 0x09 | 0x11 | 0x12 => i + 8,
+            0x02 | 0x0D | 0x0E => string(i)?,
+            0x05 => i.checked_add(5 + int(i)?).ok_or_else(bad)?,
+            0x06 | 0x0A | 0xFF | 0x7F => i,
+            0x07 => i + 12,
+            0x08 => i + 1,
+            0x0B => cstring(cstring(i)?)?,
+            0x0C => string(i)? + 12,
+            // code with scope: total length, the code, then a document (its end closes it)
+            0x0F => {
+                let total = int(i)?;
+                if total < 14 || i.checked_add(total).is_none_or(|e| e > term) {
+                    return Err(bad());
+                }
+                open(string(i + 4)?, &mut ends)?
+            }
+            0x10 => i + 4,
+            0x13 => i + 16,
+            _ => return Err(bad()),
+        };
+        if i > term && !matches!(t, 0x03 | 0x04 | 0x0F) {
+            return Err(bad());
+        }
+    }
+    if i != b.len() {
+        return Err(bad());
+    }
+    Ok(())
+}
+
 fn read_doc(b: &[u8], at: usize) -> Result<(Document, usize), String> {
     if at.checked_add(4).is_none_or(|e| e > b.len()) {
         return Err("risposta del server troncata".into());
@@ -85,6 +172,8 @@ fn read_doc(b: &[u8], at: usize) -> Result<(Document, usize), String> {
     if end > b.len() {
         return Err("risposta del server troncata".into());
     }
+    // the nesting first, without recursion: reading a document goes down level by level
+    check_depth(&b[at..end], MAX_DEPTH)?;
     let d = Document::from_reader(&b[at..end]).map_err(|e| format!("documento non valido nella risposta del server: {e}"))?;
     Ok((d, len))
 }
@@ -413,6 +502,64 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `levels` documents one inside the other: {"a": {"a": … {} …}}, built without recursion.
+    fn nested(levels: usize) -> Vec<u8> {
+        // level k (0 = outermost) is 5 bytes plus 8 for each level inside it:
+        // len(4) type(1) "a "(2) … 0(1)
+        let mut b = Vec::with_capacity(5 + 8 * levels);
+        for k in 0..levels - 1 {
+            b.extend_from_slice(&((5 + 8 * (levels - 1 - k)) as i32).to_le_bytes());
+            b.extend_from_slice(&[0x03, b'a', 0]);
+        }
+        b.extend_from_slice(&[5, 0, 0, 0, 0]);
+        b.extend(std::iter::repeat_n(0u8, levels - 1));
+        b
+    }
+
+    /// A server answering with a document nested 100 000 levels deep (about 800 KB) is refused
+    /// before the document is read, instead of overflowing the stack.
+    #[test]
+    fn deep_documents_are_refused_without_recursion() {
+        assert_eq!(check_depth(&nested(100), MAX_DEPTH), Ok(()));
+        assert_eq!(check_depth(&nested(MAX_DEPTH), MAX_DEPTH), Ok(()));
+        let e = check_depth(&nested(MAX_DEPTH + 1), MAX_DEPTH).unwrap_err();
+        assert!(e.contains("annidato"), "{e}");
+        let huge = nested(100_000);
+        assert!(check_depth(&huge, MAX_DEPTH).is_err());
+        let e = read_doc(&huge, 0).unwrap_err();
+        assert!(e.contains("annidato"), "{e}");
+        // arrays count too
+        let mut b = nested(MAX_DEPTH + 1);
+        b[4] = 0x04;
+        assert!(check_depth(&b, MAX_DEPTH).is_err());
+    }
+
+    /// Every BSON type is walked with its real size: ordinary replies pass unchanged.
+    #[test]
+    fn depth_check_reads_every_type() {
+        use mongodb::bson::{doc, Binary, Bson, JavaScriptCodeWithScope, Regex, Timestamp};
+        let d = doc! {
+            "dbl": 1.5, "s": "testo è", "doc": {"x": [1, 2, {"y": null}]}, "bin": Binary { subtype: mongodb::bson::spec::BinarySubtype::Generic, bytes: vec![1, 2, 3] },
+            "oid": mongodb::bson::oid::ObjectId::new(), "b": true, "dt": mongodb::bson::DateTime::now(), "n": Bson::Null,
+            "re": Regex { pattern: "a.*".into(), options: "i".into() }, "js": Bson::JavaScriptCode("f()".into()),
+            "jss": Bson::JavaScriptCodeWithScope(JavaScriptCodeWithScope { code: "g()".into(), scope: doc! {"k": {"z": 1}} }),
+            "i32": 7, "ts": Timestamp { time: 1, increment: 2 }, "i64": 1i64 << 40, "dec": Bson::Decimal128(mongodb::bson::Decimal128::from_bytes([0; 16])),
+            "min": Bson::MinKey, "max": Bson::MaxKey, "sym": Bson::Symbol("s".into()), "u": Bson::Undefined,
+        };
+        let b = doc_bytes(&d).unwrap();
+        assert_eq!(check_depth(&b, MAX_DEPTH), Ok(()));
+        assert_eq!(read_doc(&b, 0).unwrap().0, d);
+        // lengths that don't add up are refused, never read past the end
+        for cut in [5, 10, b.len() / 2, b.len() - 1] {
+            let mut short = b[..cut].to_vec();
+            short[..4].copy_from_slice(&(cut as i32).to_le_bytes());
+            assert!(check_depth(&short, MAX_DEPTH).is_err(), "{cut}");
+        }
+        let mut wrong = b.clone();
+        wrong[0] = wrong[0].wrapping_add(3);
+        assert!(check_depth(&wrong, MAX_DEPTH).is_err());
+    }
     /// An OP_REPLY body with `n` announced and these documents.
     fn reply(n: i32, docs: &[Document]) -> Vec<u8> {
         let mut b = Vec::new();

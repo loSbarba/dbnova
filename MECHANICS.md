@@ -80,6 +80,14 @@ Altri valori predefiniti:
   MongoDB 4.4/9.0.
 
 ## MongoDB
+- Annidamento dei documenti: il client di protocollo proprio (`mongo_wire.rs`, che fa anche la
+  prima domanda a ogni server singolo, prima dell'accesso) controlla la profondità di ogni
+  documento ricevuto senza ricorsione (`check_depth`, al massimo 150 livelli: MongoDB ne salva
+  100, la risposta ne aggiunge qualcuno) prima di leggerlo; più in profondità la risposta è
+  rifiutata invece di esaurire lo stack e chiudere l'app. Le viste JSON (`edit_json`,
+  `pretty_json`) si fermano alla stessa profondità con un segnaposto. Limite noto: le risposte
+  lette dal driver ufficiale (MongoDB 4.4+) sono convertite dal driver stesso, che non permette
+  questo controllo prima.
 - Trasporto: il driver ufficiale per Rust (3.10) accetta solo le versioni del protocollo da 9 a
   29 (`DRIVER_MIN_WIRE_VERSION` / `DRIVER_MAX_WIRE_VERSION` nel suo `sdam/description/server.rs`),
   cioè MongoDB da 4.4 a 8.x/9.0. Per i server singoli fuori da questo intervallo Dbnova usa un

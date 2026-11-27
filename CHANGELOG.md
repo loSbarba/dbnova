@@ -51,6 +51,8 @@ Le versioni pubblicate si scaricano da
   quelle aziendali), come gli altri database.
 
 ### Correzioni
+- MongoDB: un server che risponde con un documento annidato in modo esagerato non fa più
+  chiudere Dbnova (la risposta viene rifiutata con un errore).
 - MongoDB, vista a tabella: modificare o eliminare un documento il cui `_id` è un testo che
   somiglia a un altro valore (per esempio `ObjectId("…")` o `{…}`) non può più colpire un altro
   documento: il documento viene cercato con il suo `_id` originale.

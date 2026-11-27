@@ -309,14 +309,24 @@ pub fn docs_to_result(title: &str, docs: Vec<Document>, max_rows: usize) -> Resu
 
 /// Relaxed extended JSON, except that 64-bit integers keep their type (`{"$numberLong": "…"}`),
 /// so a document shown in the document views can be edited and written back unchanged.
+/// Deeper than `mongo_wire::MAX_DEPTH` levels (never from a real server) shows a placeholder.
 pub fn edit_json(b: &Bson) -> Value {
-    match b {
-        Bson::Int64(i) => serde_json::json!({ "$numberLong": i.to_string() }),
-        Bson::Document(d) => Value::Object(d.iter().map(|(k, v)| (k.clone(), edit_json(v))).collect()),
-        Bson::Array(a) => Value::Array(a.iter().map(edit_json).collect()),
-        other => other.clone().into_relaxed_extjson(),
+    fn go(b: &Bson, depth: usize) -> Value {
+        if depth > super::mongo_wire::MAX_DEPTH {
+            return Value::String(TOO_DEEP.into());
+        }
+        match b {
+            Bson::Int64(i) => serde_json::json!({ "$numberLong": i.to_string() }),
+            Bson::Document(d) => Value::Object(d.iter().map(|(k, v)| (k.clone(), go(v, depth + 1))).collect()),
+            Bson::Array(a) => Value::Array(a.iter().map(|v| go(v, depth + 1)).collect()),
+            other => other.clone().into_relaxed_extjson(),
+        }
     }
+    go(b, 0)
 }
+
+/// What stands for a part nested deeper than the views show.
+const TOO_DEEP: &str = "… (annidamento troppo profondo)";
 
 /// Indented JSON that stays short: extended-JSON wrappers (`{"$oid": "…"}`) and short lists of
 /// plain values stay on one line, the way MongoDB Compass shows documents.
@@ -335,6 +345,10 @@ pub fn pretty_json(v: &Value) -> String {
         }
     }
     fn write(v: &Value, ind: usize, out: &mut String) {
+        if ind > super::mongo_wire::MAX_DEPTH {
+            out.push_str(&Value::String(TOO_DEEP.into()).to_string());
+            return;
+        }
         if let Some(s) = compact(v) {
             out.push_str(&s);
             return;
@@ -1215,6 +1229,26 @@ impl Session for MongoSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The JSON views stop at the same depth as the server's replies, with a placeholder.
+    #[test]
+    fn json_views_have_a_depth_limit() {
+        let mut b = Bson::Int32(1);
+        for _ in 0..(super::super::mongo_wire::MAX_DEPTH + 20) {
+            b = Bson::Document(doc! {"a": b});
+        }
+        let v = edit_json(&b);
+        let text = pretty_json(&v);
+        assert!(text.contains("annidamento troppo profondo"));
+        // a JSON value built deeper than that (not from edit_json): the text stops too
+        let mut deep = serde_json::json!(1);
+        for _ in 0..(super::super::mongo_wire::MAX_DEPTH + 20) {
+            deep = serde_json::json!({ "a": deep });
+        }
+        assert!(pretty_json(&deep).contains("annidamento troppo profondo"));
+        // ordinary documents are unchanged
+        assert_eq!(pretty_json(&edit_json(&Bson::Document(doc! {"x": {"y": [1, 2]}}))), "{\n  \"x\": {\n    \"y\": [1, 2]\n  }\n}");
+    }
 
     /// A grid save finds the document by its original _id, whatever its text looks like: a
     /// string _id written like an ObjectId or an operator stays a string in the filter.
