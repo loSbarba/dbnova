@@ -25,6 +25,12 @@ Le versioni pubblicate si scaricano da
   apposta non può aggiungere altre istruzioni. In tutti i database l'editor della struttura
   rifiuta un tipo con `;`, commenti o parentesi non bilanciate.
 
+### Correzioni
+- "Modifica vista" non fa più chiudere Dbnova quando la definizione della vista inizia con
+  lettere accentate o con un commento; i commenti prima di CREATE restano al loro posto.
+- Le date di un certificato TLS scritte in modo anomalo non fanno più chiudere Dbnova quando si
+  apre la finestra del certificato.
+
 ## [0.8.1] - 2026-11-23
 
 ### Miglioramenti

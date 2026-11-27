@@ -103,16 +103,55 @@ pub(super) fn update_template(kind: DriverKind, t: &TableDef) -> String {
     format!("UPDATE {}\nSET {}\nWHERE {wh};\n", table_name(kind, t), set.join(",\n    "))
 }
 
-/// A view's definition as an editable statement that replaces it.
+/// A view's definition as an editable statement that replaces it. The text comes from the
+/// server: never cut at a fixed byte (a character can be longer than one byte).
 pub(super) fn view_edit_sql(d: &Dialect, path: &[Seg], name: &str, def: &str) -> String {
     let t = def.trim().trim_end_matches(';').trim();
-    let starts_create = t.len() > 6 && t[..6].eq_ignore_ascii_case("create");
+    // comments before CREATE (SQL Server keeps them in the definition) stay in front of it
+    let body = skip_leading_comments(t, matches!(d.kind, DriverKind::SqlServer | DriverKind::Postgres));
+    let lead = &t[..t.len() - body.len()];
+    let starts_create = body.get(..6).is_some_and(|h| h.eq_ignore_ascii_case("create")) && body[6..].starts_with(char::is_whitespace);
     match d.kind {
         // SQL Server keeps the whole CREATE VIEW: the same text with ALTER
-        DriverKind::SqlServer if starts_create => format!("ALTER{};\n", &t[6..]),
+        DriverKind::SqlServer if starts_create => format!("{lead}ALTER{};\n", &body[6..]),
         // SQLite keeps the CREATE VIEW too, and has no CREATE OR REPLACE
         DriverKind::Sqlite if starts_create => format!("DROP VIEW {};\n{t};\n", db::quote_ident(d.kind, name)),
         _ => ddl::replace_view_sql(d, &container(d.kind, path), name, t),
+    }
+}
+
+/// The text after the comments and spaces it starts with (`nested`: /* */ inside /* */, as in
+/// SQL Server and PostgreSQL). Empty when a comment never ends.
+fn skip_leading_comments(mut s: &str, nested: bool) -> &str {
+    loop {
+        s = s.trim_start();
+        if let Some(r) = s.strip_prefix("--") {
+            s = r.split_once('\n').map_or("", |(_, rest)| rest);
+        } else if s.starts_with("/*") {
+            let (mut depth, mut i) = (0usize, 0);
+            let b = s.as_bytes();
+            loop {
+                if i + 1 >= b.len() {
+                    return "";
+                }
+                if b[i] == b'/' && b[i + 1] == b'*' && (nested || depth == 0) {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == b'*' && b[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            // i is just after "*/": a character boundary
+            s = &s[i..];
+        } else {
+            return s;
+        }
     }
 }
 
@@ -1985,5 +2024,25 @@ mod tests {
         assert_eq!(split_type("numeric(10,2)"), ("numeric".to_string(), "10,2".to_string()));
         assert_eq!(join_type("varchar", "80"), "varchar(80)");
         assert_eq!(join_type("text", ""), "text");
+    }
+
+    /// The definition comes from the server: multi-byte characters near the start and comments
+    /// before CREATE never crash the app.
+    #[test]
+    fn view_definitions_with_comments_and_accents() {
+        let ms = Dialect::new(DriverKind::SqlServer);
+        assert_eq!(view_edit_sql(&ms, &[], "v", "-- àà\nCREATE VIEW dbo.v AS SELECT 1"), "-- àà\nALTER VIEW dbo.v AS SELECT 1;\n");
+        assert_eq!(view_edit_sql(&ms, &[], "v", "/* è /* annidato */ ancora */\r\ncreate view dbo.v as select 1"), "/* è /* annidato */ ancora */\r\nALTER view dbo.v as select 1;\n");
+        let lite = Dialect::new(DriverKind::Sqlite);
+        assert_eq!(view_edit_sql(&lite, &[], "v", "/* è */ CREATE VIEW v AS SELECT 1"), "DROP VIEW \"v\";\n/* è */ CREATE VIEW v AS SELECT 1;\n");
+        for kind in [DriverKind::SqlServer, DriverKind::Sqlite, DriverKind::Postgres, DriverKind::MySql] {
+            let d = Dialect::new(kind);
+            // byte 6 inside "à", an unfinished comment, only a comment: no panic, and not taken
+            // for CREATE (the whole text becomes the body of the view)
+            for def in ["CREATà VIEW v AS SELECT 1", "ààà", "/* è", "-- è", "CREATEVIEW", "-- x\nCREAT"] {
+                let sql = view_edit_sql(&d, &[], "v", def);
+                assert!(sql.contains(&format!(" AS\n{def};")), "{kind:?} {def}: {sql}");
+            }
+        }
     }
 }

@@ -136,6 +136,11 @@ fn name_text(name: &[u8]) -> String {
 
 fn time_text(tag: u8, v: &[u8]) -> String {
     let s = String::from_utf8_lossy(v).to_string();
+    // the dates are cut at fixed positions: only plain ASCII (the certificate comes from the
+    // server, a character of more than one byte there would make the cut fail)
+    if !s.is_ascii() {
+        return s;
+    }
     match tag {
         // UTCTime YYMMDDhhmmssZ
         0x17 if s.len() >= 6 => {
@@ -673,5 +678,16 @@ pub(crate) mod tests {
         let old: ConnectionConfig = serde_json::from_str(r#"{"name": "Docker", "kind": "SqlServer", "trust_server_cert": true}"#).unwrap();
         assert!(old.trust_server_cert && old.insecure_tls());
         assert_eq!(old.cert_sha256, None);
+    }
+
+    /// Dates of a certificate made up on purpose (characters of more than one byte) don't crash.
+    #[test]
+    fn odd_certificate_dates_do_not_panic() {
+        assert_eq!(time_text(0x17, b"261127120000Z"), "2026-11-27");
+        assert_eq!(time_text(0x18, b"20261127120000Z"), "2026-11-27");
+        for v in ["1é3456Z".as_bytes(), "2026é1127Z".as_bytes(), &[0x31, 0xff, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37]] {
+            let _ = time_text(0x17, v);
+            let _ = time_text(0x18, v);
+        }
     }
 }
