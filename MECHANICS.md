@@ -54,8 +54,26 @@ si ispira a DBeaver Community.
 | SQL Server | `sqlserver://{host}[:{port}][;databaseName={database}]` | 1433 | sa | master |
 | MongoDB | `mongodb://{host}[:{port}]/[{database}]` | 27017 | – | admin (database di autenticazione) |
 
-La scheda "Principale" della procedura guidata mostra l'anteprima dell'indirizzo con `{host}`,
-`{port}` e `{database}` compilati.
+La scheda "Principale" della procedura guidata mostra in anteprima l'indirizzo che "Connetti
+tramite: URL" otterrebbe dai campi (`src/connurl.rs`); per SQL Server è il testo
+`server=tcp:host,porta;database=…;user=…` che il campo URL accetta.
+
+### Connetti tramite: Host / URL — `src/connurl.rs`
+- **Host → URL**: il campo URL mostra l'indirizzo fatto dai campi: host, porta, database, utente
+  e, per MongoDB, `authSource`, `authMechanism`, `replicaSet` oppure `directConnection`, `tls` e
+  `tlsAllowInvalidCertificates`, cioè quello che MongoDB legge dall'indirizzo in modalità URL. La
+  password non entra mai nell'indirizzo: resta nel suo campo e viene aggiunta solo al momento di
+  collegarsi. Le impostazioni della scheda Avanzate che valgono in tutte e due le modalità
+  (cifratura di MySQL, PostgreSQL e SQL Server, file dei certificati, timeout) restano lì.
+- **URL → Host**: i campi si compilano dall'indirizzo; una password scritta nell'indirizzo passa
+  nel suo campo. Le opzioni che corrispondono a impostazioni della scheda Avanzate (`sslmode`,
+  `connect_timeout`, `sslrootcert` di PostgreSQL, `Encrypt` e `TrustServerCertificate` di SQL
+  Server, `tlsCAFile` di MongoDB) vengono spostate lì, e la finestra lo dice.
+- Se l'indirizzo contiene parti che i campi non sanno rappresentare (più server, `mongodb+srv://`,
+  istanze con nome di SQL Server, meccanismi di autenticazione o opzioni senza un campo), la
+  finestra resta su URL ed elenca quelle parti (delle opzioni solo il nome, mai il valore).
+- SQL Server accetta nel testo di connessione solo caratteri ASCII: con lettere accentate nel
+  server, nel database, nell'utente o nella password la finestra resta su Host e lo spiega.
 
 Altri valori predefiniti:
 - l'editor dei dati legge le prime 200 righe;

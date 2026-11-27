@@ -643,6 +643,31 @@ impl App {
                 self.demo_deb = deb;
                 self.check_mode = false;
             }
+            // test aids, "Connetti tramite": Host → URL (the address made from the fields), URL →
+            // Host refused (parts the fields can't hold), URL → Host done (with a setting moved)
+            Some(v @ ("wizard-url" | "wizard-url-mongo" | "wizard-url-host")) => {
+                let (id, url) = match v {
+                    "wizard-url" => ("postgres", ""),
+                    "wizard-url-mongo" => ("mongodb", "mongodb://lettore@db1.example.internal:27017,db2.example.internal:27017/vendite?replicaSet=rs0&appName=report"),
+                    _ => ("postgres", "postgresql://lettore@pg.example.internal:5433/ordini?sslmode=require"),
+                };
+                let mut w = Wizard::new();
+                w.chosen = Some(id);
+                w.cfg = ConnectionConfig::for_driver(model::driver(id));
+                w.step = 2;
+                if url.is_empty() {
+                    w.cfg.host = "pg.example.internal".into();
+                    w.cfg.database = "ordini".into();
+                    w.cfg.user = "lettore".into();
+                    w.cfg.password = "prova".into();
+                    w.set_use_url(true);
+                } else {
+                    w.cfg.use_url = true;
+                    w.cfg.url = url.into();
+                    w.set_use_url(false);
+                }
+                self.wizard = Some(w);
+            }
             Some("wizard2") => {
                 let mut w = Wizard::new();
                 w.chosen = Some("mongodb");

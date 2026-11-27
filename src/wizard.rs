@@ -29,6 +29,21 @@ pub struct Wizard {
     pub confirm_forget_key: bool,
     /// the person chose the encrypted connection (SSL) themselves: no automatic default any more
     pub ssl_touched: bool,
+    /// what the last change of "Connetti tramite" (Host / URL) has to say
+    pub mode_note: ModeNote,
+}
+
+/// Shown under the address after "Connetti tramite" changed (or didn't).
+#[derive(Default)]
+pub enum ModeNote {
+    #[default]
+    None,
+    /// URL → Host done; these settings of the "Avanzate" tab came from the address
+    Moved(Vec<&'static str>),
+    /// URL → Host refused: the parts of the address the fields can't hold
+    StaysUrl(Vec<String>),
+    /// Host → URL refused: what of the fields the address can't hold
+    StaysHost(Vec<String>),
 }
 
 pub enum WizardAction {
@@ -58,6 +73,41 @@ impl Wizard {
             test_new: false,
             confirm_forget_key: false,
             ssl_touched: false,
+            mode_note: ModeNote::None,
+        }
+    }
+
+    /// "Connetti tramite": towards URL the address field shows the address made from the fields
+    /// (without the password, which stays in its field); towards Host the fields are filled from
+    /// the address. What can't be carried over leaves the mode as it is, with a note saying why.
+    pub fn set_use_url(&mut self, url: bool) {
+        self.mode_note = ModeNote::None;
+        if url == self.cfg.use_url {
+            return;
+        }
+        if url {
+            let blockers = crate::connurl::host_only(&self.cfg);
+            if !blockers.is_empty() {
+                self.mode_note = ModeNote::StaysHost(blockers);
+                return;
+            }
+            self.cfg.url = crate::connurl::to_url(&self.cfg);
+            self.cfg.use_url = true;
+        } else if self.cfg.url.trim().is_empty() {
+            self.cfg.use_url = false;
+        } else {
+            match crate::connurl::from_url(&self.cfg) {
+                Ok(p) => {
+                    self.cfg = p.cfg;
+                    if p.moved.contains(&"connessione cifrata (SSL)") {
+                        self.ssl_touched = true;
+                    }
+                    if !p.moved.is_empty() {
+                        self.mode_note = ModeNote::Moved(p.moved);
+                    }
+                }
+                Err(parts) => self.mode_note = ModeNote::StaysUrl(parts),
+            }
         }
     }
 
@@ -528,6 +578,44 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
     });
 }
 
+/// Under the address: why "Connetti tramite" didn't change, or what went to the "Avanzate" tab.
+fn mode_note(ui: &mut Ui, p: &Palette, note: &ModeNote) {
+    let (title, parts, end, warn) = match note {
+        ModeNote::None => return,
+        ModeNote::Moved(what) => {
+            let text = format!("Dall'indirizzo: {} ora nella scheda Avanzate.", what.join(", "));
+            (text, &[][..], "", false)
+        }
+        ModeNote::StaysUrl(parts) => (
+            "Questo indirizzo non si può trasformare nei campi Host, perché contiene:".to_string(),
+            &parts[..],
+            "Si usa solo in modalità URL, quindi la connessione resta così. Per passare a Host, togli queste parti dall'indirizzo.",
+            true,
+        ),
+        ModeNote::StaysHost(parts) => (
+            "Questa connessione non si può scrivere come URL, perché:".to_string(),
+            &parts[..],
+            "Si usa solo in modalità Host, quindi la connessione resta così.",
+            true,
+        ),
+    };
+    ui.horizontal(|ui| {
+        field_label(ui, p, "");
+        if warn {
+            ui.label(RichText::new("⚠").color(p.folder));
+        }
+        ui.vertical(|ui| {
+            ui.add(egui::Label::new(RichText::new(title).small().color(p.text)).wrap());
+            for part in parts {
+                ui.add(egui::Label::new(RichText::new(format!("•  {part}")).small().color(p.text)).wrap());
+            }
+            if !end.is_empty() {
+                ui.add(egui::Label::new(RichText::new(end).small().color(p.weak)).wrap());
+            }
+        });
+    });
+}
+
 fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
     let kind = w.cfg.kind;
     let tabs: &[(u8, &str)] = if kind.is_file() {
@@ -549,8 +637,12 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                 if !kind.is_file() {
                     ui.horizontal(|ui| {
                         field_label(ui, p, "Connetti tramite:");
-                        ui.radio_value(&mut w.cfg.use_url, false, "Host");
-                        ui.radio_value(&mut w.cfg.use_url, true, "URL");
+                        let mut url = w.cfg.use_url;
+                        ui.radio_value(&mut url, false, "Host");
+                        ui.radio_value(&mut url, true, "URL");
+                        if url != w.cfg.use_url {
+                            w.set_use_url(url);
+                        }
                     });
                 }
                 ui.horizontal(|ui| {
@@ -562,12 +654,15 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             DriverKind::Postgres => "postgresql://utente:password@host:5432/database",
                             _ => "mysql://utente:password@host:3306/database",
                         };
-                        ui.add(egui::TextEdit::singleline(&mut w.cfg.url).hint_text(hint).desired_width(f32::INFINITY));
+                        if ui.add(egui::TextEdit::singleline(&mut w.cfg.url).hint_text(hint).desired_width(f32::INFINITY)).changed() {
+                            w.mode_note = ModeNote::None;
+                        }
                     } else {
                         let mut preview = w.cfg.url_preview();
                         ui.add_enabled(false, egui::TextEdit::singleline(&mut preview).desired_width(f32::INFINITY));
                     }
                 });
+                mode_note(ui, p, &w.mode_note);
                 if kind == DriverKind::Csv {
                     ui.horizontal(|ui| {
                         field_label(ui, p, "Cartella o file CSV:");

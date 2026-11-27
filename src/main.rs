@@ -3,6 +3,7 @@
 mod app;
 mod applog;
 mod complete;
+mod connurl;
 mod crypt;
 mod dashboard;
 mod db;

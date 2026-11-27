@@ -10,6 +10,16 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Finestra della connessione, "Connetti tramite: Host / URL": passando a URL, il campo mostra
+  l'indirizzo fatto dai campi già compilati (server, porta, database, utente e, per MongoDB, anche
+  database di autenticazione, replica set, TLS…), senza la password, che resta nel suo campo.
+  Passando a Host, i campi si compilano leggendo l'indirizzo; le opzioni di cifratura, certificati
+  e timeout scritte nell'indirizzo passano nella scheda Avanzate. Se l'indirizzo contiene parti
+  che i campi non sanno rappresentare (per esempio più server o `mongodb+srv://`), la finestra
+  resta su URL ed elenca quelle parti, così non si perde niente. Vale per MySQL, MariaDB,
+  PostgreSQL, SQL Server e MongoDB; l'anteprima dell'indirizzo in modalità Host è la stessa.
+
 ### Correzioni
 - Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga
   di scrittura, invece dell'abbreviazione un po' più in alto.

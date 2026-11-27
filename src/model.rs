@@ -406,7 +406,7 @@ impl ConnectionConfig {
         self.color.or_else(|| environment_rgb(&self.environment))
     }
 
-    /// The address preview shown on the "Principale" tab, from the driver's template.
+    /// The address preview shown on the "Principale" tab (without the password).
     pub fn url_preview(&self) -> String {
         if self.use_url {
             return self.url.clone();
@@ -417,24 +417,8 @@ impl ConnectionConfig {
         if self.kind.is_file() {
             return format!("sqlite:{}", self.file_path);
         }
-        let t = self.driver().url_template;
-        let mut s = String::new();
-        let mut rest = t;
-        while let Some(start) = rest.find('[') {
-            s.push_str(&rest[..start]);
-            let end = rest[start..].find(']').map(|e| start + e).unwrap_or(rest.len() - 1);
-            let inner = &rest[start + 1..end];
-            let empty = (inner.contains("{port}") && self.port == 0)
-                || (inner.contains("{database}") && self.database.is_empty());
-            if !empty {
-                s.push_str(inner);
-            }
-            rest = &rest[end + 1..];
-        }
-        s.push_str(rest);
-        s.replace("{host}", &self.host)
-            .replace("{port}", &self.port.to_string())
-            .replace("{database}", &self.database)
+        // the same address "Connetti tramite: URL" would show
+        crate::connurl::to_url(self)
     }
 
     /// URL mode: moves a password written in the address into `password`, which is kept in the
@@ -498,7 +482,7 @@ impl ConnectionConfig {
     }
 }
 
-fn pct_decode(s: &str) -> String {
+pub(crate) fn pct_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -516,7 +500,7 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn pct_encode(s: &str) -> String {
+pub(crate) fn pct_encode(s: &str) -> String {
     s.bytes()
         .map(|c| if c.is_ascii_alphanumeric() || b"-._~".contains(&c) { (c as char).to_string() } else { format!("%{c:02X}") })
         .collect()
@@ -754,15 +738,15 @@ fn remove_query_params(url: &str, drop: impl Fn(&str) -> bool) -> (String, Optio
 }
 
 /// One `key=value` of a PostgreSQL connection string: where it is and its (unquoted) value.
-struct Pair {
-    key: String,
-    value: String,
+pub(crate) struct Pair {
+    pub(crate) key: String,
+    pub(crate) value: String,
     range: std::ops::Range<usize>,
 }
 
 /// `host=h user=u password='a b'`: PostgreSQL's key=value form (values in '…' with \' and \\,
 /// spaces around '='). None when the text isn't one (an address, a SQL Server string).
-fn libpq_pairs(s: &str) -> Option<Vec<Pair>> {
+pub(crate) fn libpq_pairs(s: &str) -> Option<Vec<Pair>> {
     if s.contains("://") || s.contains(';') {
         return None;
     }
