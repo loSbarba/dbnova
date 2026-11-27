@@ -994,7 +994,16 @@ impl Session for MongoSession {
     /// on an error the ones before it stay done.
     fn run_ddl(&mut self, _path: &[Seg], plan: &super::ddl::DdlPlan) -> Result<usize, super::DdlFail> {
         let mut applied = 0;
+        // the database as data (the `use` line of the preview isn't read back)
+        if let Some(db) = &plan.database {
+            if let Err(error) = self.run_cmd(ShellCmd::Use(db.clone()), 10) {
+                return Err(super::DdlFail { applied, failed: format!("use {db}"), error, rolled_back: false });
+            }
+        }
         for st in &plan.stmts {
+            if plan.database.is_some() && st.starts_with("use ") {
+                continue;
+            }
             let r = shell::parse(st).and_then(|cmd| self.run_cmd(cmd, 10));
             if let Err(error) = r {
                 return Err(super::DdlFail { applied, failed: st.clone(), error, rolled_back: false });

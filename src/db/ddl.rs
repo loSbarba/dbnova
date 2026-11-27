@@ -152,6 +152,9 @@ pub struct DdlPlan {
     pub rebuild: bool,
     /// runs as an administration command (DROP DATABASE: outside any database it would drop)
     pub admin: bool,
+    /// MongoDB: the database the commands run on, as the server named it. It is switched to
+    /// directly, never by reading back the `use …` line shown in the preview.
+    pub database: Option<String>,
 }
 
 impl DdlPlan {
@@ -1104,9 +1107,22 @@ pub fn js(s: &str) -> String {
 }
 
 fn mongo(db: &str, cmds: Vec<String>) -> DdlPlan {
+    // the `use` line is for the preview; the database itself travels as `database`
     let mut stmts = vec![format!("use {db}")];
     stmts.extend(cmds);
-    DdlPlan { stmts, transactional: false, ..Default::default() }
+    let mut p = DdlPlan { stmts, transactional: false, database: Some(db.to_string()), ..Default::default() };
+    if !mongo_db_name_reads_back(db) {
+        p.errors.push(format!(
+            "Il nome del database «{db}» contiene caratteri (spazi, punto e virgola…) che i comandi non rileggono uguali: per sicurezza questa operazione non si fa da Dbnova."
+        ));
+    }
+    p
+}
+
+/// `use <name>` read by the shell parser gives back exactly `name` (no spaces, no trailing
+/// `;`…): a name that doesn't could make a command land on another database.
+pub fn mongo_db_name_reads_back(db: &str) -> bool {
+    matches!(super::shell::parse(&format!("use {db}")), Ok(super::shell::ShellCmd::Use(n)) if n == db)
 }
 
 pub fn mongo_create_collection(db: &str, name: &str) -> DdlPlan {
@@ -1400,6 +1416,24 @@ mod tests {
         assert_eq!(create_schema(&Dialect::new(DriverKind::Postgres), "a\"b").stmts[0], "CREATE SCHEMA \"a\"\"b\"");
         assert_eq!(text_lit(DriverKind::SqlServer, "a'b"), "N'a''b'");
         assert_eq!(text_lit(DriverKind::Postgres, "a'b"), "'a''b'");
+    }
+
+    /// The database of a MongoDB plan travels as data; names the `use` line wouldn't read back
+    /// the same (a name ending in ';' would become another database) are refused.
+    #[test]
+    fn mongo_plans_carry_the_database() {
+        let p = mongo_drop_database("shop");
+        assert_eq!(p.database.as_deref(), Some("shop"));
+        assert!(p.errors.is_empty(), "{:?}", p.errors);
+        for bad in ["shop;", "shop ;", "a b", " shop", "shop\t"] {
+            for p in [mongo_drop_database(bad), mongo_drop_collection(bad, "c"), mongo_empty_collection(bad, "c"), mongo_rename_collection(bad, "a", "b"), mongo_drop_index(bad, "c", "i")] {
+                assert!(!p.errors.is_empty(), "{bad:?}");
+                assert_eq!(p.database.as_deref(), Some(bad));
+            }
+        }
+        for good in ["shop", "dbnova_it", "Vendite-2024", "àccénti"] {
+            assert!(mongo_db_name_reads_back(good), "{good}");
+        }
     }
 
     #[test]

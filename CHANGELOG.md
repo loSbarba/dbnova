@@ -49,6 +49,9 @@ Le versioni pubblicate si scaricano da
   '…'`, `OLD_PASSWORD`, `SOURCE_PASSWORD`/`MASTER_PASSWORD`, `IDENTIFIED BY '…' REPLACE '…'` e
   `password=…` dentro le stringhe di connessione. Su macOS e Linux il file della cronologia è
   leggibile solo dal tuo utente.
+- MongoDB: eliminare o svuotare un database o una raccolta con un nome strano (per esempio che
+  finisce con `;`) non può più agire su un altro database con un nome simile; per i nomi che i
+  comandi non rileggono uguali l'operazione viene rifiutata.
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del
