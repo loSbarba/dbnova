@@ -107,9 +107,25 @@ pub fn path() -> PathBuf {
     crate::model::app_dir().join("history.db")
 }
 
+/// The history file is readable only by the user (0600 on macOS/Linux): statements can hold
+/// data, and it is made before SQLite opens it (its journal files take the same permissions).
+fn private_file(f: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let _ = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(f);
+        let _ = std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = f;
+}
+
 fn open_db(file: Option<&PathBuf>) -> rusqlite::Result<Connection> {
     let c = match file {
-        Some(f) => Connection::open(f)?,
+        Some(f) => {
+            private_file(f);
+            Connection::open(f)?
+        }
         None => Connection::open_in_memory()?,
     };
     // another Dbnova open at the same time: wait a little instead of failing
@@ -485,18 +501,74 @@ const SECRET_WORDS: &[&str] = &["password", "pwd", "passwd", "secret"];
 /// `0x…` hashes), `SET PASSWORD … = PASSWORD('…')`, `SECRET = '…'` and in MongoDB `pwd: "…"`,
 /// `changeUserPassword(user, "…")`, `auth(user, "…")`.
 pub fn redact(text: &str) -> String {
-    apply_cuts(text, secret_spans(text))
+    let whole = secret_spans(text);
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    // a connection string inside a string ('host=… password=…'): only its secret values
+    for (a, b, red) in pair_strings(text) {
+        if a < pos || whole.iter().any(|&(x, y)| x < b && a < y) {
+            continue;
+        }
+        out.push_str(&apply_cuts(&text[pos..a], whole.iter().filter(|&&(x, _)| x >= pos && x < a).map(|&(x, y)| (x - pos, y - pos)).collect()));
+        out.push_str(&red);
+        pos = b;
+    }
+    out.push_str(&apply_cuts(&text[pos..], whole.iter().filter(|&&(x, _)| x >= pos).map(|&(x, y)| (x - pos, y - pos)).collect()));
+    out
+}
+
+/// Strings holding `key=value` settings with secret keys (a connection string): (start, end,
+/// the string with those values as ***).
+fn pair_strings(text: &str) -> Vec<(usize, usize, String)> {
+    tokens(text)
+        .into_iter()
+        .filter_map(|t| match t {
+            Tok::Str(a, b, _) if b >= a + 2 => {
+                let red = crate::applog::redact_pairs(&text[a..b]);
+                (red != text[a..b]).then_some((a, b, red))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A connection string whose secret value is already `***`.
+fn pairs_hidden(content: &str) -> bool {
+    content.match_indices("=***").any(|(i, _)| {
+        let key: String = content[..i].trim_end().chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect::<Vec<_>>().into_iter().rev().collect();
+        crate::applog::secret_key(&key)
+    })
 }
 
 /// The statement holds a password that `redact` replaced: running it again would use `***`.
 pub fn has_hidden_password(text: &str) -> bool {
     secret_spans(text).iter().any(|&(a, b)| matches!(&text[a..b], "'***'" | "\"***\"" | "***"))
+        // a connection string with its password hidden
+        || tokens(text).iter().any(|t| matches!(t, Tok::Str(_, _, c) if pairs_hidden(c)))
 }
 
 /// Byte ranges of the passwords in a statement (see `redact`), in order.
 fn secret_spans(text: &str) -> Vec<(usize, usize)> {
     let toks = tokens(text);
     let mut cut: Vec<(usize, usize)> = Vec::new();
+    // statements (between ';') that speak of passwords: every string after '=' in them is one
+    // (SET PASSWORD FOR 'u'@'h' = '…'), and in ALTER USER … IDENTIFIED BY '…' REPLACE '…' the
+    // old one too
+    let mut stmt_of = Vec::with_capacity(toks.len());
+    let (mut stmt, mut with_password, mut with_identified) = (0usize, std::collections::HashSet::new(), std::collections::HashSet::new());
+    for t in &toks {
+        match t {
+            Tok::Punct(';') => stmt += 1,
+            Tok::Word(w) if w == "password" => {
+                with_password.insert(stmt);
+            }
+            Tok::Word(w) if w == "identified" => {
+                with_identified.insert(stmt);
+            }
+            _ => {}
+        }
+        stmt_of.push(stmt);
+    }
     // calls being read: (function name, arguments seen before the current one)
     let mut calls: Vec<(String, usize)> = Vec::new();
     for (i, t) in toks.iter().enumerate() {
@@ -547,10 +619,19 @@ fn secret_spans(text: &str) -> Vec<(usize, usize)> {
                 if matches!(prev.first(), Some(Tok::Word(w)) if w == "n" || w == "e") {
                     prev.remove(0);
                 }
+                // right after '=' in a statement about passwords
+                if matches!(i.checked_sub(1).map(|j| &toks[j]), Some(Tok::Punct('='))) && with_password.contains(&stmt_of[i]) {
+                    cut.push((*a, *b));
+                    continue;
+                }
                 let Some(w1) = prev.first().and_then(|t| word(t)) else { continue };
-                if SECRET_WORDS.contains(&w1.as_str()) {
+                // password, pwd, secret… also as the end of a longer key: OLD_PASSWORD,
+                // SOURCE_PASSWORD, MASTER_PASSWORD (not a function: changeUserPassword(…))
+                if SECRET_WORDS.iter().any(|s| w1 == *s || w1.strip_suffix(s).is_some_and(|k| k.ends_with('_'))) {
                     cut.push((*a, *b));
                 } else if (w1 == "by" || w1 == "as") && prev.iter().skip(1).take(4).any(|t| matches!(t, Tok::Word(w) if w == "identified")) {
+                    cut.push((*a, *b));
+                } else if w1 == "replace" && with_identified.contains(&stmt_of[i]) {
                     cut.push((*a, *b));
                 }
             }
@@ -611,6 +692,51 @@ fn apply_cuts(text: &str, cut: Vec<(usize, usize)>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Password-setting statements beyond the usual ones: the passwords never reach history.db.
+    #[test]
+    fn redacts_other_password_syntaxes() {
+        let cases = [
+            ("SET PASSWORD FOR 'app'@'%' = 'Segreta1'", "SET PASSWORD FOR 'app'@'%' = '***'"),
+            ("set password for app = 'Segreta1'", "set password for app = '***'"),
+            ("ALTER LOGIN app WITH PASSWORD='Nuova1' OLD_PASSWORD='Vecchia1'", "ALTER LOGIN app WITH PASSWORD='***' OLD_PASSWORD='***'"),
+            ("ALTER USER 'u'@'%' IDENTIFIED BY 'Nuova2' REPLACE 'Vecchia2'", "ALTER USER 'u'@'%' IDENTIFIED BY '***' REPLACE '***'"),
+            ("CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='Rep1'", "CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='***'"),
+            ("CHANGE MASTER TO MASTER_PASSWORD = 'Rep2'", "CHANGE MASTER TO MASTER_PASSWORD = '***'"),
+            ("SELECT dblink_connect('host=db.example.test user=u password=Conn1')", "SELECT dblink_connect('host=db.example.test user=u password=***')"),
+            ("CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'h', password 'Fdw1')", "CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'h', password '***')"),
+        ];
+        for (sql, want) in cases {
+            assert_eq!(redact(sql), want, "{sql}");
+            assert!(has_hidden_password(&redact(sql)), "{sql}");
+        }
+        // statements without passwords stay as they are
+        for sql in ["SELECT nome FROM clienti WHERE nome = 'mario'", "UPDATE t SET note = 'replace me' WHERE id = 1", "SELECT 'a=b c=d'"] {
+            assert_eq!(redact(sql), sql);
+        }
+        // a REPLACE outside of IDENTIFIED BY is ordinary text
+        assert_eq!(redact("SELECT REPLACE('abc', 'b', 'x')"), "SELECT REPLACE('abc', 'b', 'x')");
+    }
+
+    /// history.db is readable only by the user, also when it already existed.
+    #[test]
+    fn history_file_is_private() {
+        let dir = std::env::temp_dir().join(format!("dbnova-history-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("history.db");
+        drop(open_db(Some(&f)).unwrap());
+        assert!(f.exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+            drop(open_db(Some(&f)).unwrap());
+            assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600, "an older file is fixed");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn redacts_sql_passwords() {

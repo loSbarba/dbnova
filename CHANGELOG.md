@@ -45,6 +45,10 @@ Le versioni pubblicate si scaricano da
   nell'indirizzo come `?password=…` o come `password=…` (forma chiave=valore), né la passphrase
   della chiave (`sslpassword`). Queste password ora vengono anche spostate nell'archivio cifrato
   come le altre, invece di restare nel file delle impostazioni.
+- Cronologia delle query: vengono nascoste anche le password scritte come `SET PASSWORD FOR … =
+  '…'`, `OLD_PASSWORD`, `SOURCE_PASSWORD`/`MASTER_PASSWORD`, `IDENTIFIED BY '…' REPLACE '…'` e
+  `password=…` dentro le stringhe di connessione. Su macOS e Linux il file della cronologia è
+  leggibile solo dal tuo utente.
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del
