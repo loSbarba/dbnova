@@ -122,6 +122,13 @@ Altri valori predefiniti:
   la sessione (`Tunneled`) possiede il tunnel, quindi riconnessioni, connessioni di KILL/annullamento
   e le connessioni per database di PostgreSQL passano tutte da lì, e una nuova sessione apre un
   nuovo tunnel.
+- Porta locale del tunnel (127.0.0.1, porta a caso, aperta finché la sessione è aperta): accetta
+  solo le connessioni aperte da Dbnova stesso. Windows: la tabella TCP del sistema dice quale
+  processo ha aperto la connessione (`GetExtendedTcpTable`); macOS e Linux: la connessione deve
+  partire da uno dei socket di Dbnova (`/dev/fd` o `/proc/self/fd` + `getsockname`). Un altro
+  programma, o un altro utente dello stesso computer, si vede chiudere la connessione (riga nel
+  log) e non passa dall'accesso SSH. Se il sistema non permette il controllo, le connessioni
+  vengono accettate come con `ssh -L` (riga nel log, una volta).
 - Keepalive ogni 15 s, la connessione si chiude dopo 3 risposte mancate; un tunnel chiuso fa
   fallire il `ping` con un errore di "connessione chiusa", che il worker tratta come una
   connessione caduta (stato, riconnessione automatica, tunnel compreso).

@@ -1246,6 +1246,7 @@ dependencies = [
  "hmac",
  "image",
  "keyring",
+ "libc",
  "md-5",
  "mongodb",
  "mysql",
@@ -1271,6 +1272,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-util",
  "webpki-roots",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

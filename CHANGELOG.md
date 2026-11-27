@@ -52,6 +52,9 @@ Le versioni pubblicate si scaricano da
 - MongoDB: eliminare o svuotare un database o una raccolta con un nome strano (per esempio che
   finisce con `;`) non può più agire su un altro database con un nome simile; per i nomi che i
   comandi non rileggono uguali l'operazione viene rifiutata.
+- Tunnel SSH: la porta locale del tunnel accetta solo le connessioni di Dbnova; altri programmi
+  o altri utenti dello stesso computer non possono più usarla per raggiungere il database con il
+  tuo accesso SSH.
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del

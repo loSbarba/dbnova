@@ -561,7 +561,23 @@ async fn accept_loop(
             return;
         }
         let (h, target, wrap, last, plain) = (handle.clone(), target.clone(), wrap.clone(), last.clone(), plain.clone());
+        let server = listener.local_addr().ok();
         tokio::spawn(async move {
+            // only Dbnova's own connections go through the SSH login: another program (or another
+            // user on the same computer) reaching this port is turned away
+            if let Some(server) = server {
+                match tokio::task::spawn_blocking(move || super::net::peer_is_this_process(peer, server)).await.ok().flatten() {
+                    Some(true) => {}
+                    Some(false) => {
+                        crate::applog::write(&format!("Tunnel SSH: connessione alla porta locale {} da un altro programma ({peer}), rifiutata", server.port()));
+                        return;
+                    }
+                    None => {
+                        static ONCE: std::sync::Once = std::sync::Once::new();
+                        ONCE.call_once(|| crate::applog::write("Tunnel SSH: il sistema non dice quale programma apre le connessioni alla porta locale: accettate come con ssh -L"));
+                    }
+                }
+            }
             sock.set_nodelay(true).ok();
             let channel = match h.channel_open_direct_tcpip(target.0.clone(), target.1 as u32, "127.0.0.1", peer.port() as u32).await {
                 Ok(c) => c,
@@ -1221,6 +1237,50 @@ h0Kcl/Lu/G5gXCvA==
         }
         let e = super::Session::ping(&mut s).unwrap_err();
         assert!(super::super::is_conn_lost(&e), "the worker opens it again (tunnel included): {e}");
+    }
+
+    /// Helper run as a separate process by `other_programs_cannot_use_the_tunnel`: connects to
+    /// the address in DBNOVA_TEST_CONNECT, says something and reports what came back.
+    #[test]
+    #[ignore]
+    fn peer_helper() {
+        let Ok(addr) = std::env::var("DBNOVA_TEST_CONNECT") else { return };
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let _ = s.write_all(b"ciao");
+        let mut b = [0u8; 64];
+        let n = s.read(&mut b).unwrap_or(0);
+        println!("ESITO={}", if n == 0 { "CHIUSO" } else { "RISPOSTA" });
+    }
+
+    /// The tunnel's local port only serves this process: another program connecting to it gets
+    /// the connection closed, nothing goes through the SSH login; this process still works.
+    #[test]
+    fn other_programs_cannot_use_the_tunnel() {
+        let (port, _logins, _stop) = start_server(HOST_A, false);
+        let t = Tunnel::open(&tunnel_cfg(port), ("127.0.0.1".into(), echo_server()), Wrap::Plain, T, None).unwrap();
+        assert_eq!(roundtrip(t.local_addr(), "ciao"), "ok: ciao", "this process");
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "db::ssh::tests::peer_helper", "--ignored", "--nocapture", "--test-threads=1"])
+            .env("DBNOVA_TEST_CONNECT", t.local_addr().to_string())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("ESITO=CHIUSO"), "another process: {text}");
+        assert_eq!(roundtrip(t.local_addr(), "ancora"), "ok: ancora", "this process, afterwards");
+    }
+
+    #[test]
+    fn this_process_is_recognised() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = l.local_addr().unwrap();
+        let c = std::net::TcpStream::connect(server).unwrap();
+        let (_s, peer) = l.accept().unwrap();
+        assert_eq!(peer, c.local_addr().unwrap());
+        assert_eq!(super::super::net::peer_is_this_process(peer, server), Some(true));
+        // an address no socket of this process has
+        let other = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
+        assert_ne!(super::super::net::peer_is_this_process(other, server), Some(true));
     }
 
     #[test]

@@ -23,6 +23,86 @@ pub fn is_loopback_host(host: &str) -> bool {
     is_localhost(h) || h.parse::<IpAddr>().is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
+/// A connection accepted on a local port (`peer`: where it comes from, `server`: the port it
+/// reached) was opened by this process: Some(true) yes, Some(false) another program (or another
+/// user's), None when the system can't tell.
+/// - Windows: the system's TCP table with the owning process of each connection;
+/// - macOS / Linux: one of this process's own sockets has `peer` as its local address.
+pub fn peer_is_this_process(peer: SocketAddr, server: SocketAddr) -> Option<bool> {
+    #[cfg(target_os = "windows")]
+    return windows_owner(peer, server).map(|pid| pid == std::process::id());
+    #[cfg(unix)]
+    {
+        let _ = server;
+        return own_socket_at(peer);
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = (peer, server);
+        None
+    }
+}
+
+/// The process that owns the IPv4 connection from `peer` to `server`.
+#[cfg(target_os = "windows")]
+fn windows_owner(peer: SocketAddr, server: SocketAddr) -> Option<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS};
+    let (SocketAddr::V4(peer), SocketAddr::V4(server)) = (peer, server) else { return None };
+    const AF_INET: u32 = 2;
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+    let mut size: u32 = 0;
+    let mut buf: Vec<u32> = Vec::new();
+    // the table can grow between the two calls: a few tries
+    for _ in 0..4 {
+        let r = unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+        if r == 0 && !buf.is_empty() {
+            let n = buf[0] as usize;
+            let rows = unsafe { std::slice::from_raw_parts(buf.as_ptr().add(1).cast::<MIB_TCPROW_OWNER_PID>(), n) };
+            // addresses and ports are in network order
+            let port = |p: u32| u16::from_be((p & 0xffff) as u16);
+            let ip = |a: u32| Ipv4Addr::from(a.to_ne_bytes());
+            return rows
+                .iter()
+                .find(|r| ip(r.dwLocalAddr) == *peer.ip() && port(r.dwLocalPort) == peer.port() && port(r.dwRemotePort) == server.port())
+                .map(|r| r.dwOwningPid);
+        }
+        if r != ERROR_INSUFFICIENT_BUFFER && r != 0 {
+            return None;
+        }
+        buf = vec![0u32; (size as usize).div_ceil(4) + 64];
+        size = (buf.len() * 4) as u32;
+    }
+    None
+}
+
+/// One of this process's sockets has `addr` as its own address (the other end of a connection
+/// accepted here). The open files are listed in /proc/self/fd (Linux) or /dev/fd (macOS).
+#[cfg(unix)]
+fn own_socket_at(addr: SocketAddr) -> Option<bool> {
+    let SocketAddr::V4(addr) = addr else { return None };
+    let dir = if cfg!(target_os = "linux") { "/proc/self/fd" } else { "/dev/fd" };
+    let fds: Vec<i32> = std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).collect();
+    if fds.is_empty() {
+        return None;
+    }
+    for fd in fds {
+        let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+        let mut len = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
+        if unsafe { libc::getsockname(fd, (&mut ss as *mut libc::sockaddr_storage).cast(), &mut len) } != 0 {
+            continue;
+        }
+        if ss.ss_family as i32 != libc::AF_INET {
+            continue;
+        }
+        let sin = unsafe { &*(&ss as *const libc::sockaddr_storage).cast::<libc::sockaddr_in>() };
+        let ip = Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
+        if ip == *addr.ip() && u16::from_be(sin.sin_port) == addr.port() {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// Tries 127.0.0.1 and ::1 at once on `port`; the first that accepts wins. The test connections
 /// are closed at once. Writes in the log which one was used.
 pub fn race_localhost(port: u16, timeout: Duration) -> Result<IpAddr, String> {
