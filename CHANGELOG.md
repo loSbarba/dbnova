@@ -20,6 +20,10 @@ Le versioni pubblicate si scaricano da
 - Elenco delle connessioni: per una connessione dentro una cartella, la striscia colorata
   dell'ambiente sta ora subito prima della sua freccia, al rientro della riga, invece che sul bordo
   del pannello: si vede che la connessione è dentro la cartella.
+- SQL Server con "Connetti tramite: URL": una password che contiene `}`, che inizia con `=`,
+  con virgolette o con spazi all'inizio o alla fine non impedisce più di collegarsi; una password
+  scritta tra virgolette nel testo di connessione (`Password="…"`) viene letta per intero e
+  spostata nell'archivio delle password come le altre.
 
 ## [0.8.2] - 2026-11-27
 

@@ -530,9 +530,118 @@ fn url_authority(url: &str) -> Option<(usize, &str)> {
     Some((i, &rest[..end]))
 }
 
+/// One `key=value` of a SQL Server connection string: its key (trimmed, lower case), its value
+/// and where the entry is.
+pub(crate) struct AdoPair {
+    pub(crate) key: String,
+    pub(crate) value: String,
+    pub(crate) range: std::ops::Range<usize>,
+}
+
+/// The entries of a SQL Server `key=value;` string, read as the driver (tiberius) reads them:
+/// a value in "…" or '…' (a doubled quote is one quote), in {…} (no '}' inside), or up to the
+/// next ';' with the spaces around it trimmed; "==" in a key is one '='. None when it isn't one.
+pub(crate) fn ado_pairs(s: &str) -> Option<Vec<AdoPair>> {
+    let c: Vec<(usize, char)> = s.char_indices().collect();
+    let at = |i: usize| c.get(i).map(|x| x.1);
+    let pos = |i: usize| c.get(i).map(|x| x.0).unwrap_or(s.len());
+    let mut out = Vec::new();
+    let mut i = 0;
+    loop {
+        while matches!(at(i), Some(ch) if ch == ';' || ch.is_whitespace()) {
+            i += 1;
+        }
+        if i >= c.len() {
+            break;
+        }
+        let start = i;
+        let mut key = String::new();
+        loop {
+            match at(i) {
+                None | Some(';') => return None,
+                Some('=') if at(i + 1) == Some('=') => {
+                    key.push('=');
+                    i += 2;
+                }
+                Some('=') => {
+                    i += 1;
+                    break;
+                }
+                Some(ch) => {
+                    key.push(ch);
+                    i += 1;
+                }
+            }
+        }
+        let key = key.trim().to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        while matches!(at(i), Some(ch) if ch.is_whitespace()) {
+            i += 1;
+        }
+        let value = match at(i) {
+            Some(open @ ('"' | '\'' | '{')) => {
+                let close = if open == '{' { '}' } else { open };
+                i += 1;
+                let mut v = String::new();
+                loop {
+                    match at(i) {
+                        None => return None,
+                        Some(ch) if ch == close && open != '{' && at(i + 1) == Some(close) => {
+                            v.push(ch);
+                            i += 2;
+                        }
+                        Some(ch) if ch == close => {
+                            i += 1;
+                            break;
+                        }
+                        Some(ch) => {
+                            v.push(ch);
+                            i += 1;
+                        }
+                    }
+                }
+                // after the closing quote or brace only spaces, then ';' or the end
+                while matches!(at(i), Some(ch) if ch.is_whitespace()) {
+                    i += 1;
+                }
+                if !matches!(at(i), None | Some(';')) {
+                    return None;
+                }
+                v
+            }
+            _ => {
+                let from = i;
+                while !matches!(at(i), None | Some(';')) {
+                    i += 1;
+                }
+                s[pos(from)..pos(i)].trim_end().to_string()
+            }
+        };
+        out.push(AdoPair { key, value, range: pos(start)..pos(i) });
+        if at(i) == Some(';') {
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+/// A value for a SQL Server `key=value;` string: as it is, or in "…" (with " doubled) when it
+/// has a ';', starts with a quote, a brace or '=' ("==" is read as part of the key), or starts
+/// or ends with a space. The driver doesn't take a '}' inside {…}, so quotes are used.
+pub(crate) fn ado_quote(v: &str) -> String {
+    let plain = !v.contains(';') && !v.starts_with(['"', '\'', '{', '=']) && v.trim() == v;
+    if plain { v.to_string() } else { format!("\"{}\"", v.replace('"', "\"\"")) }
+}
+
 /// SQL Server style `Key=value;` strings: the index and value of the password entry.
 fn ado_password(url: &str) -> Option<(std::ops::Range<usize>, String)> {
-    // entries end at ';' unless it's inside {…} (where "}}" is a literal brace)
+    if let Some(pairs) = ado_pairs(url) {
+        return pairs.into_iter().find(|p| matches!(p.key.as_str(), "password" | "pwd")).map(|p| (p.range, p.value));
+    }
+    // a string the driver can't read: the password is still taken out by a looser reading, so
+    // that it isn't kept in the connections file. Entries end at ';' unless it's inside {…}.
     let b = url.as_bytes();
     let mut segs = Vec::new();
     let (mut start, mut i, mut braces) = (0, 0, false);
@@ -580,6 +689,12 @@ pub fn split_url_password(url: &str) -> (String, Option<String>) {
         let (out, in_query) = remove_query_params(&out, |k| k == "password");
         return (out, pw.or(in_query));
     }
+    // PostgreSQL's key=value strings first: "password=x host=h" isn't a SQL Server string
+    if let Some(pairs) = libpq_pairs(url) {
+        if let Some(p) = pairs.iter().find(|p| p.key.eq_ignore_ascii_case("password")) {
+            return (without_pairs(url, &pairs, |k| k.eq_ignore_ascii_case("password")), Some(p.value.clone()));
+        }
+    }
     if let Some((range, pw)) = ado_password(url) {
         let mut s = String::new();
         s.push_str(&url[..range.start]);
@@ -587,11 +702,6 @@ pub fn split_url_password(url: &str) -> (String, Option<String>) {
         s.push_str(after);
         let s = s.trim_end_matches(';').to_string();
         return (s, Some(pw));
-    }
-    if let Some(pairs) = libpq_pairs(url) {
-        if let Some(p) = pairs.iter().find(|p| p.key.eq_ignore_ascii_case("password")) {
-            return (without_pairs(url, &pairs, |k| k.eq_ignore_ascii_case("password")), Some(p.value.clone()));
-        }
     }
     (url.to_string(), None)
 }
@@ -736,8 +846,7 @@ pub fn join_url_password(url: &str, pw: &str) -> String {
     if libpq_pairs(url).is_some() {
         return format!("{} password='{}'", url.trim_end(), pw.replace('\\', "\\\\").replace('\'', "\\'"));
     }
-    let value = if pw.contains([';', '{', '}']) || pw.starts_with(' ') { format!("{{{}}}", pw.replace('}', "}}")) } else { pw.to_string() };
-    format!("{};Password={value}", url.trim_end_matches(';'))
+    format!("{};Password={}", url.trim_end_matches(';'), ado_quote(pw))
 }
 
 fn url_has_user(url: &str) -> bool {
@@ -1446,6 +1555,15 @@ mod password_tests {
         let (u, p) = split_url_password("Server=h;User Id=sa;Password=Ab;c;Encrypt=true");
         assert_eq!((u.as_str(), p.as_deref()), ("Server=h;User Id=sa;c;Encrypt=true", Some("Ab")));
         assert_eq!(split_url_password(&join_url_password("Server=h;User Id=sa", "x;y")).1.as_deref(), Some("x;y"));
+        // SQL Server: put back so that the driver reads it ('}' and quotes too), and taken out again
+        for pw in ["x;y", "a;b}", "{a}", "\"q\"", "'s'", " sp ", "=eq", "semplice"] {
+            let joined = join_url_password("Server=h;User Id=sa", pw);
+            tiberius::Config::from_ado_string(&joined).unwrap_or_else(|e| panic!("{joined}: {e}"));
+            assert_eq!(ado_pairs(&joined).and_then(|p| p.into_iter().find(|p| p.key == "password")).map(|p| p.value).as_deref(), Some(pw), "{joined}");
+            assert_eq!(split_url_password(&joined), ("Server=h;User Id=sa".to_string(), Some(pw.to_string())), "{joined}");
+        }
+        let (u, p) = split_url_password("Server=h;Password=\"a;b\"\"c\";Encrypt=true");
+        assert_eq!((u.as_str(), p.as_deref()), ("Server=h;Encrypt=true", Some("a;b\"c")));
         assert!(url_has_user("mongodb://ann@h") && !url_has_user("mongodb://h") && url_has_user("Server=h;User Id=sa"));
     }
 
