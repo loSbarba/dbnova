@@ -706,10 +706,9 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                     ui.horizontal(|ui| {
                         field_label(ui, p, "");
                         let col = Color32::from_rgb(r, g, b);
-                        let galley = ui.painter().layout_no_wrap(text, crate::theme::semibold(10.0), Color32::WHITE);
+                        let galley = crate::app::pill_galley(ui, &text);
                         let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 16.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, egui::CornerRadius::same(8), col);
-                        ui.painter().galley_with_override_text_color(rect.center() - galley.size() / 2.0, galley, crate::app::text_on(col));
+                        crate::app::paint_pill(ui.painter(), rect, col, galley);
                         ui.label(RichText::new("così appare accanto al nome della connessione").small().color(p.weak));
                     });
                 }

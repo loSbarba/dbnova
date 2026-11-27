@@ -145,7 +145,9 @@ fn letters(painter: &egui::Painter, rect: Rect, text: &str, rgb: [u8; 3], dim: b
     }
     painter.rect_filled(rect, CornerRadius::same((rect.width() * 0.22) as u8), col);
     let size = rect.width() * if text.len() > 2 { 0.30 } else { 0.40 };
-    painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, crate::theme::semibold(size), Color32::WHITE);
+    let g = painter.layout_no_wrap(text.to_string(), crate::theme::semibold(size), Color32::WHITE);
+    let pos = crate::app::letters_centered(painter, rect, &g);
+    painter.galley(pos, g, Color32::WHITE);
 }
 
 #[cfg(test)]

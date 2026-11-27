@@ -119,7 +119,7 @@ use self::tabs::*;
 use self::dataview::*;
 use self::autocomplete::*;
 use self::diagram::*;
-pub(crate) use self::widgets::{error_body, text_on};
+pub(crate) use self::widgets::{error_body, letters_centered, paint_pill, pill_galley, text_on};
 use self::widgets::*;
 
 #[derive(Clone)]

@@ -48,27 +48,40 @@ pub(crate) fn baseline(g: &egui::Galley) -> f32 {
         .unwrap_or(g.size().y * 0.8)
 }
 
+/// Where to draw `g` so that its letters (not its box) sit in the middle of `rect`. A galley's
+/// box also holds the room above the capitals and below the baseline, which isn't the same, so
+/// centring the box leaves the letters low: here the middle of the capitals (or of the small
+/// letters, for a text without capitals or digits) goes on the middle of `rect`.
+pub(crate) fn letters_centered(painter: &egui::Painter, rect: egui::Rect, g: &egui::Galley) -> egui::Pos2 {
+    let font = g.job.sections.first().map(|s| s.format.font_id.clone()).unwrap_or_default();
+    let tall = g.job.text.chars().any(|c| c.is_uppercase() || c.is_ascii_digit());
+    let probe = painter.layout_no_wrap(if tall { "H" } else { "x" }.into(), font, Color32::WHITE);
+    let mid = if probe.mesh_bounds.is_positive() { probe.mesh_bounds.center().y } else { probe.size().y / 2.0 };
+    egui::pos2(rect.center().x - g.size().x / 2.0, rect.center().y - mid)
+}
+
 /// A coloured label with the environment's name ("PRODUZIONE"), or the colour alone.
 pub(super) fn env_pill(ui: &mut Ui, col: Color32, label: &str) {
-    let font = semibold(11.0);
     let text = label.to_uppercase();
-    let w = if text.is_empty() { 10.0 } else { ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE).size().x) + 14.0 };
+    let g = (!text.is_empty()).then(|| ui.painter().layout_no_wrap(text, semibold(11.0), Color32::WHITE));
+    let w = g.as_ref().map(|g| g.size().x + 14.0).unwrap_or(10.0);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(4), col);
-    if !text.is_empty() {
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, font, text_on(col));
+    if let Some(g) = g {
+        let pos = letters_centered(ui.painter(), rect, &g);
+        ui.painter().galley_with_override_text_color(pos, g, text_on(col));
     }
 }
 
 /// The text of an environment label (PROD, STAGING…), laid out once to know its width.
-pub(super) fn pill_galley(ui: &Ui, label: &str) -> Arc<egui::Galley> {
+pub(crate) fn pill_galley(ui: &Ui, label: &str) -> Arc<egui::Galley> {
     ui.painter().layout_no_wrap(label.to_uppercase(), semibold(10.0), Color32::WHITE)
 }
 
 /// A rounded label in the environment's colour, its text dark or light for contrast.
-pub(super) fn paint_pill(painter: &egui::Painter, rect: egui::Rect, col: Color32, text: Arc<egui::Galley>) {
+pub(crate) fn paint_pill(painter: &egui::Painter, rect: egui::Rect, col: Color32, text: Arc<egui::Galley>) {
     painter.rect_filled(rect, CornerRadius::same(8), col);
-    let pos = rect.center() - text.size() / 2.0;
+    let pos = letters_centered(painter, rect, &text);
     painter.galley_with_override_text_color(pos, text, text_on(col));
 }
 

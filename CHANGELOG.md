@@ -13,6 +13,10 @@ Le versioni pubblicate si scaricano da
 ### Correzioni
 - Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga
   di scrittura, invece dell'abbreviazione un po' più in alto.
+- Le etichette degli ambienti (PROD, TEST, STAGING e quelle personalizzate) hanno il testo
+  centrato in altezza, nell'elenco delle connessioni, nella barra di stato, nella finestra della
+  connessione e nelle altre finestre. Lo stesso per le sigle nei riquadri dei database senza logo
+  (per esempio RS, AP).
 
 ## [0.8.2] - 2026-11-27
 
