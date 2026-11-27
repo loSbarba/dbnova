@@ -297,6 +297,10 @@ it!(pg_17_escaping, {
 // "Annulla" stops the statement on the server and the connection keeps working
 it!(pg_17_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::Postgres, 35417, "postgres", "pass", "postgres"), "SELECT pg_sleep(30)", "SELECT 1"));
 it!(pg_9_6_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::Postgres, 35496, "postgres", "pass", "postgres"), "SELECT pg_sleep(30)", "SELECT 1"));
+// DA SISTEMARE: su MySQL 8.4.13 un BENCHMARK fermato con KILL QUERY risponde 0 senza errore (anche
+// col client ufficiale, senza Dbnova), quindi cancel_roundtrip, che si aspetta un errore, fallisce
+// pur avendo fermato la query. Usare una query che fermata dà errore ("Query execution was
+// interrupted"), come in mysql_tunnel_tls, e controllare MariaDB 10.3 e MySQL 5.7.
 it!(mysql_8_4_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::MySql, 33084, "root", "pass", ""), "SELECT BENCHMARK(20000000000, MD5('x'))", "SELECT 1"));
 it!(mariadb_10_3_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::MySql, 33103, "root", "pass", ""), "SELECT BENCHMARK(20000000000, MD5('x'))", "SELECT 1"));
 /// MySQL / MariaDB through a real SSH server (container `dbnova-test-ssh`, 127.0.0.1:32222, user
