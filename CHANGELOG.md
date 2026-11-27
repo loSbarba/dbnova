@@ -55,6 +55,8 @@ Le versioni pubblicate si scaricano da
 - Tunnel SSH: la porta locale del tunnel accetta solo le connessioni di Dbnova; altri programmi
   o altri utenti dello stesso computer non possono più usarla per raggiungere il database con il
   tuo accesso SSH.
+- PostgreSQL, "Crea nuovo user": la password del nuovo utente parte già cifrata (SCRAM-SHA-256,
+  md5 per PostgreSQL 9), quindi non finisce più in chiaro nei log del server.
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del

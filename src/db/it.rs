@@ -235,6 +235,23 @@ it!(pg_17_other_database, {
     assert_eq!(s.open_object(&path, "", 10).unwrap().rows[0][1].as_deref(), Some("b"));
     s.admin("DROP DATABASE dbnova_other").expect("drop while browsed");
 });
+/// "Crea nuovo user" on PostgreSQL sends the password's verifier (SCRAM from 10, md5 on 9.x):
+/// the new role logs in with the password itself, and not with another one.
+fn pg_user_with_verifier(port: u16) {
+    let mut s = open(&cfg(DriverKind::Postgres, port, "postgres", "pass", "postgres")).unwrap();
+    let _ = s.admin("DROP ROLE dbnova_v");
+    let pw = "Pw-verifier'1!x";
+    let v = pg_password_verifier("dbnova_v", pw, s.dialect().version);
+    println!("  verifier: {}", v.split('$').next().unwrap_or(""));
+    s.admin(&create_user_sql(DriverKind::Postgres, "dbnova_v", &v, "", false)).expect("create role");
+    let mut u = cfg(DriverKind::Postgres, port, "dbnova_v", pw, "postgres");
+    open(&u).unwrap_or_else(|e| panic!("login with the password: {e}"));
+    u.password = "sbagliata".into();
+    assert!(open(&u).is_err(), "another password is refused");
+    s.admin("DROP ROLE dbnova_v").unwrap();
+}
+it!(pg_17_user_verifier, pg_user_with_verifier(35417));
+it!(pg_9_6_user_verifier, pg_user_with_verifier(35496));
 it!(mysql_5_7, {
     let mut c = cfg(DriverKind::MySql, 33057, "root", "pass", "");
     open(&c).unwrap().execute("CREATE DATABASE IF NOT EXISTS dbnova_it", 1).unwrap();

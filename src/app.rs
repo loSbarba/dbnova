@@ -407,9 +407,16 @@ struct CreateUser {
 }
 
 impl CreateUser {
-    /// The statement; with `hide` the password is shown as dots (for the preview).
-    fn sql(&self, hide: bool) -> String {
-        let pw = if hide { "•".repeat(self.password.chars().count().min(12)) } else { self.password.clone() };
+    /// The statement; with `hide` the password is shown as dots (for the preview). PostgreSQL
+    /// gets the password's verifier for its `version` (computed again each time: a new salt).
+    fn sql(&self, hide: bool, version: (u32, u32, u32)) -> String {
+        let pw = if hide {
+            "•".repeat(self.password.chars().count().min(12))
+        } else if self.kind == DriverKind::Postgres {
+            db::pg_password_verifier(self.name.trim(), &self.password, version)
+        } else {
+            self.password.clone()
+        };
         db::create_user_sql(self.kind, self.name.trim(), &pw, self.host.trim(), self.create_db)
     }
     fn valid(&self) -> bool {

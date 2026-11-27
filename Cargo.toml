@@ -26,6 +26,9 @@ postgres = "0.19.14"
 # encryption of the Linux password file and of protected exports (already built for rustls)
 ring = "0.17"
 postgres-native-tls = "0.5.3"
+# "Crea nuovo user" on PostgreSQL: the password's SCRAM-SHA-256 / md5 form, computed here
+# (already built for the PostgreSQL driver)
+postgres-protocol = "0.6"
 rfd = "0.18.0"
 rusqlite = { version = "0.42.0", features = ["bundled"] }
 # SSH tunnel: pure Rust, ring for the cryptography (no cmake/NASM, no system packages); Pageant on Windows

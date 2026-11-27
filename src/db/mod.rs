@@ -373,6 +373,19 @@ pub fn stats_from(rs: &ResultSet) -> Stats {
 
 /// "Crea nuovo user": MySQL users have a host they may connect from ('%' = anywhere),
 /// PostgreSQL roles may get CREATEDB, SQL Server gets a server login.
+/// PostgreSQL "Crea nuovo user": the password in the form the server stores, computed here, so
+/// the password itself never appears in the statement (which the server may write to its log,
+/// and shows in pg_stat_activity): SCRAM-SHA-256 from PostgreSQL 10, the md5 form before (9.x
+/// doesn't know SCRAM: it would keep that text as the password).
+pub fn pg_password_verifier(name: &str, password: &str, version: (u32, u32, u32)) -> String {
+    if version.0 >= 10 {
+        postgres_protocol::password::scram_sha_256(password.as_bytes())
+    } else {
+        postgres_protocol::password::md5(password.as_bytes(), name)
+    }
+}
+
+/// "Crea nuovo user". For PostgreSQL `password` is the verifier (`pg_password_verifier`).
 pub fn create_user_sql(kind: DriverKind, name: &str, password: &str, host: &str, create_db: bool) -> String {
     let lit = |s: &str| sql_literal(kind, &Some(s.to_string()));
     match kind {
@@ -1674,6 +1687,21 @@ mod tests {
         for e in ["ERROR: relation \"x\" does not exist", "syntax error at or near \"SELEC\"", "Duplicate entry '1' for key 'PRIMARY'", "Query annullata"] {
             assert!(!is_conn_lost(e), "{e}");
         }
+    }
+
+    /// "Crea nuovo user" on PostgreSQL never puts the password in the statement.
+    #[test]
+    fn postgres_users_get_a_verifier_not_the_password() {
+        let pw = "Segreta-di-prova-1";
+        let v = pg_password_verifier("mario", pw, (17, 0, 0));
+        assert!(v.starts_with("SCRAM-SHA-256$4096:") && !v.contains(pw), "{v}");
+        assert_ne!(v, pg_password_verifier("mario", pw, (17, 0, 0)), "a new salt each time");
+        // PostgreSQL 9.x: md5 of password + user name, as the server computes it
+        use md5::{Digest, Md5};
+        let want = format!("md5{}", Md5::digest(format!("{pw}mario").as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>());
+        assert_eq!(pg_password_verifier("mario", pw, (9, 6, 24)), want);
+        let sql = create_user_sql(DriverKind::Postgres, "mario", &v, "", true);
+        assert!(!sql.contains(pw) && sql.contains("SCRAM-SHA-256$"), "{sql}");
     }
 
     #[test]

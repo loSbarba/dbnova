@@ -131,8 +131,11 @@ impl App {
                 ui.label(RichText::new("Verrà eseguito:").small().color(p.weak));
                 egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(8).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(RichText::new(cu.sql(true)).monospace().size(12.5)).wrap());
+                    ui.add(egui::Label::new(RichText::new(cu.sql(true, (0, 0, 0))).monospace().size(12.5)).wrap());
                 });
+                if cu.kind == DriverKind::Postgres {
+                    ui.label(RichText::new("La password parte già cifrata (SCRAM-SHA-256; md5 per PostgreSQL 9): non compare nei log del server.").small().color(p.weak));
+                }
                 ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let ok = cu.valid();
@@ -145,9 +148,12 @@ impl App {
                 });
             });
             if create {
+                let (conn, kind) = (cu.conn, cu.kind);
+                let Some(cu) = self.create_user.take() else { return };
+                // PostgreSQL: the verifier depends on the server's version (SCRAM from 10)
+                let version = self.dialect_of(conn, kind).version;
                 let done = format!("User {} creato", cu.name.trim());
-                let (conn, sql, refresh) = (cu.conn, cu.sql(false), cu.refresh.clone());
-                self.create_user = None;
+                let (sql, refresh) = (cu.sql(false, version), cu.refresh.clone());
                 self.send(ctx, conn, Job::Admin { sql, refresh, done });
             } else if close {
                 self.create_user = None;

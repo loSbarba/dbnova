@@ -1255,6 +1255,7 @@ dependencies = [
  "pbkdf2",
  "postgres",
  "postgres-native-tls",
+ "postgres-protocol",
  "rcgen",
  "rfd",
  "ring",
