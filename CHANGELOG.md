@@ -51,6 +51,9 @@ Le versioni pubblicate si scaricano da
   quelle aziendali), come gli altri database.
 
 ### Correzioni
+- MongoDB, vista a tabella: modificare o eliminare un documento il cui `_id` è un testo che
+  somiglia a un altro valore (per esempio `ObjectId("…")` o `{…}`) non può più colpire un altro
+  documento: il documento viene cercato con il suo `_id` originale.
 - "Modifica vista" non fa più chiudere Dbnova quando la definizione della vista inizia con
   lettere accentate o con un commento; i commenti prima di CREATE restano al loro posto.
 - Le date di un certificato TLS scritte in modo anomalo non fanno più chiudere Dbnova quando si

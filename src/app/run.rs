@@ -139,7 +139,16 @@ impl App {
         let mut ch = Changes::default();
         let Some(rs) = tab.results.first() else { return ch };
         let keys = Self::key_columns(tab);
-        let key_of = |r: usize| -> db::Values { keys.iter().map(|&k| (rs.columns[k].clone(), rs.rows[r][k].clone())).collect() };
+        // MongoDB: the row is found by its original _id (extended JSON from the document), never
+        // by the text shown in the cell, which a string _id could make look like another value
+        let mongo = rs.documents.is_some();
+        let key_of = |r: usize| -> db::Values {
+            if mongo {
+                let id = rs.documents.as_ref().and_then(|d| d.get(r)).and_then(|d| db::mongo::row_id_text(d));
+                return vec![("_id".to_string(), id)];
+            }
+            keys.iter().map(|&k| (rs.columns[k].clone(), rs.rows[r][k].clone())).collect()
+        };
         let mut rows: Vec<usize> = tab.edits.cells.keys().map(|k| k.0).collect();
         rows.sort();
         rows.dedup();

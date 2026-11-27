@@ -379,6 +379,22 @@ pub fn parse_doc_text(text: &str) -> DbResult<Document> {
     to_doc(Some(&v))
 }
 
+/// The `_id` of a document as shown in the document views (extended JSON), for the grid's
+/// saves: it is read back exactly with `parse_id_text`. None when the document has no `_id`.
+pub fn row_id_text(document: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(document).ok()?;
+    v.get("_id").map(|id| id.to_string())
+}
+
+/// The filter of a grid save: only `_id`, from its extended JSON (`row_id_text`), never from a
+/// cell's text.
+fn key_filter(key: &Values) -> DbResult<Document> {
+    match key.as_slice() {
+        [(k, Some(text))] if k == "_id" => Ok(doc! {"_id": parse_id_text(text)?}),
+        _ => Err("Questo documento non ha _id (o la vista non lo mostra): modificalo o eliminalo dalla vista documenti".into()),
+    }
+}
+
 fn parse_id_text(text: &str) -> DbResult<Bson> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("_id non valido: {e}"))?;
     Bson::try_from(v).map_err(|e| format!("_id non valido: {e}"))
@@ -1073,7 +1089,11 @@ impl Session for MongoSession {
         let mut done = 0usize;
         let fail = |e: String, done: usize| Err(format!("{e}\n\nDocumenti già salvati prima dell'errore: {done}"));
         for key in &ch.deletes {
-            match self.delete(&db, &coll, values_doc(key, false), true) {
+            let filter = match key_filter(key) {
+                Ok(f) => f,
+                Err(e) => return fail(e, done),
+            };
+            match self.delete(&db, &coll, filter, true) {
                 Ok(0) => return fail("Documento da eliminare non trovato".into(), done),
                 Ok(_) => done += 1,
                 Err(e) => return fail(e, done),
@@ -1081,7 +1101,11 @@ impl Session for MongoSession {
         }
         for (key, vals) in &ch.updates {
             let set = values_doc(vals, false);
-            match self.update(&db, &coll, values_doc(key, false), Bson::Document(doc! {"$set": set}), false) {
+            let filter = match key_filter(key) {
+                Ok(f) => f,
+                Err(e) => return fail(e, done),
+            };
+            match self.update(&db, &coll, filter, Bson::Document(doc! {"$set": set}), false) {
                 Ok((0, _)) => return fail("Documento non trovato: premi Aggiorna".into(), done),
                 Ok(_) => done += 1,
                 Err(e) => return fail(e, done),
@@ -1191,6 +1215,35 @@ impl Session for MongoSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A grid save finds the document by its original _id, whatever its text looks like: a
+    /// string _id written like an ObjectId or an operator stays a string in the filter.
+    #[test]
+    fn grid_saves_use_the_original_id() {
+        let oid = mongodb::bson::oid::ObjectId::parse_str("65a1b2c3d4e5f6a7b8c9d0e1").unwrap();
+        for id in [
+            Bson::String("ObjectId(\"65a1b2c3d4e5f6a7b8c9d0e1\")".into()),
+            Bson::String("{\"$gt\": \"\"}".into()),
+            Bson::String("[1]".into()),
+            Bson::String("42".into()),
+            Bson::ObjectId(oid),
+            Bson::Int64(1 << 40),
+            Bson::Int32(7),
+            Bson::Document(doc! {"a": 1, "b": "x"}),
+        ] {
+            let shown = pretty_json(&edit_json(&Bson::Document(doc! {"_id": id.clone(), "v": 1})));
+            let key = vec![("_id".to_string(), row_id_text(&shown))];
+            assert_eq!(key_filter(&key).unwrap(), doc! {"_id": id.clone()}, "{id:?}");
+            // the old way: the cell's text read back as a value is another document
+            if let Bson::String(_) = id {
+                assert_ne!(parse_cell(&bson_cell(&id)), id, "{id:?}");
+            }
+        }
+        // no _id: nothing is guessed
+        assert!(key_filter(&vec![("_id".to_string(), None)]).is_err());
+        assert!(key_filter(&vec![("nome".to_string(), Some("\"x\"".into()))]).is_err());
+        assert_eq!(row_id_text("{\"v\": 1}"), None);
+    }
     #[test]
     fn documents_read_like_compass() {
         let d = doc! {"_id": ObjectId::parse_str("5f1d7f3e2b8c9a0012345678").unwrap(), "n": 5i64, "tags": ["a", "b"], "addr": {"city": "Roma"}, "e": []};
