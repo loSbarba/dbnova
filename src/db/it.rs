@@ -242,7 +242,7 @@ fn pg_user_with_verifier(port: u16) {
     let _ = s.admin("DROP ROLE dbnova_v");
     let pw = "Pw-verifier'1!x";
     let v = pg_password_verifier("dbnova_v", pw, s.dialect().version);
-    println!("  verifier: {}", v.split('$').next().unwrap_or(""));
+    println!("  verifier: {}", if v.starts_with("SCRAM-SHA-256$") { "SCRAM-SHA-256" } else { "md5" });
     s.admin(&create_user_sql(DriverKind::Postgres, "dbnova_v", &v, "", false)).expect("create role");
     let mut u = cfg(DriverKind::Postgres, port, "dbnova_v", pw, "postgres");
     open(&u).unwrap_or_else(|e| panic!("login with the password: {e}"));
