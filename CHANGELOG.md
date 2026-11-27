@@ -10,6 +10,8 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+## [0.8.3] - 2026-11-27
+
 ### Miglioramenti
 - Finestra della connessione, "Connetti tramite: Host / URL": passando a URL, il campo mostra
   l'indirizzo fatto dai campi già compilati (server, porta, database, utente e, per MongoDB, anche
@@ -24,10 +26,9 @@ Le versioni pubblicate si scaricano da
   "File" diventa "Script": elenca subito gli script salvati (doppio clic per aprirli), ha in alto
   i pulsanti per un nuovo script, per aprire la cartella degli script e per aggiornare l'elenco,
   e in fondo la riga "Dashboard" che apre la dashboard della connessione selezionata. Spariscono
-  "Bookmarks", "Diagrams" e la colonna "DataSource", che non facevano niente. In Finestra la voce
-  "File" si chiama ora "Script".
-- Il pannello Script parte più basso (circa un quarto della colonna), così con la finestra
-  piccola l'elenco delle connessioni ha più spazio; si può sempre allungare trascinandone il bordo.
+  "Bookmarks", "Diagrams" e la colonna "DataSource", che non facevano niente. Il pannello parte
+  più basso, così con la finestra piccola l'elenco delle connessioni ha più spazio. In Finestra la
+  voce "File" si chiama ora "Script".
 
 ### Correzioni
 - Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga
@@ -43,12 +44,6 @@ Le versioni pubblicate si scaricano da
   con virgolette o con spazi all'inizio o alla fine non impedisce più di collegarsi; una password
   scritta tra virgolette nel testo di connessione (`Password="…"`) viene letta per intero e
   spostata nell'archivio delle password come le altre.
-- Avviato con `--screenshot` o `--demo` (le opzioni per provare e fotografare l'app), Dbnova non
-  scrive più niente nella cartella dei dati: restano come sono connessioni, impostazioni, schede
-  aperte, cronologia, snippet, script e password, anche se è la cartella vera. Prima, in alcuni
-  casi, poteva salvarci le schede della prova o cambiare il database di esempio. Ora le prove
-  usano una copia del database di esempio nella cartella temporanea, e non passano più la mano a
-  un Dbnova già aperto. Solo il registro (log) continua a essere scritto.
 
 ## [0.8.2] - 2026-11-27
 
