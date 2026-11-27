@@ -35,6 +35,17 @@ fn tree_row(ui: &mut Ui, p: &Palette, depth: usize, expandable: bool, expanded: 
     RowResp { response: resp, toggled }
 }
 
+/// A row of a flat list (the "Script" panel): icon and name, no room for an arrow.
+fn list_row(ui: &mut Ui, p: &Palette, icon: Icon, label: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.0)), CornerRadius::same(6), p.hover);
+    }
+    let icon_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + 8.0, rect.top() + 4.0), Vec2::splat(16.0));
+    icons::paint(ui.painter(), icon_rect, icon, p);
+    row_text(ui, p, resp, rect, rect.left() + 30.0, label, FontId::proportional(13.5), "")
+}
+
 /// A tree row's name and its grey detail, kept inside the row: the name first (cut with "…"
 /// when needed), the detail in what's left. The whole text shows on hover when anything is cut.
 #[allow(clippy::too_many_arguments)]
@@ -265,66 +276,89 @@ impl App {
         });
     }
 
+    /// The "Script" panel: the saved scripts (double click opens one), "Nuovo script" and the
+    /// scripts folder in its title, and the dashboard of the selected connection at the bottom.
     fn files_card(&mut self, ui: &mut Ui) {
         let p = self.p;
-        panel_header(ui, &p, &["File"], 0, |_| {});
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.label(RichText::new("Nome").color(p.weak).small());
-            ui.add_space(170.0);
-            ui.label(RichText::new("DataSource").color(p.weak).small());
+        let ctx = ui.ctx().clone();
+        let mut new_script = false;
+        let mut open_folder = false;
+        let mut reload = false;
+        panel_header(ui, &p, &["Script"], 0, |ui| {
+            new_script = icons::tool_button(ui, Icon::Plus, "", &theme::kbd("Nuovo script (Ctrl+])"), &p, true).clicked();
+            open_folder = icons::tool_button(ui, Icon::Folder, "", "Apri la cartella degli script", &p, true).clicked();
+            reload = icons::tool_button(ui, Icon::Refresh, "", "Aggiorna l'elenco", &p, true).clicked();
+        });
+        if new_script {
+            self.open_script(None);
+        }
+        if open_folder {
+            if let Err(e) = crate::platform::open(&model::scripts_dir().to_string_lossy()) {
+                self.toast(&ctx, e, false);
+            }
+        }
+        if reload {
+            self.refresh_scripts();
+        }
+        // the dashboard row stays at the bottom, the scripts scroll above it
+        let target = self.dashboard_target();
+        egui::Panel::bottom("files-dashboard").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| {
+            ui.add(egui::Separator::default().spacing(4.0));
+            let tip = match target {
+                Some(c) => format!("Apre la dashboard di «{}»: grafici dal vivo di sessioni, transazioni e I/O", self.conn(c).map(|c| c.name.as_str()).unwrap_or("")),
+                None => "Seleziona una connessione a MySQL, PostgreSQL, SQL Server o MongoDB".to_string(),
+            };
+            let r = list_row(ui, &p, Icon::Dashboard, "Dashboard").on_hover_text(tip);
+            if r.clicked() {
+                if let Some(c) = target {
+                    self.open_dashboard(&ctx, c);
+                }
+            }
+            ui.add_space(2.0);
         });
         egui::ScrollArea::vertical().id_salt("files").auto_shrink(false).show(ui, |ui| {
-            for (icon, name) in [(Icon::Bookmark, "Bookmarks"), (Icon::Dashboard, "Dashboards"), (Icon::Diagram, "Diagrams")] {
-                let r = tree_row(ui, &p, 0, true, false, icon, name, "", false);
-                if name == "Dashboards" {
-                    let r = r.response.on_hover_text("Doppio clic: dashboard della connessione selezionata");
-                    if r.double_clicked() {
-                        let target = self.selected.as_ref().map(|s| s.0).or_else(|| self.store.connections.iter().find(|c| !c.kind.is_file()).map(|c| c.id));
-                        if let Some(c) = target {
-                            let ctx = ui.ctx().clone();
-                            self.open_dashboard(&ctx, c);
-                        }
-                    }
+            if self.scripts.is_empty() {
+                ui.add_space(14.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("Nessuno script salvato").color(p.weak));
+                    ui.label(RichText::new(theme::kbd("Gli script salvati con Ctrl+S compaiono qui.")).small().color(p.weak));
+                });
+            }
+            for s in self.scripts.clone() {
+                let name = s.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                let r = list_row(ui, &p, Icon::Script, &name).on_hover_text("Doppio clic per aprirlo");
+                if r.double_clicked() {
+                    self.open_file(s.clone());
                 }
-            }
-            let n = self.scripts.len();
-            let r = tree_row(ui, &p, 0, n > 0, self.scripts_open, Icon::Folder, "Scripts", &format!("{n}"), false);
-            if r.toggled || r.response.double_clicked() {
-                self.scripts_open = !self.scripts_open;
-                self.refresh_scripts();
-            }
-            if self.scripts_open {
-                for s in self.scripts.clone() {
-                    let name = s.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-                    let r = tree_row(ui, &p, 1, false, false, Icon::Script, &name, "", false);
-                    if r.response.double_clicked() {
+                r.context_menu(|ui| {
+                    if ui.button("Apri").clicked() {
                         self.open_file(s.clone());
+                        ui.close();
                     }
-                    r.response.context_menu(|ui| {
-                        if ui.button("Apri").clicked() {
-                            self.open_file(s.clone());
-                            ui.close();
-                        }
-                        if ui.button("Elimina file").clicked() {
-                            let _ = std::fs::remove_file(&s);
-                            self.refresh_scripts();
-                            ui.close();
-                        }
-                    });
-                }
+                    if ui.button("Elimina file").clicked() {
+                        let _ = std::fs::remove_file(&s);
+                        self.refresh_scripts();
+                        ui.close();
+                    }
+                });
             }
         });
+    }
+
+    /// The connection "Dashboard" opens: the selected one if it has a dashboard, else the first
+    /// connection that has one.
+    fn dashboard_target(&self) -> Option<u64> {
+        let has = |c: &ConnectionConfig| db::stats_sql(c.kind).is_some() || c.kind.is_mongo();
+        let sel = self.selected.as_ref().map(|s| s.0).and_then(|id| self.conn(id)).filter(|c| has(c)).map(|c| c.id);
+        sel.or_else(|| self.store.connections.iter().find(|c| has(c)).map(|c| c.id))
     }
 
     pub(super) fn navigator(&mut self, ui: &mut Ui) {
         let p = self.p;
         let ctx = ui.ctx().clone();
         let mut new_conn = false;
-        let tab_idx = if self.left_tab == LeftTab::Connections { 0 } else { 1 };
         let mut new_folder = false;
-        let clicked = panel_header(ui, &p, &["Connessioni", "Progetti"], tab_idx, |ui| {
+        panel_header(ui, &p, &["Connessioni"], 0, |ui| {
             if icons::tool_button(ui, Icon::Plus, "", "Nuova connessione", &p, true).clicked() {
                 new_conn = true;
             }
@@ -335,20 +369,8 @@ impl App {
         if new_folder {
             self.folder_edit = Some((None, None, String::new()));
         }
-        if let Some(i) = clicked {
-            self.left_tab = if i == 0 { LeftTab::Connections } else { LeftTab::Projects };
-        }
         if new_conn {
             self.wizard = Some(Wizard::new());
-        }
-        if self.left_tab == LeftTab::Projects {
-            egui::ScrollArea::vertical().id_salt("projects").auto_shrink(false).show(ui, |ui| {
-                tree_row(ui, &p, 0, true, true, Icon::Folder, "General", "progetto", false);
-                tree_row(ui, &p, 1, false, false, Icon::Database, "Connessioni", &self.store.connections.len().to_string(), false);
-                tree_row(ui, &p, 1, false, false, Icon::Script, "Script", &self.scripts.len().to_string(), false);
-                tree_row(ui, &p, 1, false, false, Icon::Bookmark, "Bookmarks", "0", false);
-            });
-            return;
         }
         ui.horizontal(|ui| {
             ui.add_space(6.0);

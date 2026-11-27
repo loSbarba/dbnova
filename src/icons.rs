@@ -17,7 +17,6 @@ pub enum Icon {
     Database,
     Info,
     Script,
-    Bookmark,
     Dashboard,
     Diagram,
     Play,
@@ -126,11 +125,6 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, p: &Palette) {
             for y in [5.0, 8.0, 11.0] {
                 painter.line_segment([at(5.0, y), at(11.0, y)], line(1.0, col));
             }
-        }
-        Icon::Bookmark => {
-            let col = Color32::from_rgb(234, 179, 8);
-            let pts = vec![at(4.0, 2.0), at(12.0, 2.0), at(12.0, 14.0), at(8.0, 10.5), at(4.0, 14.0)];
-            painter.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
         }
         Icon::Dashboard => {
             let col = Color32::from_rgb(14, 165, 233);

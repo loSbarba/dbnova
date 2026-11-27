@@ -113,7 +113,7 @@ impl Cmd {
             DisconnectAll => ("Database", "Disconnetti tutto", ""),
             ToggleReadOnly => ("Database", "Sola lettura (attiva o disattiva)", ""),
             ShowConnections => ("Finestra", "Mostra o nascondi Connessioni", ""),
-            ShowFiles => ("Finestra", "Mostra o nascondi File", ""),
+            ShowFiles => ("Finestra", "Mostra o nascondi Script", ""),
             ShowSide => ("Finestra", "Mostra o nascondi Pannello laterale", ""),
             Snippets => ("Finestra", "Snippet", ""),
             History => ("Finestra", "Cronologia", "Ctrl+Maiusc+H"),
@@ -716,7 +716,6 @@ impl App {
     /// opened (loading them if needed), the row scrolled into view once drawn.
     pub(super) fn reveal_in_tree(&mut self, ctx: &egui::Context, conn: u64, path: Vec<Seg>) {
         self.show_left = true;
-        self.left_tab = LeftTab::Connections;
         self.filter.clear();
         let mut folder = self.conn(conn).and_then(|c| c.folder);
         for _ in 0..=self.store.folders.len() {

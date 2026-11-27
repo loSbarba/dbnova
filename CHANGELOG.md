@@ -19,6 +19,13 @@ Le versioni pubblicate si scaricano da
   che i campi non sanno rappresentare (per esempio più server o `mongodb+srv://`), la finestra
   resta su URL ed elenca quelle parti, così non si perde niente. Vale per MySQL, MariaDB,
   PostgreSQL, SQL Server e MongoDB; l'anteprima dell'indirizzo in modalità Host è la stessa.
+- Pannello sinistro più semplice: sparisce la scheda "Progetti", che mostrava solo dati fissi;
+  resta l'elenco delle connessioni con i pulsanti nuova connessione e nuova cartella. Il pannello
+  "File" diventa "Script": elenca subito gli script salvati (doppio clic per aprirli), ha in alto
+  i pulsanti per un nuovo script, per aprire la cartella degli script e per aggiornare l'elenco,
+  e in fondo la riga "Dashboard" che apre la dashboard della connessione selezionata. Spariscono
+  "Bookmarks", "Diagrams" e la colonna "DataSource", che non facevano niente. In Finestra la voce
+  "File" si chiama ora "Script".
 
 ### Correzioni
 - Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga

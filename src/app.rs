@@ -208,12 +208,6 @@ enum DataView {
 }
 
 #[derive(PartialEq, Clone, Copy)]
-enum LeftTab {
-    Connections,
-    Projects,
-}
-
-#[derive(PartialEq, Clone, Copy)]
 enum RightTab {
     Details,
     History,
@@ -447,7 +441,6 @@ pub struct App {
     show_left: bool,
     show_right: bool,
     show_files: bool,
-    left_tab: LeftTab,
     right_tab: RightTab,
     details: Option<(u64, Vec<Seg>, Result<Vec<(String, String)>, String>)>,
     toasts: Vec<Toast>,
@@ -498,7 +491,6 @@ pub struct App {
     drivers_filter: String,
     value_view: Option<(String, String)>,
     scripts: Vec<PathBuf>,
-    scripts_open: bool,
     /// the run of each tab waiting for its result, for the history (by tab id)
     pending_history: HashMap<u64, PendingRun>,
     /// Finestra > Cronologia: the history file and the panel

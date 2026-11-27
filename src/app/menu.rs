@@ -223,7 +223,7 @@ impl App {
             });
             ui.menu_button("Finestra", |ui| {
                 ui.checkbox(&mut self.show_left, "Connessioni");
-                ui.checkbox(&mut self.show_files, "File");
+                ui.checkbox(&mut self.show_files, "Script");
                 ui.checkbox(&mut self.show_right, "Pannello laterale");
                 if ui.button("Snippet").on_hover_text("Crea, modifica, cerca ed elimina gli snippet").clicked() {
                     self.run_cmd(&ctx, Cmd::Snippets);
