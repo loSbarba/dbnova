@@ -41,6 +41,10 @@ Le versioni pubblicate si scaricano da
   fingeva il server) poteva farsi mandare la password leggibile; ora chiede prima.
 - Le nuove connessioni MySQL, MariaDB e PostgreSQL verso un altro computer hanno la cifratura
   "Obbligatoria", con il controllo del certificato. Le connessioni esistenti restano come sono.
+- Esporta connessioni senza password: per PostgreSQL non escono più nemmeno le password scritte
+  nell'indirizzo come `?password=…` o come `password=…` (forma chiave=valore), né la passphrase
+  della chiave (`sslpassword`). Queste password ora vengono anche spostate nell'archivio cifrato
+  come le altre, invece di restare nel file delle impostazioni.
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del

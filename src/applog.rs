@@ -70,7 +70,7 @@ fn redact_uris(s: &str) -> String {
 
 /// Names of settings whose value is a secret (compared without case, as part of the key:
 /// `sslpassword`, `access_token`, `client_secret` are caught too).
-fn secret_key(key: &str) -> bool {
+pub(crate) fn secret_key(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
     matches!(k.as_str(), "pass" | "pw" | "key")
         || ["password", "passwd", "pwd", "passphrase", "token", "secret", "apikey", "api_key", "api-key", "accesskey", "access_key", "accountkey", "privatekey", "private_key", "credential"]
@@ -79,7 +79,7 @@ fn secret_key(key: &str) -> bool {
 }
 
 /// `key=value` (ADO, libpq, URL query) and `"key": "value"` (JSON) with a secret key.
-fn redact_pairs(s: &str) -> String {
+pub(crate) fn redact_pairs(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
     let mut copied = 0;

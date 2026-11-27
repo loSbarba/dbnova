@@ -6,7 +6,7 @@
 //! another program gives a clear message, never a crash.
 
 use crate::crypt;
-use crate::model::{ConnectionConfig, Folder, Store, split_url_password};
+use crate::model::{ConnectionConfig, Folder, Store, split_url_password, strip_url_secrets};
 use crate::snippets::Snippet;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -91,6 +91,8 @@ pub fn export(folders: &[Folder], conns: &[ConnectionConfig], snippets: &[Snippe
             } else {
                 c.password.clear();
                 c.save_password = false;
+                // nor any other secret written in the address (sslpassword, keys, tokens…)
+                c.url = strip_url_secrets(&c.url);
             }
             c.sample = false;
             c
@@ -309,6 +311,33 @@ mod tests {
         assert_eq!(b.connections.len(), 3);
         assert_eq!(b.connections[1].url, "mongodb://u@h/");
         assert!(b.connections.iter().all(|c| c.password.is_empty()));
+    }
+
+    /// PostgreSQL addresses carry passwords also as ?password=… and in key=value strings, and the
+    /// key's passphrase as sslpassword: none of them leaves without "Includi le password".
+    #[test]
+    fn without_passwords_no_password_in_addresses_either() {
+        let url = |id, u: &str| ConnectionConfig { id, name: format!("c{id}"), kind: DriverKind::Postgres, use_url: true, url: u.into(), ..Default::default() };
+        let conns = vec![
+            url(1, "postgresql://app@db.example.test/x?password=Uno-1&sslmode=require&sslpassword=Chiave-1"),
+            url(2, "host=db.example.test user=app password='Due 2' sslpassword=Chiave-2 dbname=x"),
+            url(3, "postgresql://db.example.test/x?user=app&PassWord=Tre-3#frammento"),
+            url(4, "Server=db.example.test;User Id=sa;Password=Quattro-4;Encrypt=true"),
+        ];
+        let text = export(&[], &conns, &[], None, 1000).unwrap();
+        for s in ["Uno-1", "Due 2", "Tre-3", "Quattro-4", "Chiave-1", "Chiave-2"] {
+            assert!(!text.contains(s), "{s} in {text}");
+        }
+        let b = read(&text, None).unwrap();
+        assert_eq!(b.connections[0].url, "postgresql://app@db.example.test/x?sslmode=require");
+        assert_eq!(b.connections[1].url, "host=db.example.test user=app dbname=x");
+        assert_eq!(b.connections[2].url, "postgresql://db.example.test/x?user=app#frammento");
+        // with the passwords (an encrypted file) the password travels apart, the address keeps
+        // the rest
+        let text = export(&[], &conns, &[], Some("pw-del-file"), 1000).unwrap();
+        let b = read(&text, Some("pw-del-file")).unwrap();
+        assert_eq!(b.connections[1].password, "Due 2");
+        assert_eq!(b.connections[1].url, "host=db.example.test user=app sslpassword=Chiave-2 dbname=x");
     }
 
     #[test]

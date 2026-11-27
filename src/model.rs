@@ -453,7 +453,6 @@ impl ConnectionConfig {
         true
     }
 
-    /// What the connection worker gets: in URL mode the password goes back into the address.
     /// What "Continua questa volta" (going on without encryption) was accepted for: the server's
     /// address and the encryption settings. If any of them changes, it is asked again.
     pub fn plain_fingerprint(&self) -> String {
@@ -463,6 +462,7 @@ impl ConnectionConfig {
         )
     }
 
+    /// What the connection worker gets: in URL mode the password goes back into the address.
     pub fn for_connecting(&self) -> ConnectionConfig {
         let mut c = self.clone();
         if c.use_url && !c.password.is_empty() && split_url_password(&c.url).1.is_none() {
@@ -562,18 +562,23 @@ fn ado_password(url: &str) -> Option<(std::ops::Range<usize>, String)> {
     None
 }
 
-/// An address without its password, and the password (decoded) if it had one.
+/// An address without its password, and the password (decoded) if it had one: in the
+/// `user:password@` part or as `?password=` of `scheme://…` addresses, in SQL Server style
+/// `Password=…;` strings, and in PostgreSQL's `key=value` strings (`password=…`).
 pub fn split_url_password(url: &str) -> (String, Option<String>) {
     if let Some((start, auth)) = url_authority(url) {
+        let mut out = url.to_string();
+        let mut pw = None;
         if let Some(at) = auth.rfind('@') {
             if let Some(colon) = auth[..at].find(':') {
                 let user = &auth[..colon];
-                let pw = pct_decode(&auth[colon + 1..at]);
-                let rebuilt = format!("{}{}{}", &url[..start], user, &url[start + at..]);
-                return (rebuilt, Some(pw));
+                pw = Some(pct_decode(&auth[colon + 1..at]));
+                out = format!("{}{}{}", &url[..start], user, &url[start + at..]);
             }
         }
-        return (url.to_string(), None);
+        // PostgreSQL also reads ?password=… (a second one, if any, goes as well)
+        let (out, in_query) = remove_query_params(&out, |k| k == "password");
+        return (out, pw.or(in_query));
     }
     if let Some((range, pw)) = ado_password(url) {
         let mut s = String::new();
@@ -583,7 +588,136 @@ pub fn split_url_password(url: &str) -> (String, Option<String>) {
         let s = s.trim_end_matches(';').to_string();
         return (s, Some(pw));
     }
+    if let Some(pairs) = libpq_pairs(url) {
+        if let Some(p) = pairs.iter().find(|p| p.key.eq_ignore_ascii_case("password")) {
+            return (without_pairs(url, &pairs, |k| k.eq_ignore_ascii_case("password")), Some(p.value.clone()));
+        }
+    }
     (url.to_string(), None)
+}
+
+/// The address with no secret at all, for an export without passwords: besides the password
+/// (`split_url_password`), the other secret settings (`sslpassword`, keys, tokens…) in the query
+/// of `scheme://…` addresses and in PostgreSQL's `key=value` strings; then, as a last net, the
+/// log's filter over whatever `key=value` is left.
+pub fn strip_url_secrets(url: &str) -> String {
+    let (url, _) = split_url_password(url);
+    let url = if url_authority(&url).is_some() {
+        remove_query_params(&url, crate::applog::secret_key).0
+    } else if let Some(pairs) = libpq_pairs(&url) {
+        without_pairs(&url, &pairs, crate::applog::secret_key)
+    } else {
+        url
+    };
+    crate::applog::redact_pairs(&url)
+}
+
+/// `scheme://…?a=1&b=2`: without the parameters whose (decoded, lower-case) name matches `drop`;
+/// the value of the first one removed.
+fn remove_query_params(url: &str, drop: impl Fn(&str) -> bool) -> (String, Option<String>) {
+    let Some(q) = url.find('?') else { return (url.to_string(), None) };
+    let (head, rest) = (&url[..q], &url[q + 1..]);
+    let (query, frag) = match rest.find('#') {
+        Some(h) => (&rest[..h], &rest[h..]),
+        None => (rest, ""),
+    };
+    let mut first = None;
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            if drop(&pct_decode(k).to_lowercase()) {
+                first.get_or_insert_with(|| pct_decode(&v.replace('+', " ")));
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
+    let mut out = head.to_string();
+    if !kept.is_empty() {
+        out.push('?');
+        out.push_str(&kept.join("&"));
+    }
+    out.push_str(frag);
+    (out, first)
+}
+
+/// One `key=value` of a PostgreSQL connection string: where it is and its (unquoted) value.
+struct Pair {
+    key: String,
+    value: String,
+    range: std::ops::Range<usize>,
+}
+
+/// `host=h user=u password='a b'`: PostgreSQL's key=value form (values in '…' with \' and \\,
+/// spaces around '='). None when the text isn't one (an address, a SQL Server string).
+fn libpq_pairs(s: &str) -> Option<Vec<Pair>> {
+    if s.contains("://") || s.contains(';') {
+        return None;
+    }
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    loop {
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= b.len() {
+            break;
+        }
+        let start = i;
+        while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'=' {
+            i += 1;
+        }
+        let key = s[start..i].to_string();
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if key.is_empty() || b.get(i) != Some(&b'=') {
+            return None;
+        }
+        i += 1;
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let mut value = Vec::new();
+        if b.get(i) == Some(&b'\'') {
+            i += 1;
+            loop {
+                match b.get(i) {
+                    None => return None,
+                    Some(b'\\') if i + 1 < b.len() => {
+                        value.push(b[i + 1]);
+                        i += 2;
+                    }
+                    Some(b'\'') => {
+                        i += 1;
+                        break;
+                    }
+                    Some(&c) => {
+                        value.push(c);
+                        i += 1;
+                    }
+                }
+            }
+        } else {
+            while i < b.len() && !b[i].is_ascii_whitespace() {
+                if b[i] == b'\\' && i + 1 < b.len() {
+                    i += 1;
+                }
+                value.push(b[i]);
+                i += 1;
+            }
+        }
+        out.push(Pair { key, value: String::from_utf8_lossy(&value).into_owned(), range: start..i });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The key=value string without the pairs whose key matches `drop` (spaces tidied).
+fn without_pairs(s: &str, pairs: &[Pair], drop: impl Fn(&str) -> bool) -> String {
+    pairs.iter().filter(|p| !drop(&p.key.to_lowercase())).map(|p| &s[p.range.clone()]).collect::<Vec<_>>().join(" ")
 }
 
 /// Puts a password back into an address made by `split_url_password`.
@@ -591,8 +725,16 @@ pub fn join_url_password(url: &str, pw: &str) -> String {
     if let Some((start, auth)) = url_authority(url) {
         return match auth.rfind('@') {
             Some(at) => format!("{}{}:{}{}", &url[..start], &auth[..at], pct_encode(pw), &url[start + at..]),
-            None => url.to_string(),
+            // no user in the address (PostgreSQL: ?user=…): the password goes in the query too
+            None => {
+                let (head, frag) = url.split_at(url.find('#').unwrap_or(url.len()));
+                let sep = if head.contains('?') { '&' } else { '?' };
+                format!("{head}{sep}password={}{frag}", pct_encode(pw))
+            }
         };
+    }
+    if libpq_pairs(url).is_some() {
+        return format!("{} password='{}'", url.trim_end(), pw.replace('\\', "\\\\").replace('\'', "\\'"));
     }
     let value = if pw.contains([';', '{', '}']) || pw.starts_with(' ') { format!("{{{}}}", pw.replace('}', "}}")) } else { pw.to_string() };
     format!("{};Password={value}", url.trim_end_matches(';'))
@@ -1305,6 +1447,34 @@ mod password_tests {
         assert_eq!((u.as_str(), p.as_deref()), ("Server=h;User Id=sa;c;Encrypt=true", Some("Ab")));
         assert_eq!(split_url_password(&join_url_password("Server=h;User Id=sa", "x;y")).1.as_deref(), Some("x;y"));
         assert!(url_has_user("mongodb://ann@h") && !url_has_user("mongodb://h") && url_has_user("Server=h;User Id=sa"));
+    }
+
+    /// PostgreSQL passwords as ?password=… and in key=value strings: moved out like the others,
+    /// and put back so that the driver reads the same password.
+    #[test]
+    fn postgres_passwords_in_query_and_key_value_strings() {
+        let cases = [
+            ("postgresql://app@db.example.test/x?password=S3gr%26ta&sslmode=require", "postgresql://app@db.example.test/x?sslmode=require", "S3gr&ta"),
+            ("postgresql://db.example.test/x?user=app&password=pw", "postgresql://db.example.test/x?user=app", "pw"),
+            ("host=db.example.test user=app password='a b\\'c\\\\d' dbname=x", "host=db.example.test user=app dbname=x", "a b'c\\d"),
+            ("host=db.example.test password = semplice", "host=db.example.test", "semplice"),
+        ];
+        for (url, without, pw) in cases {
+            let (u, p) = split_url_password(url);
+            assert_eq!((u.as_str(), p.as_deref()), (without, Some(pw)), "{url}");
+            // back together, the driver reads the same password
+            let joined = join_url_password(&u, pw);
+            let c: ::postgres::Config = joined.parse().unwrap_or_else(|e| panic!("{joined}: {e}"));
+            assert_eq!(c.get_password(), Some(pw.as_bytes()), "{joined}");
+            assert_eq!(split_url_password(&joined), (u.clone(), Some(pw.to_string())), "{joined}");
+        }
+        // nothing to take
+        assert_eq!(split_url_password("host=h user=u dbname=x"), ("host=h user=u dbname=x".into(), None));
+        assert_eq!(split_url_password("postgresql://u@h/db?sslmode=require"), ("postgresql://u@h/db?sslmode=require".into(), None));
+        // the other secrets, only for exports
+        assert_eq!(strip_url_secrets("postgresql://u:p@h/db?sslpassword=k&application_name=a"), "postgresql://u@h/db?application_name=a");
+        assert_eq!(strip_url_secrets("host=h sslpassword='k k' user=u"), "host=h user=u");
+        assert_eq!(strip_url_secrets("mongodb://h/?authMechanism=PLAIN"), "mongodb://h/?authMechanism=PLAIN");
     }
 
     #[test]
