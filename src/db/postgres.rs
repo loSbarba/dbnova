@@ -52,18 +52,48 @@ fn through_tunnel(c: &Config, via: std::net::SocketAddr) -> Config {
     n
 }
 
+/// The server is another computer: some host isn't this one as written (localhost, 127.x, ::1,
+/// a Unix socket), and the connection doesn't go through the SSH tunnel.
+fn is_remote(cfg: &ConnectionConfig) -> bool {
+    if cfg.via.is_some() || cfg.uses_tunnel() {
+        return false;
+    }
+    match PgSession::base_config(cfg) {
+        Ok(c) => c.get_hosts().iter().any(|h| matches!(h, ::postgres::config::Host::Tcp(h) if !super::net::is_loopback_host(h))),
+        Err(_) => true,
+    }
+}
+
+/// The encrypted attempt failed for a TLS reason (no TLS on the server, a broken handshake), not
+/// because of the certificate (that has its own window).
+fn tls_failed(e: &str) -> bool {
+    let l = e.to_lowercase();
+    !super::tls::is_cert_error(e) && (l.contains("tls") || l.contains("ssl"))
+}
+
 impl PgSession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
-        let mut ssl = cfg.ssl_mode.clone();
+        Self::open_as(cfg, is_remote(cfg))
+    }
+
+    /// `remote`: "Se disponibile" towards another computer only tries the encrypted connection
+    /// (the password is never sent before TLS is up) and never retries in clear by itself: the
+    /// person is asked first (`PLAIN_ASK`). After "Continua questa volta", and towards this
+    /// computer, it goes on in clear as before.
+    fn open_as(cfg: &ConnectionConfig, remote: bool) -> DbResult<Self> {
+        let strict = remote && cfg.ssl_mode == "prefer" && !cfg.plain_once && cfg.cert_sha256.is_none();
+        // the databases opened later in the session use the same mode: never in clear either
+        let mut ssl = if strict { "require".to_string() } else { cfg.ssl_mode.clone() };
         let first = Self::connect(cfg, &ssl, None);
-        let (client, database) = match (first, cfg.ssl_mode.as_str()) {
+        let (client, database) = match first {
+            Err(e) if strict && tls_failed(&e) => return Err(super::plain_ask_error(&e)),
             // "prefer": if the encrypted attempt fails for a TLS reason, try once in clear — but
             // never because of the certificate (that is asked to the person, not skipped)
-            (Err(e), "prefer") if !super::tls::is_cert_error(&e) && (e.to_lowercase().contains("tls") || e.to_lowercase().contains("ssl")) && cfg.cert_sha256.is_none() => {
+            Err(e) if cfg.ssl_mode == "prefer" && tls_failed(&e) && cfg.cert_sha256.is_none() => {
                 ssl = "disable".into();
                 Self::connect(cfg, "disable", None)?
             }
-            (r, _) => r?,
+            r => r?,
         };
         let mut s = Self {
             clients: [(database.clone(), client)].into_iter().collect(),
@@ -112,8 +142,9 @@ impl PgSession {
         Ok(path)
     }
 
-    fn connect(cfg: &ConnectionConfig, ssl: &str, db: Option<&str>) -> DbResult<(Client, String)> {
-        let mut c: Config = if cfg.use_url {
+    /// The connection's settings as the driver reads them (address, user, password, database).
+    fn base_config(cfg: &ConnectionConfig) -> DbResult<Config> {
+        Ok(if cfg.use_url {
             cfg.url.trim().trim_start_matches("jdbc:").parse().map_err(|e: ::postgres::Error| e.to_string())?
         } else {
             let mut c = Config::new();
@@ -128,7 +159,11 @@ impl PgSession {
                 c.dbname(&cfg.database);
             }
             c
-        };
+        })
+    }
+
+    fn connect(cfg: &ConnectionConfig, ssl: &str, db: Option<&str>) -> DbResult<(Client, String)> {
+        let mut c = Self::base_config(cfg)?;
         if let Some(d) = db {
             c.dbname(d);
         }
@@ -641,5 +676,172 @@ impl PgSession {
             ]);
         }
         Ok(vec![("Database".into(), self.cur.clone())])
+    }
+}
+
+#[cfg(test)]
+mod plain_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::sync::mpsc;
+
+    const USER: &str = "utente_prova";
+    const PASS: &str = "Segreta-di-prova";
+
+    /// How the fake server answers the request for encryption.
+    #[derive(Clone, Copy)]
+    enum Tls {
+        /// "N": no TLS (also what someone on the network can answer instead of the server)
+        Refuse,
+        /// "S", then the connection closes: the TLS handshake fails
+        Break,
+    }
+
+    /// What one connection sent.
+    #[derive(Debug, Default)]
+    struct Seen {
+        ssl_request: bool,
+        /// the start-up message, with the user name
+        startup: bool,
+        /// the password, sent in clear (the fake server asks for it so)
+        password: Option<String>,
+    }
+
+    fn read_n(s: &mut std::net::TcpStream, n: usize) -> Option<Vec<u8>> {
+        let mut b = vec![0; n];
+        s.read_exact(&mut b).ok().map(|_| b)
+    }
+
+    /// A PostgreSQL server that doesn't do TLS and asks for the password in clear
+    /// (AuthenticationCleartextPassword): the worst a network attacker can play.
+    fn fake_server(tls: Tls) -> (u16, mpsc::Receiver<Seen>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || loop {
+            let Ok((mut s, _)) = l.accept() else { return };
+            s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut seen = Seen::default();
+            (|| {
+                let mut head = read_n(&mut s, 8)?;
+                if head == [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f] {
+                    seen.ssl_request = true;
+                    match tls {
+                        Tls::Refuse => s.write_all(b"N").ok()?,
+                        Tls::Break => {
+                            s.write_all(b"S").ok()?;
+                            return None;
+                        }
+                    }
+                    head = read_n(&mut s, 8)?;
+                }
+                let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+                let body = read_n(&mut s, len.checked_sub(8)?)?;
+                seen.startup = body.windows(USER.len()).any(|w| w == USER.as_bytes());
+                s.write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 3]).ok()?;
+                let h = read_n(&mut s, 5)?;
+                if h[0] != b'p' {
+                    return None;
+                }
+                let len = u32::from_be_bytes([h[1], h[2], h[3], h[4]]) as usize;
+                let pw = read_n(&mut s, len.checked_sub(4)?)?;
+                seen.password = Some(String::from_utf8_lossy(&pw).trim_end_matches('\0').to_string());
+                None::<()>
+            })();
+            if tx.send(seen).is_err() {
+                return;
+            }
+        });
+        (port, rx)
+    }
+
+    fn cfg(port: u16, ssl: &str) -> ConnectionConfig {
+        ConnectionConfig {
+            kind: DriverKind::Postgres,
+            host: "127.0.0.1".into(),
+            port,
+            user: USER.into(),
+            password: PASS.into(),
+            database: "postgres".into(),
+            ssl_mode: ssl.into(),
+            connect_timeout_ms: 3000,
+            ..Default::default()
+        }
+    }
+
+    const T: Duration = Duration::from_secs(5);
+
+    /// "Se disponibile" towards another computer: the server (or someone on the network) refuses
+    /// TLS, or breaks it: no start-up message, no password, no second attempt in clear.
+    #[test]
+    fn prefer_asks_before_going_on_in_clear() {
+        for tls in [Tls::Refuse, Tls::Break] {
+            let (port, seen) = fake_server(tls);
+            let e = PgSession::open_as(&cfg(port, "prefer"), true).err().expect("asked");
+            assert!(e.starts_with(super::super::PLAIN_ASK), "{e}");
+            let s = seen.recv_timeout(T).unwrap();
+            assert!(s.ssl_request && !s.startup && s.password.is_none(), "{s:?}");
+            assert!(seen.recv_timeout(Duration::from_millis(800)).is_err(), "no second attempt in clear");
+        }
+    }
+
+    /// After "Continua questa volta", towards this computer, or with "Disattivata", the login goes
+    /// on in clear as before (here even with the password in clear, as the fake server asks).
+    #[test]
+    fn in_clear_only_when_accepted() {
+        let mut once = cfg(0, "prefer");
+        once.plain_once = true;
+        for (tls, c, remote, what) in [
+            (Tls::Refuse, once.clone(), true, "accepted, no TLS"),
+            (Tls::Break, once.clone(), true, "accepted, TLS broken"),
+            (Tls::Refuse, cfg(0, "prefer"), false, "this computer, no TLS"),
+            (Tls::Break, cfg(0, "prefer"), false, "this computer, TLS broken"),
+            (Tls::Refuse, cfg(0, "disable"), true, "Disattivata"),
+        ] {
+            let (port, seen) = fake_server(tls);
+            let mut c = c;
+            c.port = port;
+            let _ = PgSession::open_as(&c, remote);
+            let mut got = None;
+            while let Ok(s) = seen.recv_timeout(T) {
+                if s.password.is_some() {
+                    got = s.password;
+                    break;
+                }
+            }
+            assert_eq!(got.as_deref(), Some(PASS), "{what}");
+        }
+    }
+
+    /// "Obbligatoria": never in clear, nothing asked.
+    #[test]
+    fn require_never_goes_in_clear() {
+        let (port, seen) = fake_server(Tls::Refuse);
+        let e = PgSession::open_as(&cfg(port, "require"), true).err().unwrap();
+        assert!(!e.contains(super::super::PLAIN_ASK), "{e}");
+        let s = seen.recv_timeout(T).unwrap();
+        assert!(!s.startup && s.password.is_none());
+    }
+
+    #[test]
+    fn which_servers_are_another_computer() {
+        let c = |host: &str| ConnectionConfig { kind: DriverKind::Postgres, host: host.into(), port: 5432, ..Default::default() };
+        for h in ["localhost", "127.0.0.1", "::1"] {
+            assert!(!is_remote(&c(h)), "{h}");
+        }
+        for h in ["db.example.test", "192.168.1.20"] {
+            assert!(is_remote(&c(h)), "{h}");
+        }
+        let url = |u: &str| ConnectionConfig { kind: DriverKind::Postgres, use_url: true, url: u.into(), ..Default::default() };
+        assert!(!is_remote(&url("postgresql://u@localhost/db")));
+        assert!(is_remote(&url("postgresql://u@localhost,db.example.test/db")), "one of the hosts is another computer");
+        // a Unix socket (on Windows the driver has none: a path there is just a wrong host name)
+        if cfg!(unix) {
+            assert!(!is_remote(&url("host=/var/run/postgresql user=u")), "Unix socket");
+        }
+        let mut t = c("db.example.test");
+        t.ssh.enabled = true;
+        t.ssh.host = "ssh.example.test".into();
+        assert!(!is_remote(&t), "through the SSH tunnel");
     }
 }

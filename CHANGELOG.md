@@ -36,6 +36,9 @@ Le versioni pubblicate si scaricano da
   si ferma prima di inviare nome utente e password e chiede se continuare in chiaro, solo per
   questa volta (fino alla chiusura di Dbnova) o sempre per quella connessione. Verso il tuo
   computer e attraverso il tunnel SSH non cambia niente.
+- PostgreSQL: lo stesso con la cifratura "Se disponibile" verso un altro computer. Prima, se la
+  cifratura non riusciva, Dbnova riprovava da solo senza cifratura e il server (o chi si
+  fingeva il server) poteva farsi mandare la password leggibile; ora chiede prima.
 - Le nuove connessioni MySQL, MariaDB e PostgreSQL verso un altro computer hanno la cifratura
   "Obbligatoria", con il controllo del certificato. Le connessioni esistenti restano come sono.
 

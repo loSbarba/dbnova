@@ -60,6 +60,10 @@ Altri valori predefiniti:
   "Disattivata"). Dopo la conferma, o con "Disattivata", valgono tutti i metodi di accesso
   (anche MD5, mysql_native_password, password in chiaro). Verso questo computer resta il
   comportamento di prima: se il server non offre TLS si continua in chiaro, segnalato.
+- PostgreSQL "Se disponibile" verso un altro computer: il primo tentativo è `sslmode=require`
+  (anche per le connessioni agli altri database della sessione), senza il secondo tentativo con
+  "disable" dopo un errore TLS; dopo la conferma e verso questo computer resta `prefer` con il
+  secondo tentativo in chiaro di prima.
 - MySQL senza TLS: con "Chiave pubblica server" (Avanzate) la password di caching_sha2_password /
   sha256_password è cifrata con quel file invece che con la chiave mandata dal server.
 
