@@ -10,55 +10,7 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
-### Sicurezza
-- Le password delle connessioni non finiscono più in chiaro nel file delle impostazioni. Su
-  Linux, se è impostata una password principale non ancora inserita, Dbnova la chiede subito e
-  intanto tiene la nuova password solo in memoria; se l'archivio delle password non risponde
-  (su qualsiasi sistema), la password vale solo finché Dbnova resta aperto e compare un avviso.
-  Le password rimaste in chiaro da versioni precedenti vengono spostate nell'archivio appena si
-  può e tolte dal file.
-- Il file delle impostazioni, quello delle schede aperte e quello degli snippet su macOS e Linux
-  sono leggibili solo dal tuo utente e vengono sostituiti in un solo passaggio (un'interruzione
-  a metà salvataggio non li lascia rovinati).
-- SQL Server: quando duplichi una tabella o ne modifichi la struttura, i tipi di dato creati
-  dagli utenti del database vengono scritti tra parentesi quadre, così un nome di tipo scelto
-  apposta non può aggiungere altre istruzioni. In tutti i database l'editor della struttura
-  rifiuta un tipo con `;`, commenti o parentesi non bilanciate.
-- MySQL e MariaDB attraverso il tunnel SSH: il certificato del server ora viene controllato, nome
-  compreso, sulla stessa connessione con cui Dbnova accede; prima il nome veniva controllato su
-  una connessione di prova separata, e la connessione usata per fermare una query (Annulla) non
-  controllava niente. Con la cifratura "Obbligatoria" un server senza cifratura viene rifiutato
-  prima di inviare nome utente e password; con "Se disponibile" un errore di cifratura ora ferma
-  la connessione invece di proseguire in chiaro.
-
-- MySQL e MariaDB: con la cifratura "Se disponibile", verso un altro computer Dbnova non continua
-  più da solo senza cifratura (qualcuno sulla rete poteva bloccarla per leggere la password):
-  si ferma prima di inviare nome utente e password e chiede se continuare in chiaro, solo per
-  questa volta (fino alla chiusura di Dbnova) o sempre per quella connessione. Verso il tuo
-  computer e attraverso il tunnel SSH non cambia niente.
-- PostgreSQL: lo stesso con la cifratura "Se disponibile" verso un altro computer. Prima, se la
-  cifratura non riusciva, Dbnova riprovava da solo senza cifratura e il server (o chi si
-  fingeva il server) poteva farsi mandare la password leggibile; ora chiede prima.
-- Le nuove connessioni MySQL, MariaDB e PostgreSQL verso un altro computer hanno la cifratura
-  "Obbligatoria", con il controllo del certificato. Le connessioni esistenti restano come sono.
-- Esporta connessioni senza password: per PostgreSQL non escono più nemmeno le password scritte
-  nell'indirizzo come `?password=…` o come `password=…` (forma chiave=valore), né la passphrase
-  della chiave (`sslpassword`). Queste password ora vengono anche spostate nell'archivio cifrato
-  come le altre, invece di restare nel file delle impostazioni.
-- Cronologia delle query: vengono nascoste anche le password scritte come `SET PASSWORD FOR … =
-  '…'`, `OLD_PASSWORD`, `SOURCE_PASSWORD`/`MASTER_PASSWORD`, `IDENTIFIED BY '…' REPLACE '…'` e
-  `password=…` dentro le stringhe di connessione. Su macOS e Linux il file della cronologia è
-  leggibile solo dal tuo utente.
-- MongoDB: eliminare o svuotare un database o una raccolta con un nome strano (per esempio che
-  finisce con `;`) non può più agire su un altro database con un nome simile; per i nomi che i
-  comandi non rileggono uguali l'operazione viene rifiutata.
-- Tunnel SSH: la porta locale del tunnel accetta solo le connessioni di Dbnova; altri programmi
-  o altri utenti dello stesso computer non possono più usarla per raggiungere il database con il
-  tuo accesso SSH.
-- PostgreSQL, "Crea nuovo user": la password del nuovo utente parte già cifrata (SCRAM-SHA-256,
-  md5 per PostgreSQL 9), quindi non finisce più in chiaro nei log del server.
-- "Esporta tutto": un database, uno schema o una tabella con un nome come `..` non può più far
-  scrivere i file fuori dalla cartella scelta (questi nomi diventano `_`).
+## [0.8.2] - 2026-11-27
 
 ### Novità
 - MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del
@@ -69,6 +21,13 @@ Le versioni pubblicate si scaricano da
   quelle aziendali), come gli altri database.
 
 ### Correzioni
+- Dbnova non si apre più due volte: se lo avvii mentre è già aperto, torna in primo piano la
+  finestra che c'è (anche se era ridotta a icona) invece di aprirne una seconda. Prima le due
+  finestre salvavano le stesse connessioni, schede, snippet e cronologia e potevano cancellare
+  l'una le modifiche dell'altra. Uno script `.sql` o un file di connessioni `.dbnova` dati a Dbnova
+  all'avvio (su Windows con "Apri con" o trascinandoli sull'icona; su tutti i sistemi dalla riga
+  di comando) si aprono nella finestra già aperta: lo script in un nuovo editor, le connessioni
+  nella finestra di importazione.
 - MongoDB: un server che risponde con un documento annidato in modo esagerato non fa più
   chiudere Dbnova (la risposta viene rifiutata con un errore).
 - MongoDB, vista a tabella: modificare o eliminare un documento il cui `_id` è un testo che
@@ -78,13 +37,55 @@ Le versioni pubblicate si scaricano da
   lettere accentate o con un commento; i commenti prima di CREATE restano al loro posto.
 - Le date di un certificato TLS scritte in modo anomalo non fanno più chiudere Dbnova quando si
   apre la finestra del certificato.
-- Dbnova non si apre più due volte: se lo avvii mentre è già aperto, torna in primo piano la
-  finestra che c'è (anche se era ridotta a icona) invece di aprirne una seconda. Prima le due
-  finestre salvavano le stesse connessioni, schede, snippet e cronologia e potevano cancellare
-  l'una le modifiche dell'altra. Uno script `.sql` o un file di connessioni `.dbnova` dati a Dbnova
-  all'avvio (su Windows con "Apri con" o trascinandoli sull'icona; su tutti i sistemi dalla riga
-  di comando) si aprono nella finestra già aperta: lo script in un nuovo editor, le connessioni
-  nella finestra di importazione.
+
+### Sicurezza
+- Le password delle connessioni non finiscono più in chiaro nel file delle impostazioni. Su
+  Linux, se è impostata una password principale non ancora inserita, Dbnova la chiede subito e
+  intanto tiene la nuova password solo in memoria; se l'archivio delle password non risponde
+  (su qualsiasi sistema), la password vale solo finché Dbnova resta aperto e compare un avviso.
+  Le password rimaste in chiaro da versioni precedenti vengono spostate nell'archivio appena si
+  può e tolte dal file.
+- Il file delle impostazioni, quello delle schede aperte e quello degli snippet su macOS e Linux
+  sono leggibili solo dal tuo utente e vengono sostituiti in un solo passaggio (un'interruzione
+  a metà salvataggio non li lascia rovinati).
+- Le nuove connessioni MySQL, MariaDB e PostgreSQL verso un altro computer hanno la cifratura
+  "Obbligatoria", con il controllo del certificato. Le connessioni esistenti restano come sono.
+- MySQL e MariaDB: con la cifratura "Se disponibile", verso un altro computer Dbnova non continua
+  più da solo senza cifratura (qualcuno sulla rete poteva bloccarla per leggere la password):
+  si ferma prima di inviare nome utente e password e chiede se continuare in chiaro, solo per
+  questa volta (fino alla chiusura di Dbnova) o sempre per quella connessione. Verso il tuo
+  computer e attraverso il tunnel SSH non cambia niente.
+- PostgreSQL: lo stesso con la cifratura "Se disponibile" verso un altro computer. Prima, se la
+  cifratura non riusciva, Dbnova riprovava da solo senza cifratura e il server (o chi si
+  fingeva il server) poteva farsi mandare la password leggibile; ora chiede prima.
+- MySQL e MariaDB attraverso il tunnel SSH: il certificato del server ora viene controllato, nome
+  compreso, sulla stessa connessione con cui Dbnova accede; prima il nome veniva controllato su
+  una connessione di prova separata, e la connessione usata per fermare una query (Annulla) non
+  controllava niente. Con la cifratura "Obbligatoria" un server senza cifratura viene rifiutato
+  prima di inviare nome utente e password; con "Se disponibile" un errore di cifratura ora ferma
+  la connessione invece di proseguire in chiaro.
+- Tunnel SSH: la porta locale del tunnel accetta solo le connessioni di Dbnova; altri programmi
+  o altri utenti dello stesso computer non possono più usarla per raggiungere il database con il
+  tuo accesso SSH.
+- PostgreSQL, "Crea nuovo user": la password del nuovo utente parte già cifrata (SCRAM-SHA-256,
+  md5 per PostgreSQL 9), quindi non finisce più in chiaro nei log del server.
+- Esporta connessioni senza password: per PostgreSQL non escono più nemmeno le password scritte
+  nell'indirizzo come `?password=…` o come `password=…` (forma chiave=valore), né la passphrase
+  della chiave (`sslpassword`). Queste password ora vengono anche spostate nell'archivio cifrato
+  come le altre, invece di restare nel file delle impostazioni.
+- Cronologia delle query: vengono nascoste anche le password scritte come `SET PASSWORD FOR … =
+  '…'`, `OLD_PASSWORD`, `SOURCE_PASSWORD`/`MASTER_PASSWORD`, `IDENTIFIED BY '…' REPLACE '…'` e
+  `password=…` dentro le stringhe di connessione. Su macOS e Linux il file della cronologia è
+  leggibile solo dal tuo utente.
+- SQL Server: quando duplichi una tabella o ne modifichi la struttura, i tipi di dato creati
+  dagli utenti del database vengono scritti tra parentesi quadre, così un nome di tipo scelto
+  apposta non può aggiungere altre istruzioni. In tutti i database l'editor della struttura
+  rifiuta un tipo con `;`, commenti o parentesi non bilanciate.
+- MongoDB: eliminare o svuotare un database o una raccolta con un nome strano (per esempio che
+  finisce con `;`) non può più agire su un altro database con un nome simile; per i nomi che i
+  comandi non rileggono uguali l'operazione viene rifiutata.
+- "Esporta tutto": un database, uno schema o una tabella con un nome come `..` non può più far
+  scrivere i file fuori dalla cartella scelta (questi nomi diventano `_`).
 
 ## [0.8.1] - 2026-11-23
 
