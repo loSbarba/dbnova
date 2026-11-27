@@ -261,9 +261,12 @@ impl App {
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
         let p = self.p;
         if self.show_files {
+            // about a quarter of the column at first (the connections get the rest), so a small
+            // window still shows a good part of the tree; it can be dragged taller
+            let start = (ui.available_height() * 0.25).clamp(130.0, 210.0);
             egui::Panel::bottom("files-panel")
                 .resizable(true)
-                .default_size(250.0)
+                .default_size(start)
                 .min_size(120.0)
                 .show_separator_line(false)
                 .frame(egui::Frame::new().inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 0 }))
@@ -316,7 +319,8 @@ impl App {
             }
             ui.add_space(2.0);
         });
-        egui::ScrollArea::vertical().id_salt("files").auto_shrink(false).show(ui, |ui| {
+        // the list in the room left above the dashboard row (it scrolls when that is short)
+        egui::CentralPanel::no_frame().show(ui, |ui| egui::ScrollArea::vertical().id_salt("files").auto_shrink(false).show(ui, |ui| {
             if self.scripts.is_empty() {
                 ui.add_space(14.0);
                 ui.vertical_centered(|ui| {
@@ -342,7 +346,7 @@ impl App {
                     }
                 });
             }
-        });
+        }));
     }
 
     /// The connection "Dashboard" opens: the selected one if it has a dashboard, else the first

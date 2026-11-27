@@ -26,6 +26,8 @@ Le versioni pubblicate si scaricano da
   e in fondo la riga "Dashboard" che apre la dashboard della connessione selezionata. Spariscono
   "Bookmarks", "Diagrams" e la colonna "DataSource", che non facevano niente. In Finestra la voce
   "File" si chiama ora "Script".
+- Il pannello Script parte più basso (circa un quarto della colonna), così con la finestra
+  piccola l'elenco delle connessioni ha più spazio; si può sempre allungare trascinandone il bordo.
 
 ### Correzioni
 - Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga
