@@ -40,6 +40,14 @@ pub(crate) fn text_on(bg: Color32) -> Color32 {
     if with_dark > with_white { Color32::from_rgb(20, 20, 24) } else { Color32::WHITE }
 }
 
+/// Distance from the top of a galley to the baseline of its first line (where the letters sit).
+pub(crate) fn baseline(g: &egui::Galley) -> f32 {
+    g.rows
+        .first()
+        .map(|r| r.pos.y + r.row.glyphs.first().map(|gl| gl.pos.y).unwrap_or(r.row.size.y * 0.8))
+        .unwrap_or(g.size().y * 0.8)
+}
+
 /// A coloured label with the environment's name ("PRODUZIONE"), or the colour alone.
 pub(super) fn env_pill(ui: &mut Ui, col: Color32, label: &str) {
     let font = semibold(11.0);

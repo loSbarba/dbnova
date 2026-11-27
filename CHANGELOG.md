@@ -10,6 +10,10 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Correzioni
+- Pannello Snippet: l'abbreviazione (del, ins, sel…) e il titolo accanto stanno sulla stessa riga
+  di scrittura, invece dell'abbreviazione un po' più in alto.
+
 ## [0.8.2] - 2026-11-27
 
 ### Novità

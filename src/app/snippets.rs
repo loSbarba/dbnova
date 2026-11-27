@@ -1,6 +1,26 @@
 use super::*;
 use crate::snippets::{self as sn, Snippet};
 
+/// A snippet's abbreviation (monospace) and its name on one line, both on the same baseline
+/// (two labels side by side are centred on their boxes, and the fonts' boxes differ). The name
+/// is cut with "…" when it doesn't fit, and shows whole on hover.
+fn abbrev_and_name(ui: &mut Ui, p: &Palette, abbrev: &str, name: &str) {
+    let mono = ui.painter().layout_no_wrap(abbrev.to_string(), FontId::monospace(13.5), p.text);
+    let gap = 8.0;
+    let room = (ui.available_width() - mono.size().x - gap).max(20.0);
+    let fitted = crate::fit::fit(ui.painter(), name, FontId::proportional(13.5), p.text, room, 1, false);
+    let (ba, bn) = (baseline(&mono), baseline(&fitted.galley));
+    let base = ba.max(bn);
+    let h = (base - ba + mono.size().y).max(base - bn + fitted.galley.size().y);
+    let (rect, resp) = ui.allocate_exact_size(vec2(mono.size().x + gap + fitted.galley.size().x, h), Sense::hover());
+    let name_x = mono.size().x + gap;
+    ui.painter().galley(rect.min + vec2(0.0, base - ba), mono, p.text);
+    ui.painter().galley(rect.min + vec2(name_x, base - bn), fitted.galley, p.text);
+    if fitted.cut {
+        resp.on_hover_text(name);
+    }
+}
+
 /// Replaces the editor's text with `new` (selection / cursor at `range`) keeping Ctrl+Z: one undo
 /// point for the text before, one for the text after.
 pub(super) fn set_text_undoable(ctx: &egui::Context, tab: &mut Tab, new: String, range: egui::text::CCursorRange) {
@@ -132,8 +152,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                     icons::paint(ui.painter(), rect, Icon::Snippet, &p);
-                    ui.label(RichText::new(&s.abbrev).monospace().strong().color(p.text));
-                    ui.add(egui::Label::new(RichText::new(&s.name).color(p.text)).truncate());
+                    abbrev_and_name(ui, &p, &s.abbrev, &s.name);
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(sn::scope_label(&s.scope)).small().color(if usable { p.accent } else { p.weak }));
