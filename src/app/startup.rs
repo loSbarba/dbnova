@@ -531,6 +531,13 @@ impl App {
             }
             // test aid: the certificate window, with the certificate generated only for the tests
             // (tests/data/README.md)
+            // "Connessione non cifrata" ("-dark": the same in the dark theme)
+            Some("plain-dialog") | Some("plain-dialog-dark") => {
+                let target = self.store.connections.iter().find(|c| c.kind == DriverKind::Postgres).map(|c| (c.id, c.name.clone()));
+                if let Some((id, name)) = target {
+                    self.plain_dlg = Some(PlainDlg { target: CertFor::Conn(id), name, error: crate::db::plain_ask_error("error performing TLS handshake: server does not support TLS") });
+                }
+            }
             Some("cert-dialog") => {
                 use base64::Engine;
                 let pem = std::fs::read_to_string("tests/data/sample-cert.pem").unwrap_or_default();
