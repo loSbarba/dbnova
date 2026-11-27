@@ -71,7 +71,7 @@ impl App {
     }
 
     /// What `session.json` holds now: tabs, their SQL, connection and cursor (no results).
-    fn session_snapshot(&self) -> crate::session::Saved {
+    pub(super) fn session_snapshot(&self) -> crate::session::Saved {
         // table editors aren't kept: they are read again from the database when needed
         let kept: Vec<&Tab> = self.tabs.iter().filter(|t| !matches!(t.kind, TabKind::Structure { .. })).collect();
         let active = self.tabs.get(self.active_tab).and_then(|a| kept.iter().position(|t| t.id == a.id)).unwrap_or(0);
@@ -124,7 +124,13 @@ impl App {
 
     /// At start: the tabs of the last session, not connected (they connect when used).
     pub(super) fn restore_session(&mut self) {
-        let Some(saved) = crate::session::load() else { return };
+        if let Some(saved) = crate::session::load() {
+            self.restore_from(saved);
+        }
+    }
+
+    /// Opens the tabs of a saved session.
+    pub(super) fn restore_from(&mut self, saved: crate::session::Saved) {
         let n = saved.tabs.len();
         for st in saved.tabs {
             let conn = st.conn.filter(|c| self.conn(*c).is_some());
@@ -303,6 +309,12 @@ impl App {
             tab.file.clone()
         };
         if let Some(p) = path {
+            // screenshot and demo runs don't change the files of the data folder (scripts)
+            if model::look_only() && p.starts_with(model::app_dir()) {
+                self.toast(ctx, LOOK_ONLY_FILES, false);
+                return;
+            }
+            let Some(tab) = self.tabs.get_mut(idx) else { return };
             match std::fs::write(&p, &tab.text) {
                 Ok(_) => {
                     tab.file = Some(p.clone());

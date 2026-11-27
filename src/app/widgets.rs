@@ -17,6 +17,9 @@ pub(super) fn modal_body<R>(ui: &mut Ui, footer: f32, add: impl FnOnce(&mut Ui) 
     egui::ScrollArea::vertical().id_salt("modal-body").max_height(max).auto_shrink([false, true]).show(ui, add).inner
 }
 
+/// Shown when a screenshot or demo run would change a file of the data folder.
+pub(super) const LOOK_ONLY_FILES: &str = "Avviato con --demo o --screenshot: i file della cartella dei dati non vengono modificati";
+
 /// The colour of a connection (its environment's, or the one chosen), if any.
 pub(super) fn env_color(c: &ConnectionConfig) -> Option<Color32> {
     c.env_rgb().map(|[r, g, b]| Color32::from_rgb(r, g, b))

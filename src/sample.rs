@@ -3,7 +3,14 @@
 use crate::model::{ConnectionConfig, DriverKind, app_dir};
 use rusqlite::Connection;
 
+/// In the data folder; screenshot and demo runs use a copy in the temporary folder instead, so
+/// that what they do to it (queries, edits) never reaches the person's own.
 pub fn sample_path() -> std::path::PathBuf {
+    if crate::model::look_only() {
+        let d = std::env::temp_dir().join("dbnova-demo");
+        let _ = std::fs::create_dir_all(&d);
+        return d.join("database-esempio.sqlite");
+    }
     app_dir().join("database-esempio.sqlite")
 }
 

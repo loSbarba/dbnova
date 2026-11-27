@@ -15,8 +15,16 @@ impl App {
             }
         };
         let mut store = Store::load().unwrap_or_default();
-        // screenshot runs only look: they never write the person's connections file
-        store.no_save = screenshot.is_some();
+        // screenshot and demo runs only look: nothing is written in the data folder
+        let look_only = model::look_only();
+        store.no_save = look_only;
+        // their sample database is a copy in the temporary folder (`sample::sample_path`)
+        if look_only {
+            let copy = crate::sample::ensure_sample().ok().map(|p| p.to_string_lossy().to_string());
+            for c in store.connections.iter_mut().filter(|c| c.sample) {
+                c.file_path = copy.clone().unwrap_or_default();
+            }
+        }
         // passwords saved in clear by earlier versions move to the system's password store
         if !store.no_save {
             let (moved, failed, changed) = store.migrate_passwords(|id, pw| crate::secrets::set(id, pw).map_err(|e| e.to_string()));
@@ -71,18 +79,17 @@ impl App {
         let (tx, rx) = channel();
         let (upd_tx, upd_rx) = channel();
         let check_mode = screenshot.is_some() || demo.is_some();
-        // screenshot runs never touch the person's saved tabs, unless they run in their own
-        // data folder (DBNOVA_DATA_DIR), as the session check does
-        let session_enabled = screenshot.is_none() || std::env::var_os("DBNOVA_DATA_DIR").is_some_and(|v| !v.is_empty());
+        // screenshot and demo runs neither restore nor write the person's saved tabs
+        let session_enabled = !look_only;
         // every system checks; Windows then installs, macOS and Linux open their download
         if !check_mode {
             update::check(upd_tx.clone(), cc.egui_ctx.clone(), false);
         }
-        // the snippets (screenshot runs never write their file either)
+        // the snippets (screenshot and demo runs never write their file)
         let mut snippets = crate::snippets::Library::load();
-        snippets.no_save = screenshot.is_some();
-        // the query history (screenshot runs keep theirs in memory only)
-        let hist_file = (!store.no_save).then(crate::history::path);
+        snippets.no_save = look_only;
+        // the query history (screenshot and demo runs keep theirs in memory only)
+        let hist_file = (!look_only).then(crate::history::path);
         let mut history = crate::history::History::open(hist_file, store.history_keep(), Some(cc.egui_ctx.clone()));
         // versions before 0.8.0 kept up to 200 queries in connections.json: they move to history.db
         if !store.history.is_empty() && history.available() {
@@ -199,8 +206,10 @@ impl App {
         };
         // 0.6.1: once, the connections made earlier that accept any certificate (their
         // behaviour isn't changed by itself, so nothing stops working)
-        // (screenshot runs only when they use their own data folder, like the session check)
-        if !app.store.cert_notice_seen && (!app.check_mode || (app.screenshot.is_some() && app.session_enabled)) {
+        // (screenshot runs only when they use their own data folder, to photograph it; they
+        // don't save that it was seen)
+        let own_folder = std::env::var_os("DBNOVA_DATA_DIR").is_some_and(|v| !v.is_empty());
+        if !app.store.cert_notice_seen && (!app.check_mode || (app.screenshot.is_some() && own_folder)) {
             let ids: Vec<u64> = app.store.connections.iter().filter(|c| c.insecure_tls()).map(|c| c.id).collect();
             if !ids.is_empty() {
                 app.cert_notice = Some((ids, false));
@@ -439,8 +448,8 @@ impl App {
                     self.run_tab(ctx, i, true);
                 }
             }
-            // test aid (with DBNOVA_DATA_DIR): three tabs written to session.json; the next start
-            // in the same folder shows them restored
+            // test aid: three tabs saved as a session and restored from it, in memory (screenshot
+            // and demo runs never write session.json)
             Some("session-write") => {
                 if let Some(c) = self.store.connections.iter().find(|c| c.sample).map(|c| (c.id, c.name.clone())) {
                     let i = self.new_tab(format!("<{}> Script-1", c.1), Some(c.0), TabKind::Script, "SELECT title, year\nFROM albums\nWHERE year > 1990\nORDER BY year DESC;\n".into());
@@ -449,7 +458,11 @@ impl App {
                     self.new_tab(format!("<{}> Script-2", c.1), Some(c.0), TabKind::Script, "SELECT COUNT(*) AS brani FROM tracks;\n".into());
                     self.new_tab("albums".into(), Some(c.0), TabKind::Data { path: vec![Seg::new(NodeKind::Folder, "tables"), Seg::new(NodeKind::Table, "albums")] }, String::new());
                     self.active_tab = 0;
-                    self.save_session(true, 0.0);
+                    let json = serde_json::to_string(&self.session_snapshot()).unwrap_or_default();
+                    if let Ok(saved) = serde_json::from_str::<crate::session::Saved>(&json) {
+                        self.tabs.clear();
+                        self.restore_from(saved);
+                    }
                 }
             }
             // test aid: a long query on the sample database, photographed while it runs

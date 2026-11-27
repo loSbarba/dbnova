@@ -842,19 +842,48 @@ fn url_has_user(url: &str) -> bool {
     })
 }
 
+/// Screenshot and demo runs (`--screenshot`, `--demo`) only look: nothing is written in the data
+/// folder (connections and settings, session, history, snippets, scripts, passwords, sample
+/// database; the log is), so they can't touch the person's tabs or data even in the real folder.
+static LOOK_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+thread_local! {
+    /// tests: look-only on this thread only (the other tests, in parallel, keep writing)
+    pub static TEST_LOOK_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Called once at start for `--screenshot` and `--demo` runs.
+pub fn set_look_only() {
+    LOOK_ONLY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Nothing may be written in the data folder (see `set_look_only`).
+pub fn look_only() -> bool {
+    #[cfg(test)]
+    if TEST_LOOK_ONLY.with(|t| t.get()) {
+        return true;
+    }
+    LOOK_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn app_dir() -> PathBuf {
     // DBNOVA_DATA_DIR: another folder for settings and passwords (tests, portable copies)
     let d = match std::env::var_os("DBNOVA_DATA_DIR").filter(|v| !v.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("dbnova"),
     };
-    let _ = std::fs::create_dir_all(&d);
+    if !look_only() {
+        let _ = std::fs::create_dir_all(&d);
+    }
     d
 }
 
 pub fn scripts_dir() -> PathBuf {
     let d = app_dir().join("scripts");
-    let _ = std::fs::create_dir_all(&d);
+    if !look_only() {
+        let _ = std::fs::create_dir_all(&d);
+    }
     d
 }
 
@@ -1029,7 +1058,7 @@ impl Store {
     }
 
     pub fn save(&self) {
-        if self.no_save {
+        if self.no_save || look_only() {
             return;
         }
         if let Err(e) = self.save_to(&Self::path()) {
@@ -1740,6 +1769,47 @@ mod password_tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod look_only_tests {
+    use super::*;
+
+    /// Screenshot and demo runs: connections and settings, session, snippets, the password file
+    /// and the history leave nothing in the data folder; the sample database is a temporary copy.
+    #[test]
+    fn look_only_runs_write_nothing() {
+        let dir = std::env::temp_dir().join(format!("dbnova-look-only-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store { connections: vec![ConnectionConfig { id: 1, name: "prova".into(), ..Default::default() }], ..Default::default() };
+        let session = crate::session::Saved { version: crate::session::VERSION, ..Default::default() };
+
+        TEST_LOOK_ONLY.with(|t| t.set(true));
+        store.save_to(&dir.join("connections.json")).unwrap();
+        crate::session::save_to(&dir.join("session.json"), &session).unwrap();
+        crate::secrets::write_private(&dir.join("snippets.json"), b"[]").unwrap();
+        let _ = crate::secrets::FileStore::new(dir.clone(), 1000).set(1, "segreta-di-prova");
+        // (the file would be made right here, before the history's thread starts)
+        let h = crate::history::History::open(Some(dir.join("history.db")), crate::history::Keep { days: 0, max: 0 }, None);
+        let in_memory = h.path.is_none();
+        drop(h);
+        let sample = crate::sample::sample_path();
+        let in_dir = |d: &std::path::Path| std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect::<Vec<_>>();
+        let left = in_dir(&dir);
+        TEST_LOOK_ONLY.with(|t| t.set(false));
+
+        assert!(left.is_empty(), "scritti nella cartella dati: {left:?}");
+        assert!(in_memory, "la cronologia deve restare in memoria");
+        assert!(sample.starts_with(std::env::temp_dir().join("dbnova-demo")), "{}", sample.display());
+        // the same calls write when the run isn't look-only
+        store.save_to(&dir.join("connections.json")).unwrap();
+        crate::session::save_to(&dir.join("session.json"), &session).unwrap();
+        let mut written = in_dir(&dir);
+        written.sort();
+        assert_eq!(written, ["connections.json", "session.json"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

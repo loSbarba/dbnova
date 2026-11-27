@@ -90,6 +90,10 @@ fn get_slot((native_name, file_key): (String, String)) -> Result<Option<String>,
 
 #[allow(unused_variables)] // one of the two names, depending on the system
 fn set_slot((native_name, file_key): (String, String), password: &str) -> Result<(), SecretError> {
+    // screenshot and demo runs leave the system's password store as it is
+    if crate::model::look_only() {
+        return Ok(());
+    }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     return native::set(&native_name, password);
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -98,6 +102,9 @@ fn set_slot((native_name, file_key): (String, String), password: &str) -> Result
 
 #[allow(unused_variables)] // one of the two names, depending on the system
 fn delete_slot((native_name, file_key): (String, String)) -> Result<(), SecretError> {
+    if crate::model::look_only() {
+        return Ok(());
+    }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     return native::delete(&native_name);
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -297,9 +304,12 @@ fn to_key(bytes: &[u8]) -> Result<[u8; crypt::KEY_LEN], SecretError> {
 /// Writes a file only the user can read (0600 on macOS/Linux), replacing it in one step: first
 /// "<name>.tmp", then renamed over the old one (a crash mid-write can't leave half a file).
 /// Used for the password files and for the app's own files (connections.json, session.json,
-/// snippets.json).
+/// snippets.json). Screenshot and demo runs write nothing (`model::look_only`).
 pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    if crate::model::look_only() {
+        return Ok(());
+    }
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }

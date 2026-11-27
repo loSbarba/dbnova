@@ -43,6 +43,12 @@ Le versioni pubblicate si scaricano da
   con virgolette o con spazi all'inizio o alla fine non impedisce più di collegarsi; una password
   scritta tra virgolette nel testo di connessione (`Password="…"`) viene letta per intero e
   spostata nell'archivio delle password come le altre.
+- Avviato con `--screenshot` o `--demo` (le opzioni per provare e fotografare l'app), Dbnova non
+  scrive più niente nella cartella dei dati: restano come sono connessioni, impostazioni, schede
+  aperte, cronologia, snippet, script e password, anche se è la cartella vera. Prima, in alcuni
+  casi, poteva salvarci le schede della prova o cambiare il database di esempio. Ora le prove
+  usano una copia del database di esempio nella cartella temporanea, e non passano più la mano a
+  un Dbnova già aperto. Solo il registro (log) continua a essere scritto.
 
 ## [0.8.2] - 2026-11-27
 

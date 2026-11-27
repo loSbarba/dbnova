@@ -11,6 +11,13 @@ si ispira a DBeaver Community.
 - Opzioni proprie: `--screenshot <file.png>` (salva una schermata e chiude), `--demo <nome>`
   (apre una situazione di esempio, per le prove e gli screenshot) e `--size <larghezza>x<altezza>`
   (dimensione iniziale della finestra in punti, es. `900x560`, la minima).
+- Gli avvii con `--screenshot` o `--demo` guardano soltanto (`model::look_only`): non scrivono
+  niente nella cartella dati, nemmeno quella vera. Restano com'erano connessioni e impostazioni
+  (`connections.json`), schede salvate (`session.json`, che non viene nemmeno letto), snippet,
+  cronologia (tenuta in memoria), script (salvarli o eliminarli mostra un avviso) e password
+  (archivio di sistema o file cifrato). Il database di esempio è una copia in
+  `<cartella temporanea>/dbnova-demo`, così le prove non toccano quello vero. Il log invece
+  viene scritto.
 - Per compatibilità con il launcher Eclipse, Dbnova accetta anche alcune sue opzioni, così
   collegamenti e file `.ini` già pronti continuano a funzionare:
   - gli argomenti in più si leggono da `<nome del programma>.ini` accanto all'eseguibile (uno per
@@ -28,7 +35,7 @@ si ispira a DBeaver Community.
   dati effettiva (quella di `DBNOVA_DATA_DIR`, se c'è) passa la richiesta all'istanza aperta, che
   porta la finestra in primo piano (anche ridotta a icona) e apre i file ricevuti, poi esce. Con
   un'altra cartella dati (anteprima, test) parte un'istanza separata; gli avvii con
-  `--screenshot` non partecipano. Il nome del canale è un hash della cartella (canonica, senza
+  `--screenshot` o `--demo` non partecipano. Il nome del canale è un hash della cartella (canonica, senza
   distinguere maiuscole su Windows e macOS) e dell'utente.
   - Windows: named pipe `\\.\pipe\dbnova-<hash>` creata con `FILE_FLAG_FIRST_PIPE_INSTANCE`, DACL
     con il solo SID dell'utente, client remoti rifiutati; ciascun lato controlla l'utente del

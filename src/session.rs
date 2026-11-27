@@ -77,8 +77,12 @@ pub fn save(s: &Saved) -> std::io::Result<()> {
     save_to(&path(), s)
 }
 
-/// Removes the saved tabs (option turned off, or "Chiudi tutte le schede").
+/// Removes the saved tabs (option turned off, or "Chiudi tutte le schede"); not in screenshot
+/// and demo runs (`model::look_only`).
 pub fn clear() {
+    if crate::model::look_only() {
+        return;
+    }
     let _ = std::fs::remove_file(path());
 }
 

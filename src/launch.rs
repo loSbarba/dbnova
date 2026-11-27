@@ -110,6 +110,13 @@ pub fn parse() -> LaunchOptions {
     opts
 }
 
+impl LaunchOptions {
+    /// Screenshot and demo runs only look: nothing is written in the data folder.
+    pub fn look_only(&self) -> bool {
+        self.screenshot.is_some() || self.demo.is_some()
+    }
+}
+
 /// "900x560" → [900, 560] (sizes below the window's minimum are left to the minimum).
 fn parse_size(s: &str) -> Option<[f32; 2]> {
     let (w, h) = s.split_once(['x', 'X'])?;
@@ -132,7 +139,16 @@ pub fn report_error(opts: &LaunchOptions, message: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_size;
+    use super::{parse_size, LaunchOptions};
+
+    #[test]
+    fn screenshot_and_demo_runs_only_look() {
+        let o = |screenshot: Option<&str>, demo: Option<&str>| LaunchOptions { screenshot: screenshot.map(Into::into), demo: demo.map(Into::into), ..Default::default() };
+        assert!(!o(None, None).look_only());
+        assert!(o(Some("a.png"), None).look_only());
+        assert!(o(None, Some("wizard")).look_only());
+        assert!(o(Some("a.png"), Some("prod")).look_only());
+    }
 
     #[test]
     fn window_size_from_the_command_line() {

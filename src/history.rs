@@ -151,6 +151,8 @@ impl History {
     /// Opens the history file (`file` None: in memory, for screenshot runs and tests) and starts
     /// its thread. A file that can't be opened leaves the history off, with the reason.
     pub fn open(file: Option<PathBuf>, keep: Keep, repaint: Option<egui::Context>) -> History {
+        // screenshot and demo runs keep the history in memory (`model::look_only`)
+        let file = file.filter(|_| !crate::model::look_only());
         let (tx, jobs) = channel::<Msg>();
         let (out, rx) = channel();
         let db = match open_db(file.as_ref()) {

@@ -35,8 +35,12 @@ mod wizard;
 fn main() {
     applog::init();
     let opts = launch::parse();
-    // one Dbnova per data folder (screenshot runs only look, and run beside the open one)
-    let instance = if opts.screenshot.is_some() {
+    // screenshot and demo runs only look: nothing written in the data folder, and they run
+    // beside the open Dbnova instead of handing over to it
+    if opts.look_only() {
+        model::set_look_only();
+    }
+    let instance = if opts.look_only() {
         None
     } else {
         match instance::start(&model::app_dir(), &opts.files) {

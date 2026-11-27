@@ -340,8 +340,12 @@ impl App {
                         ui.close();
                     }
                     if ui.button("Elimina file").clicked() {
-                        let _ = std::fs::remove_file(&s);
-                        self.refresh_scripts();
+                        if model::look_only() {
+                            self.toast(&ctx, LOOK_ONLY_FILES, false);
+                        } else {
+                            let _ = std::fs::remove_file(&s);
+                            self.refresh_scripts();
+                        }
                         ui.close();
                     }
                 });
