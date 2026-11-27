@@ -10,6 +10,7 @@ pub mod mongo;
 pub mod mongo_wire;
 pub mod mssql;
 pub mod mysql;
+pub mod mysql_tls;
 pub mod net;
 pub mod postgres;
 pub mod shell;
@@ -1599,7 +1600,7 @@ mod tests {
         let t = Instant::now();
         w.control.cancel(7).expect("cancel request");
         match wait("cancelled query") {
-            Reply::Results { run: 7, result, .. } => assert!(result.is_err(), "the query should have been stopped"),
+            Reply::Results { run: 7, result, .. } => assert!(result.is_err(), "the query should have been stopped: {:?}", result.map(|r| r.iter().map(|x| (x.columns.clone(), x.rows.clone(), x.message.clone())).collect::<Vec<_>>())),
             _ => panic!("unexpected reply"),
         }
         assert!(t.elapsed().as_secs() < 10, "stopped quickly ({:?})", t.elapsed());

@@ -97,11 +97,23 @@ Altri valori predefiniti:
   configurazione; MongoDB: il TLS lo fa il tunnel (rustls, nome reale, file CA / certificato fissato
   / "accetta qualsiasi" come configurato) e il driver parla in chiaro con 127.0.0.1, quindi MongoDB
   attraverso un tunnel è un solo server (niente `mongodb+srv://`, niente replica set).
-- **Compromesso per MySQL (accettato)**: alla libreria `mysql` non si può dare un nome TLS diverso
-  dall'indirizzo a cui si collega. Attraverso il tunnel il certificato viene prima letto dallo
-  stesso tunnel e il suo nome controllato rispetto all'host reale (`tls::check_name_via`,
-  rustls-webpki); poi il driver si collega senza il controllo del dominio, ma verificando comunque
-  la catena. Tra le due connessioni c'è un istante in cui il certificato potrebbe cambiare.
+- MySQL/MariaDB: alla libreria `mysql` non si può dare un nome TLS diverso dall'indirizzo a cui si
+  collega (127.0.0.1 del tunnel), quindi il TLS col server lo fa il tunnel (`mysql_tls.rs`), sulla
+  stessa connessione che porta l'accesso: legge il saluto del server, inoltra la richiesta SSL del
+  driver, fa il TLS col nome reale con il TLS del sistema (native-tls, come il driver da solo:
+  autorità del sistema, file CA, "accetta qualsiasi" come configurato; funziona anche con MySQL 5.7,
+  che offre solo DHE), poi fa TLS anche col driver su 127.0.0.1 (certificato creato all'avvio con
+  `rcgen`, che il driver accetta: è Dbnova stesso) e passa i byte da un TLS all'altro. Il driver
+  vede una connessione cifrata e si comporta come senza tunnel (per esempio con
+  `caching_sha2_password` manda la password dentro TLS). Ogni connessione sulla porta del tunnel,
+  anche quella di KILL QUERY, passa dallo stesso controllo. "Obbligatoria" con un server senza TLS:
+  la connessione si ferma prima dell'accesso; "Se disponibile": prosegue in chiaro (segnalato) solo
+  se il server non offre TLS, mai dopo un TLS non riuscito. Con il tunnel il driver non passa mai
+  a un socket locale (`prefer_socket` spento: altrimenti chiederebbe `@@socket` al server e
+  rifarebbe l'accesso fuori dal tunnel).
+- Il TLS di MongoDB (diretto e attraverso il tunnel), fatto con rustls, usa le autorità di
+  certificazione del sistema (`rustls-native-certs`, lette una volta); se non si
+  possono leggere, quelle incluse (`webpki-roots`), con una riga nel log.
 - Chiave del server: prima l'impronta salvata nella connessione (`ssh.host_key`, il formato
   `SHA256:…` di OpenSSH); senza, il known_hosts dell'utente (`%USERPROFILE%\.ssh\known_hosts` su
   Windows, `~/.ssh/known_hosts` altrove; solo letto, mai scritto): nomi cifrati `|1|salt|hash`
@@ -130,4 +142,7 @@ Altri valori predefiniti:
 - Errori per passaggio: "Server SSH non raggiungibile", "accesso rifiutato", "non permette di
   inoltrare" (AllowTcpForwarding), "Server SSH raggiungibile, ma il database non risponde da lì",
   poi gli errori del database. Provato con un server russh dentro i test (inoltro, accesso con
-  password e con chiave cifrata, chiave cambiata/sconosciuta, server fermato, TLS nel tunnel).
+  password e con chiave cifrata, chiave cambiata/sconosciuta, server fermato, TLS nel tunnel), con
+  un server MySQL finto (accesso native, caching_sha2 veloce e completo, cambio di metodo,
+  compressione, saluto MariaDB, nome sbagliato, server senza TLS) e con server veri dietro un
+  server SSH in Docker (MySQL 5.7.44 e 8.4.13, MariaDB 10.11.19 con `require_secure_transport`).

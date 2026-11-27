@@ -314,6 +314,21 @@ pub fn pem_certs(path: &str) -> Result<Vec<CertificateDer<'static>>, String> {
 
 /// The rustls settings for a connection: one pinned certificate, any certificate, or the usual
 /// roots (plus a CA file).
+/// The system's TLS (SChannel, Secure Transport, OpenSSL) as the connection asks: verified
+/// against the system's authorities and an optional CA file, or anything accepted. The name is
+/// given when connecting. Used by PostgreSQL and by the SSH tunnel for MySQL: the same TLS the
+/// MySQL driver uses on its own, so older servers (MySQL 5.7 with DHE only) work the same.
+pub fn native_connector(cfg: &ConnectionConfig) -> Result<native_tls::TlsConnector, String> {
+    let mut b = native_tls::TlsConnector::builder();
+    b.danger_accept_invalid_certs(cfg.trust_server_cert).danger_accept_invalid_hostnames(cfg.trust_server_cert);
+    if !cfg.trust_server_cert && !cfg.ca_file.trim().is_empty() {
+        let pem = std::fs::read(cfg.ca_file.trim()).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
+        let ca = native_tls::Certificate::from_pem(&pem).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
+        b.add_root_certificate(ca);
+    }
+    b.build().map_err(|e| e.to_string())
+}
+
 pub fn client_config(cfg: &ConnectionConfig) -> Result<rustls::ClientConfig, String> {
     rustls_config(cfg.cert_sha256.as_deref(), cfg.trust_server_cert, &cfg.ca_file)
 }
@@ -326,13 +341,35 @@ pub fn rustls_config(pin: Option<&str>, accept_any: bool, ca_file: &str) -> Resu
     } else if accept_any {
         builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider))).with_no_client_auth()
     } else {
-        let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        let mut roots = rustls::RootCertStore { roots: system_roots().to_vec() };
         if !ca_file.trim().is_empty() {
             for c in pem_certs(ca_file.trim())? {
                 roots.add(c).map_err(|e| format!("File CA: {e}"))?;
             }
         }
         builder.with_root_certificates(roots).with_no_client_auth()
+    })
+}
+
+/// The certificate authorities trusted by the system (Windows certificate store, macOS
+/// Keychain, the Linux bundle), read once: so a company's own authority installed there works
+/// as with the drivers that use the system's TLS. If they can't be read, the ones built into
+/// Dbnova (Mozilla's list), with a line in the log.
+fn system_roots() -> &'static [rustls::pki_types::TrustAnchor<'static>] {
+    static ROOTS: std::sync::OnceLock<Vec<rustls::pki_types::TrustAnchor<'static>>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| {
+        let found = rustls_native_certs::load_native_certs();
+        let mut store = rustls::RootCertStore::empty();
+        let (added, skipped) = store.add_parsable_certificates(found.certs);
+        if added == 0 {
+            let why = found.errors.first().map(|e| e.to_string()).unwrap_or_else(|| "nessun certificato trovato".into());
+            crate::applog::write(&format!("TLS: autorità di certificazione del sistema non leggibili ({why}): uso quelle incluse in Dbnova"));
+            return webpki_roots::TLS_SERVER_ROOTS.to_vec();
+        }
+        if skipped > 0 || !found.errors.is_empty() {
+            crate::applog::write(&format!("TLS: {added} autorità di certificazione del sistema, {skipped} non leggibili ({} errori)", found.errors.len()));
+        }
+        store.roots
     })
 }
 
@@ -389,22 +426,6 @@ pub fn probe(cfg: &ConnectionConfig) -> Result<CertInfo, String> {
 
 /// The words of `server_cert` when the server has no TLS at all.
 const NO_TLS: &str = "il server non offre connessioni cifrate";
-
-/// MySQL through the SSH tunnel: its driver can only check the certificate against 127.0.0.1.
-/// The certificate is read through the same tunnel and checked against the real host name here
-/// (the driver still checks the chain). A server without TLS is left to the driver.
-pub fn check_name_via(cfg: &ConnectionConfig) -> Result<(), String> {
-    let (host, _) = endpoint(cfg)?;
-    let der = match server_cert(cfg) {
-        Ok(d) => d,
-        Err(e) if e.contains(NO_TLS) => return Ok(()),
-        Err(e) => return Err(format!("TLS: {e}")),
-    };
-    let der = CertificateDer::from(der);
-    let cert = webpki::EndEntityCert::try_from(&der).map_err(|e| format!("TLS: certificato del server non leggibile: {e}"))?;
-    let name = server_name(&host)?;
-    cert.verify_is_valid_for_subject_name(&name).map_err(|e| format!("TLS: the server certificate is not valid for {host} ({e:?})"))
-}
 
 /// The server's certificate (DER), read without checking it and without logging in. Through the
 /// SSH tunnel (`cfg.via`) the connection goes there, with the server's real name.
@@ -646,17 +667,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn through_the_tunnel_the_real_name_is_checked() {
-        // `via`: where the tunnel listens (here the TLS server itself); the name is the real one
-        for (host, ok) in [("db.example.test", true), ("altro.example", false)] {
-            let port = tls_server(true);
-            let via = Some(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
-            let cfg = ConnectionConfig { kind: DriverKind::Postgres, host: host.into(), port: 5432, via, connect_timeout_ms: 3000, ..Default::default() };
-            match check_name_via(&cfg) {
-                Ok(()) => assert!(ok, "{host} accepted"),
-                Err(e) => assert!(!ok && is_cert_error(&e), "{host}: {e}"),
-            }
-        }
+    fn the_certificate_window_reads_through_the_tunnel() {
         // the certificate window reads it through the tunnel too, with the real name
         let port = tls_server(true);
         let via = Some(std::net::SocketAddr::from(([127, 0, 0, 1], port)));

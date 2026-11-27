@@ -160,7 +160,7 @@ impl PgSession {
             c.connect(tls).map_err(|e| pretty_err(&e))?
         } else {
             c.ssl_mode(if ssl == "require" { ::postgres::config::SslMode::Require } else { ::postgres::config::SslMode::Prefer });
-            let tls = native_tls_connector(cfg)?;
+            let tls = super::tls::native_connector(cfg)?;
             c.connect(postgres_native_tls::MakeTlsConnector::new(tls)).map_err(|e| pretty_err(&e))?
         };
         let _ = client.simple_query("SET application_name = 'dbnova'");
@@ -227,18 +227,6 @@ impl PgSession {
         rs.elapsed_ms = t.elapsed().as_millis();
         Ok(rs)
     }
-}
-
-/// Native TLS as the connection asks: verified (with an optional CA file), or anything accepted.
-fn native_tls_connector(cfg: &ConnectionConfig) -> DbResult<native_tls::TlsConnector> {
-    let mut b = native_tls::TlsConnector::builder();
-    b.danger_accept_invalid_certs(cfg.trust_server_cert).danger_accept_invalid_hostnames(cfg.trust_server_cert);
-    if !cfg.trust_server_cert && !cfg.ca_file.trim().is_empty() {
-        let pem = std::fs::read(cfg.ca_file.trim()).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
-        let ca = native_tls::Certificate::from_pem(&pem).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
-        b.add_root_certificate(ca);
-    }
-    b.build().map_err(|e| e.to_string())
 }
 
 fn pretty_err(e: &::postgres::Error) -> String {
@@ -416,7 +404,7 @@ impl Session for PgSession {
                 } else if ssl == "disable" {
                     t.cancel_query(NoTls).map_err(|e| pretty_err(&e))
                 } else {
-                    t.cancel_query(postgres_native_tls::MakeTlsConnector::new(native_tls_connector(&cfg)?)).map_err(|e| pretty_err(&e))
+                    t.cancel_query(postgres_native_tls::MakeTlsConnector::new(super::tls::native_connector(&cfg)?)).map_err(|e| pretty_err(&e))
                 };
                 if r.is_err() {
                     last = r;

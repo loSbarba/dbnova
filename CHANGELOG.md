@@ -24,6 +24,16 @@ Le versioni pubblicate si scaricano da
   dagli utenti del database vengono scritti tra parentesi quadre, così un nome di tipo scelto
   apposta non può aggiungere altre istruzioni. In tutti i database l'editor della struttura
   rifiuta un tipo con `;`, commenti o parentesi non bilanciate.
+- MySQL e MariaDB attraverso il tunnel SSH: il certificato del server ora viene controllato, nome
+  compreso, sulla stessa connessione con cui Dbnova accede; prima il nome veniva controllato su
+  una connessione di prova separata, e la connessione usata per fermare una query (Annulla) non
+  controllava niente. Con la cifratura "Obbligatoria" un server senza cifratura viene rifiutato
+  prima di inviare nome utente e password; con "Se disponibile" un errore di cifratura ora ferma
+  la connessione invece di proseguire in chiaro.
+
+### Miglioramenti
+- MongoDB riconosce anche le autorità di certificazione installate nel sistema (per esempio
+  quelle aziendali), come gli altri database.
 
 ### Correzioni
 - "Modifica vista" non fa più chiudere Dbnova quando la definizione della vista inizia con

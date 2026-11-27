@@ -276,6 +276,9 @@ pub enum Wrap {
     Plain,
     /// TLS to the server with its real name (MongoDB); the driver talks in clear to 127.0.0.1
     Tls { config: Arc<rustls::ClientConfig>, name: rustls::pki_types::ServerName<'static> },
+    /// MySQL: the protocol's SSL request, then TLS with the real name, done here
+    /// (`mysql_tls::bridge`); the driver talks in clear to 127.0.0.1
+    MySqlTls(super::mysql_tls::Setup),
 }
 
 /// Why a connection through the tunnel didn't reach the database.
@@ -283,7 +286,7 @@ pub enum Wrap {
 pub enum ForwardError {
     /// the SSH server didn't open the channel (database unreachable from there, or forwarding forbidden)
     Refused(String),
-    /// TLS to the database failed (MongoDB through the tunnel)
+    /// TLS to the database failed (MongoDB and MySQL through the tunnel)
     Tls(String),
 }
 
@@ -330,6 +333,8 @@ pub struct Tunnel {
     local: SocketAddr,
     last_error: Arc<Mutex<Option<ForwardError>>>,
     target: (String, u16),
+    /// a connection went on without TLS ("Se disponibile" with a MySQL server without TLS)
+    plain: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Tunnel {
@@ -383,9 +388,15 @@ impl Tunnel {
         let local = listener.local_addr().map_err(|e| SshError::Setup(e.to_string()))?;
         let handle = Arc::new(handle);
         let last_error = Arc::new(Mutex::new(None));
-        rt.spawn(accept_loop(listener, handle.clone(), target.clone(), wrap, last_error.clone()));
+        let plain = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        rt.spawn(accept_loop(listener, handle.clone(), target.clone(), wrap, last_error.clone(), plain.clone()));
         crate::applog::write(&format!("Tunnel SSH {} aperto: 127.0.0.1:{} → {}:{}", t.label(), local.port(), target.0, target.1));
-        Ok(Tunnel { rt: Some(rt), handle, local, last_error, target })
+        Ok(Tunnel { rt: Some(rt), handle, local, last_error, target, plain })
+    }
+
+    /// A connection through the tunnel went on without TLS (MySQL, "Se disponibile").
+    pub fn went_plain(&self) -> bool {
+        self.plain.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The local address the driver connects to (127.0.0.1:port).
@@ -530,7 +541,14 @@ async fn agent_login(h: &mut client::Handle<Checker>, user: &str) -> Result<(), 
     Err(SshError::Auth(why))
 }
 
-async fn accept_loop(listener: tokio::net::TcpListener, handle: Arc<client::Handle<Checker>>, target: (String, u16), wrap: Wrap, last: Arc<Mutex<Option<ForwardError>>>) {
+async fn accept_loop(
+    listener: tokio::net::TcpListener,
+    handle: Arc<client::Handle<Checker>>,
+    target: (String, u16),
+    wrap: Wrap,
+    last: Arc<Mutex<Option<ForwardError>>>,
+    plain: Arc<std::sync::atomic::AtomicBool>,
+) {
     loop {
         let Ok((mut sock, peer)) = listener.accept().await else {
             if handle.is_closed() {
@@ -542,7 +560,7 @@ async fn accept_loop(listener: tokio::net::TcpListener, handle: Arc<client::Hand
             // the SSH connection is gone: the driver sees the connection closed
             return;
         }
-        let (h, target, wrap, last) = (handle.clone(), target.clone(), wrap.clone(), last.clone());
+        let (h, target, wrap, last, plain) = (handle.clone(), target.clone(), wrap.clone(), last.clone(), plain.clone());
         tokio::spawn(async move {
             sock.set_nodelay(true).ok();
             let channel = match h.channel_open_direct_tcpip(target.0.clone(), target.1 as u32, "127.0.0.1", peer.port() as u32).await {
@@ -563,6 +581,12 @@ async fn accept_loop(listener: tokio::net::TcpListener, handle: Arc<client::Hand
                     }
                     Err(e) => *last.lock().unwrap() = Some(ForwardError::Tls(format!("TLS: {e}"))),
                 },
+                // the error is recorded before `sock` closes, so the driver's error can be explained
+                Wrap::MySqlTls(setup) => {
+                    if let Err(e) = super::mysql_tls::bridge(&mut sock, remote, setup, &plain).await {
+                        *last.lock().unwrap() = Some(ForwardError::Tls(e));
+                    }
+                }
             }
         });
     }
@@ -571,7 +595,8 @@ async fn accept_loop(listener: tokio::net::TcpListener, handle: Arc<client::Hand
 // ------------------------------------------------------------------------------- connections
 
 /// Where the database is, as the SSH server reaches it, and what the tunnel adds: for MongoDB
-/// the TLS of the connection (unless `plain`, used to read the certificate).
+/// and MySQL the TLS of the connection, with the real name (unless `plain`, used to read the
+/// certificate).
 fn target_of(cfg: &ConnectionConfig, plain: bool) -> Result<((String, u16), Wrap), String> {
     if cfg.kind.is_mongo() {
         let t = super::mongo::target_from(cfg)?;
@@ -586,7 +611,18 @@ fn target_of(cfg: &ConnectionConfig, plain: bool) -> Result<((String, u16), Wrap
         };
         return Ok(((host, port), wrap));
     }
-    Ok((super::tls::endpoint(cfg)?, Wrap::Plain))
+    let (host, port) = super::tls::endpoint(cfg)?;
+    // MySQL: its driver can only check the name it connects to (127.0.0.1), so the tunnel does
+    // the TLS with the real name, on the same connection that carries the login
+    if cfg.kind == DriverKind::MySql && !plain && cfg.ssl_mode != "disable" {
+        let setup = super::mysql_tls::Setup {
+            connector: tokio_native_tls::TlsConnector::from(super::tls::native_connector(cfg)?),
+            name: host.trim_matches(['[', ']']).to_string(),
+            required: cfg.ssl_mode == "require",
+        };
+        return Ok(((host, port), Wrap::MySqlTls(setup)));
+    }
+    Ok(((host, port), Wrap::Plain))
 }
 
 /// Opens the tunnel of a connection, to its database.
@@ -618,7 +654,7 @@ impl Tunnel {
             Some(ForwardError::Refused(why)) => format!(
                 "Server SSH raggiungibile, ma il database non risponde da lì: il server SSH non riesce a collegarsi a {at}. Controlla indirizzo e porta del database come li vede il server SSH.{d}{why}\n{raw}"
             ),
-            // a certificate problem (MongoDB): the same words as without the tunnel
+            // a certificate problem (MongoDB, MySQL), or MySQL without TLS: the same words as without the tunnel
             Some(ForwardError::Tls(why)) => format!("{why}\n{raw}"),
             None if super::is_conn_lost(&raw) => format!("Server SSH raggiungibile, ma il database non risponde da lì ({at}).{d}{raw}"),
             None => raw,
@@ -654,7 +690,7 @@ impl Session for Tunneled {
         self.inner.set_time_limit(secs)
     }
     fn plain_fallback(&self) -> bool {
-        self.inner.plain_fallback()
+        self.inner.plain_fallback() || self.tunnel.went_plain()
     }
     fn ping(&mut self) -> DbResult<()> {
         self.alive()?;
@@ -816,6 +852,8 @@ h0Kcl/Lu/G5gXCvA==
                 reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await;
                 return Ok(());
             }
+            // test names (*.example.test) are this computer, as a DNS of the network would say
+            let host = if host.ends_with(".example.test") { "127.0.0.1" } else { host };
             match tokio::net::TcpStream::connect((host.to_string(), port as u16)).await {
                 Ok(mut tcp) => {
                     reply.accept().await;

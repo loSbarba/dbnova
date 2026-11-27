@@ -299,6 +299,53 @@ it!(pg_17_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::Postgres, 35417
 it!(pg_9_6_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::Postgres, 35496, "postgres", "pass", "postgres"), "SELECT pg_sleep(30)", "SELECT 1"));
 it!(mysql_8_4_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::MySql, 33084, "root", "pass", ""), "SELECT BENCHMARK(20000000000, MD5('x'))", "SELECT 1"));
 it!(mariadb_10_3_cancel, super::tests::cancel_roundtrip(cfg(DriverKind::MySql, 33103, "root", "pass", ""), "SELECT BENCHMARK(20000000000, MD5('x'))", "SELECT 1"));
+/// MySQL / MariaDB through a real SSH server (container `dbnova-test-ssh`, 127.0.0.1:32222, user
+/// `prova`) with TLS verified against the database's real name. The database container answers
+/// on the SSH server's network as db.example.test and altro.example.test, with the test
+/// certificate for db.example.test (tests/data) and `require_secure_transport=ON` (tried with MySQL 5.7,\n/// 8.4 and MariaDB 10.11, one at a time under the same names): a connection
+/// without TLS, KILL QUERY's included, is refused by the server itself.
+fn mysql_tunnel_tls(mariadb: bool) {
+    let mut c = cfg(DriverKind::MySql, 3306, "root", "pass", "");
+    c.host = "db.example.test".into();
+    c.ssl_mode = "require".into();
+    c.ca_file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/test-ca.pem").into();
+    c.ssh = crate::model::SshTunnel { enabled: true, host: "127.0.0.1".into(), port: 32222, user: "prova".into(), secret: "Prova-ssh-1".into(), ..Default::default() };
+    // the SSH server's key, accepted as the person would at the first connection
+    match open_checked(&c) {
+        Err(OpenError { ssh_key: Some(k), .. }) => c.ssh.host_key = Some(k.fingerprint),
+        Err(e) => panic!("tunnel: {}", e.text),
+        Ok(_) => {}
+    }
+    let mut s = open(&c).unwrap_or_else(|e| panic!("through the tunnel: {e}"));
+    let v = s.version();
+    println!("  server: {v}");
+    assert_eq!(v.to_lowercase().contains("mariadb"), mariadb, "{v}");
+    let r = s.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'", 5).unwrap();
+    let cipher = r[0].rows[0][1].clone().unwrap_or_default();
+    println!("  TLS: {cipher}");
+    assert!(!cipher.is_empty(), "the login's connection is encrypted");
+    assert!(!s.plain_fallback());
+    drop(s);
+    // "Annulla": KILL QUERY on a second connection through the same tunnel (refused without TLS).
+    // A query that ends with an error when stopped (MySQL 8.4 answers 0 to a stopped BENCHMARK)
+    let long = "SELECT COUNT(*) FROM information_schema.COLLATIONS a, information_schema.COLLATIONS b, information_schema.COLLATIONS c, information_schema.COLLATIONS d";
+    super::tests::cancel_roundtrip(c.clone(), long, "SELECT 1");
+    // "Se disponibile" through the tunnel: TLS too
+    let mut prefer = c.clone();
+    prefer.ssl_mode = "prefer".into();
+    let mut s = open(&prefer).unwrap();
+    assert!(!s.plain_fallback());
+    assert!(!s.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'", 5).unwrap()[0].rows[0][1].clone().unwrap_or_default().is_empty());
+    drop(s);
+    // the same server under a name its certificate isn't for: a certificate problem, no login
+    let mut other = c.clone();
+    other.host = "altro.example.test".into();
+    let e = open(&other).err().expect("another name is refused");
+    println!("  altro.example.test: {}", e.lines().next().unwrap_or(""));
+    assert!(super::tls::is_cert_error(&e), "{e}");
+}
+it!(mysql_tls_through_tunnel, mysql_tunnel_tls(false));
+it!(mariadb_tls_through_tunnel, mysql_tunnel_tls(true));
 it!(sqlserver_2022_cancel, {
     let mut c = cfg(DriverKind::SqlServer, 31422, "sa", "Passw0rd!x", "master");
     c.trust_server_cert = true;

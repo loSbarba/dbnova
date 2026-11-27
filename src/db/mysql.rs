@@ -41,6 +41,20 @@ fn value_str(v: Value) -> Option<String> {
 
 impl MySession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
+        // through the SSH tunnel the TLS with the server is done by the tunnel, with the real
+        // name, on this same connection (`mysql_tls`); the driver does TLS with the tunnel
+        if cfg.via.is_some() {
+            return match cfg.ssl_mode.as_str() {
+                "require" => Self::open_with(cfg, true),
+                "disable" => Self::open_with(cfg, false),
+                // "Se disponibile": in clear only when the server offers no TLS at all (the
+                // tunnel lets that through and marks it), never after a failed TLS
+                _ => match Self::open_with(cfg, true) {
+                    Err(e) if e.contains("does not have this capability") => Self::open_with(cfg, false),
+                    r => r,
+                },
+            };
+        }
         match cfg.ssl_mode.as_str() {
             "require" => Self::open_with(cfg, true),
             "disable" => Self::open_with(cfg, false),
@@ -63,17 +77,15 @@ impl MySession {
     }
 
     fn open_with(cfg: &ConnectionConfig, ssl: bool) -> DbResult<Self> {
-        // through the SSH tunnel the driver would check the certificate against 127.0.0.1: the
-        // name is checked here first, against the real host, on the certificate read through
-        // the same tunnel (the chain is still checked by the driver)
-        let tunnel_name_checked = ssl && cfg.via.is_some() && !cfg.trust_server_cert;
-        if tunnel_name_checked {
-            super::tls::check_name_via(cfg)?;
-        }
         let ssl_opts = ssl.then(|| {
+            // through the SSH tunnel: TLS with the tunnel on 127.0.0.1, which is this program;
+            // the server's certificate is checked there, with the real name (`mysql_tls`)
+            if cfg.via.is_some() {
+                return ::mysql::SslOpts::default().with_danger_accept_invalid_certs(true).with_danger_skip_domain_validation(true);
+            }
             let o = ::mysql::SslOpts::default()
                 .with_danger_accept_invalid_certs(cfg.trust_server_cert)
-                .with_danger_skip_domain_validation(cfg.trust_server_cert || tunnel_name_checked);
+                .with_danger_skip_domain_validation(cfg.trust_server_cert);
             // a CA file chosen by the person (MySQL can't be told to accept one certificate only)
             if !cfg.trust_server_cert && !cfg.ca_file.trim().is_empty() {
                 o.with_root_cert_path(Some(std::path::PathBuf::from(cfg.ca_file.trim())))
@@ -101,8 +113,9 @@ impl MySession {
         // certificate against that address (the driver can't keep the name).
         let (host, port) = (opts.get_ip_or_hostname().to_string(), opts.get_tcp_port());
         let opts: Opts = match cfg.via {
-            // through the SSH tunnel: its local port
-            Some(v) => OptsBuilder::from_opts(opts).ip_or_hostname(Some(v.ip().to_string())).tcp_port(v.port()).into(),
+            // through the SSH tunnel: its local port, and never a local socket instead (the
+            // driver would ask the server for @@socket and log in again outside the tunnel)
+            Some(v) => OptsBuilder::from_opts(opts).ip_or_hostname(Some(v.ip().to_string())).tcp_port(v.port()).prefer_socket(false).into(),
             None => match super::net::local_ip(&host, port)? {
                 Some(ip) => OptsBuilder::from_opts(opts).ip_or_hostname(Some(ip.to_string())).into(),
                 None => opts,
