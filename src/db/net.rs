@@ -16,6 +16,13 @@ pub fn is_localhost(host: &str) -> bool {
     host.trim().trim_matches(['[', ']']).eq_ignore_ascii_case("localhost")
 }
 
+/// This computer, as written: "localhost", 127.x.x.x, ::1 (also as ::ffff:127.0.0.1). A name
+/// that other computers' DNS points here doesn't count: only what is written is trusted.
+pub fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim().trim_matches(['[', ']']);
+    is_localhost(h) || h.parse::<IpAddr>().is_ok_and(|ip| ip.to_canonical().is_loopback())
+}
+
 /// Tries 127.0.0.1 and ::1 at once on `port`; the first that accepts wins. The test connections
 /// are closed at once. Writes in the log which one was used.
 pub fn race_localhost(port: u16, timeout: Duration) -> Result<IpAddr, String> {

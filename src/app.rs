@@ -67,6 +67,14 @@ struct SshKeyDlg {
 }
 
 /// "Certificato non verificato": the server's certificate and what to do with it.
+/// "Connessione non cifrata": the encryption isn't available towards another computer; nothing
+/// of the login was sent, the person decides.
+struct PlainDlg {
+    target: CertFor,
+    name: String,
+    error: String,
+}
+
 struct CertDlg {
     target: CertFor,
     name: String,
@@ -530,6 +538,10 @@ pub struct App {
     /// "Certificato non verificato"
     cert_dlg: Option<CertDlg>,
     ssh_key_dlg: Option<SshKeyDlg>,
+    plain_dlg: Option<PlainDlg>,
+    /// "Continua questa volta": the connections allowed to go on without encryption until Dbnova
+    /// is closed, with what it was accepted for (`ConnectionConfig::plain_fingerprint`)
+    plain_once: HashMap<u64, String>,
     /// when each connection was last used (for the idle check) or pinged
     last_used: HashMap<u64, Instant>,
     /// Aiuto > Informazioni > Licenze di terze parti

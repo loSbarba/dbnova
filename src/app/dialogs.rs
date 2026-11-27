@@ -15,6 +15,7 @@ impl App {
         }
         self.dialog_confirm_delete(ctx, p);
         self.cert_dialogs(ctx);
+        self.plain_dialog(ctx);
         self.ssh_key_dialog(ctx);
         self.licenses_window(ctx);
         self.dialog_diagnostics(ctx, p);

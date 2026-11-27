@@ -51,7 +51,10 @@ impl App {
             }
             return false;
         }
-        let worker = db::spawn_worker(cfg.for_connecting(), self.tx.clone(), ctx.clone());
+        let mut c = cfg.for_connecting();
+        // "Continua questa volta" holds while address and encryption settings stay the same
+        c.plain_once = self.plain_once.get(&id).is_some_and(|f| *f == cfg.plain_fingerprint());
+        let worker = db::spawn_worker(c, self.tx.clone(), ctx.clone());
         let after_lost = st == ConnState::Lost || (st == ConnState::Failed && self.live.get(&id).is_some_and(|l| l.after_lost));
         if after_lost {
             crate::applog::write(&format!("«{}»: nuovo tentativo di connessione dopo la caduta", cfg.name));
@@ -302,7 +305,11 @@ impl App {
                     Ok(m) => self.toast(ctx, m, true),
                     Err(e) => self.toast(ctx, format!("Esportazione non riuscita: {e}"), false),
                 },
-                Reply::ConnectFailed { conn, error, cert, ssh_key } => {
+                Reply::ConnectFailed { conn, error, cert, ssh_key, plain_ask } => {
+                    if plain_ask {
+                        let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
+                        self.plain_dlg = Some(PlainDlg { target: CertFor::Conn(conn), name, error: error.clone() });
+                    }
                     if let Some(info) = ssh_key {
                         let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
                         self.ssh_key_dlg = Some(SshKeyDlg { target: CertFor::Conn(conn), name, info });
@@ -335,7 +342,9 @@ impl App {
                     }
                     let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
                     let short = db::split_details(&error).0.to_string();
-                    if self.live.get(&conn).is_some_and(|l| l.after_lost) {
+                    if plain_ask {
+                        // the window says it
+                    } else if self.live.get(&conn).is_some_and(|l| l.after_lost) {
                         self.toast(ctx, format!("Il server di «{name}» è ancora irraggiungibile:\n{short}"), false);
                     } else {
                         self.toast(ctx, format!("Connessione a {name} non riuscita:\n{short}"), false);
@@ -608,7 +617,7 @@ impl App {
                         self.details = Some((conn, path, result));
                     }
                 }
-                Reply::TestResult { ok, message, cert, ssh_key } => {
+                Reply::TestResult { ok, message, cert, ssh_key, plain_ask } => {
                     let mut name = String::new();
                     if let Some(w) = &mut self.wizard {
                         w.testing = false;
@@ -619,6 +628,9 @@ impl App {
                     }
                     if let (Some(info), true) = (ssh_key, self.wizard.is_some()) {
                         self.ssh_key_dlg = Some(SshKeyDlg { target: CertFor::Wizard, name: name.clone(), info });
+                    }
+                    if plain_ask && self.wizard.is_some() {
+                        self.plain_dlg = Some(PlainDlg { target: CertFor::Wizard, name: name.clone(), error: message.clone() });
                     }
                     if let (Some(info), true) = (cert, self.wizard.is_some()) {
                         self.cert_dlg = Some(CertDlg { target: CertFor::Wizard, name, info, error: message, confirm_any: false });

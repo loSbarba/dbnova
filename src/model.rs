@@ -175,6 +175,14 @@ pub struct ConnectionConfig {
     /// driver connects there and keeps the server's real name for TLS. Never saved.
     #[serde(skip)]
     pub via: Option<std::net::SocketAddr>,
+    /// MySQL: the server's RSA public key (PEM) for caching_sha2_password / sha256_password on a
+    /// connection without TLS, instead of the one the server sends (files before 0.8.2: none).
+    pub server_key_file: String,
+    /// Only while connecting: the person accepted to go on without encryption towards another
+    /// computer, until Dbnova is closed ("Continua questa volta", see `plain_fingerprint`).
+    /// Never saved.
+    #[serde(skip)]
+    pub plain_once: bool,
 }
 
 /// How the SSH tunnel logs in.
@@ -312,6 +320,8 @@ impl Default for ConnectionConfig {
             ca_file: String::new(),
             ssh: SshTunnel::default(),
             via: None,
+            server_key_file: String::new(),
+            plain_once: false,
         }
     }
 }
@@ -444,6 +454,15 @@ impl ConnectionConfig {
     }
 
     /// What the connection worker gets: in URL mode the password goes back into the address.
+    /// What "Continua questa volta" (going on without encryption) was accepted for: the server's
+    /// address and the encryption settings. If any of them changes, it is asked again.
+    pub fn plain_fingerprint(&self) -> String {
+        format!(
+            "{}|{}|{}|{}|{}|{}|{:?}|{}|{}",
+            self.use_url, self.url, self.host, self.port, self.ssl_mode, self.trust_server_cert, self.cert_sha256, self.ca_file, self.ssh.enabled
+        )
+    }
+
     pub fn for_connecting(&self) -> ConnectionConfig {
         let mut c = self.clone();
         if c.use_url && !c.password.is_empty() && split_url_password(&c.url).1.is_none() {

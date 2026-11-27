@@ -42,6 +42,27 @@ Altri valori predefiniti:
 - al primo avvio viene creato un piccolo database SQLite di esempio, che si apre espanso quando è
   l'unica connessione.
 
+## Connessione cifrata (SSL) di MySQL e PostgreSQL
+- "Questo computer": l'host scritto è `localhost`, 127.x.x.x, `::1` (anche `::ffff:127.0.0.1`) o un
+  socket locale, oppure la connessione passa dal tunnel SSH (cifrato fino al server SSH; per MySQL
+  il TLS col database lo fa il tunnel). Conta solo quello che è scritto: un nome che il DNS fa
+  puntare qui è "un altro computer". Tutto il resto, reti interne comprese, è "un altro computer".
+- Nuove connessioni verso un altro computer: "Obbligatoria", con verifica del certificato (la
+  procedura guidata la propone mentre si scrive l'host, finché la persona non sceglie da sé);
+  verso questo computer "Se disponibile" (o "Obbligatoria" per i servizi cloud). Le connessioni
+  esistenti non cambiano.
+- "Se disponibile" verso un altro computer: solo il tentativo cifrato, che non manda niente
+  dell'accesso prima che il TLS sia attivo. Se la cifratura non è disponibile o non riesce (per
+  un motivo diverso dal certificato, che ha la sua finestra), nessuna credenziale parte e compare
+  "Connessione non cifrata" (`db::PLAIN_ASK`): Annulla, Continua questa volta (fino alla chiusura
+  di Dbnova, riconnessioni e controllo periodico compresi; chiesto di nuovo se cambiano host,
+  porta o impostazioni della cifratura: `plain_fingerprint`), Continua sempre (imposta
+  "Disattivata"). Dopo la conferma, o con "Disattivata", valgono tutti i metodi di accesso
+  (anche MD5, mysql_native_password, password in chiaro). Verso questo computer resta il
+  comportamento di prima: se il server non offre TLS si continua in chiaro, segnalato.
+- MySQL senza TLS: con "Chiave pubblica server" (Avanzate) la password di caching_sha2_password /
+  sha256_password è cifrata con quel file invece che con la chiave mandata dal server.
+
 ## Database SQL
 - Provati su server reali: PostgreSQL 9.6 e 17, MySQL 5.7 e 8.4, MariaDB 10.3, SQL Server 2017 e
   2022 (connessione, navigazione, lettura, filtri, salvataggio delle modifiche, annullamento in

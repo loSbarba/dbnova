@@ -802,6 +802,16 @@ pub enum DefFor {
 /// Between the plain-language message and the driver's own text in an error ("Dettagli").
 pub const DETAILS: &str = "\n\u{2063}Dettagli:\n";
 
+/// "Se disponibile" towards another computer, and the encryption isn't available or failed:
+/// nothing of the login was sent, the person is asked (Annulla / Continua questa volta /
+/// Continua sempre). The words of the question, also how the app recognises the error.
+pub const PLAIN_ASK: &str = "Il server non accetta una connessione cifrata: la password viaggerebbe leggibile sulla rete.";
+
+/// The error that asks to go on without encryption, with the driver's own text as details.
+pub fn plain_ask_error(raw: &str) -> String {
+    format!("{PLAIN_ASK} Nome utente e password non sono stati inviati.{DETAILS}{raw}")
+}
+
 /// (message, technical details) of an error text.
 pub fn split_details(e: &str) -> (&str, Option<&str>) {
     match e.split_once(DETAILS) {
@@ -933,11 +943,12 @@ pub enum Reply {
     Connected { conn: u64, version: String, plain: bool },
     /// `cert`: the server's certificate, when it is the reason; `ssh_key`: the SSH server's key,
     /// when it is unknown or changed
-    ConnectFailed { conn: u64, error: String, cert: Option<tls::CertInfo>, ssh_key: Option<ssh::HostKeyInfo> },
+    /// `plain_ask`: the encryption isn't available, asked before going on in clear (`PLAIN_ASK`)
+    ConnectFailed { conn: u64, error: String, cert: Option<tls::CertInfo>, ssh_key: Option<ssh::HostKeyInfo>, plain_ask: bool },
     Children { conn: u64, path: Vec<Seg>, result: DbResult<Vec<NodeInfo>> },
     Results { tab: u64, run: u64, result: DbResult<Vec<ResultSet>>, elapsed_ms: u128 },
     Described { conn: u64, path: Vec<Seg>, result: DbResult<Vec<(String, String)>> },
-    TestResult { ok: bool, message: String, cert: Option<tls::CertInfo>, ssh_key: Option<ssh::HostKeyInfo> },
+    TestResult { ok: bool, message: String, cert: Option<tls::CertInfo>, ssh_key: Option<ssh::HostKeyInfo>, plain_ask: bool },
     /// the answer to "Annulla": Err when the server couldn't be asked to stop
     CancelResult { tab: u64, run: u64, result: DbResult<()> },
     /// the server answered the ping (not sent to the window)
@@ -1042,8 +1053,9 @@ pub fn spawn_worker(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Contex
             Err(OpenError { text: error, ssh_key }) => {
                 let cert = if ssh_key.is_none() { cert_problem(&cfg, &error) } else { None };
                 crate::applog::write(&format!("Connessione a «{}» non riuscita: {error}", cfg.name));
+                let plain_ask = error.contains(PLAIN_ASK);
                 let error = humanize(&cfg, &error, ErrWhen::Connect);
-                let _ = out.send(Reply::ConnectFailed { conn, error, cert, ssh_key });
+                let _ = out.send(Reply::ConnectFailed { conn, error, cert, ssh_key, plain_ask });
                 ctx.request_repaint();
                 return;
             }
@@ -1309,12 +1321,12 @@ pub fn test_connection(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Con
                 if s.plain_fallback() {
                     message.push_str("\nAttenzione: il server non ha accettato la cifratura, la connessione è in chiaro.");
                 }
-                Reply::TestResult { ok: true, message, cert: None, ssh_key: None }
+                Reply::TestResult { ok: true, message, cert: None, ssh_key: None, plain_ask: false }
             }
             Err(OpenError { text: e, ssh_key }) => {
                 let cert = if ssh_key.is_none() { cert_problem(&cfg, &e) } else { None };
                 crate::applog::write(&format!("Test di connessione non riuscito: {e}"));
-                Reply::TestResult { ok: false, message: humanize(&cfg, &e, ErrWhen::Connect), cert, ssh_key }
+                Reply::TestResult { ok: false, message: humanize(&cfg, &e, ErrWhen::Connect), cert, ssh_key, plain_ask: e.contains(PLAIN_ASK) }
             }
         };
         let _ = out.send(reply);

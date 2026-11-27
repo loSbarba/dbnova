@@ -31,6 +31,18 @@ Le versioni pubblicate si scaricano da
   prima di inviare nome utente e password; con "Se disponibile" un errore di cifratura ora ferma
   la connessione invece di proseguire in chiaro.
 
+- MySQL e MariaDB: con la cifratura "Se disponibile", verso un altro computer Dbnova non continua
+  più da solo senza cifratura (qualcuno sulla rete poteva bloccarla per leggere la password):
+  si ferma prima di inviare nome utente e password e chiede se continuare in chiaro, solo per
+  questa volta (fino alla chiusura di Dbnova) o sempre per quella connessione. Verso il tuo
+  computer e attraverso il tunnel SSH non cambia niente.
+- Le nuove connessioni MySQL, MariaDB e PostgreSQL verso un altro computer hanno la cifratura
+  "Obbligatoria", con il controllo del certificato. Le connessioni esistenti restano come sono.
+
+### Novità
+- MySQL e MariaDB: nelle impostazioni Avanzate si può indicare il file della chiave pubblica del
+  server, usato al posto di quella mandata dal server quando la connessione non è cifrata.
+
 ### Miglioramenti
 - MongoDB riconosce anche le autorità di certificazione installate nel sistema (per esempio
   quelle aziendali), come gli altri database.

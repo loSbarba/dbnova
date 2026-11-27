@@ -27,6 +27,8 @@ pub struct Wizard {
     pub test_new: bool,
     /// "Dimentica chiave" of the SSH server was pressed: asks before removing the fingerprint
     pub confirm_forget_key: bool,
+    /// the person chose the encrypted connection (SSL) themselves: no automatic default any more
+    pub ssl_touched: bool,
 }
 
 pub enum WizardAction {
@@ -55,6 +57,23 @@ impl Wizard {
             folder: None,
             test_new: false,
             confirm_forget_key: false,
+            ssl_touched: false,
+        }
+    }
+
+    /// A new PostgreSQL / MySQL connection towards another computer: encrypted connection
+    /// "Obbligatoria" (with the certificate checked) unless the person chose otherwise; towards
+    /// this computer, or through the SSH tunnel, the driver's default ("Se disponibile").
+    /// Connections being edited keep what they have.
+    pub fn auto_ssl(&mut self) {
+        if self.editing || self.ssl_touched || !matches!(self.cfg.kind, DriverKind::Postgres | DriverKind::MySql) {
+            return;
+        }
+        let host = if self.cfg.use_url { crate::db::tls::endpoint(&self.cfg).map(|(h, _)| h).unwrap_or_default() } else { self.cfg.host.clone() };
+        let remote = !self.cfg.uses_tunnel() && !host.trim().is_empty() && !crate::db::net::is_loopback_host(&host);
+        let want = if remote { "require".to_string() } else { ConnectionConfig::for_driver(self.cfg.driver()).ssl_mode };
+        if self.cfg.ssl_mode != want {
+            self.cfg.ssl_mode = want;
         }
     }
 
@@ -162,6 +181,7 @@ fn field_label(ui: &mut Ui, p: &Palette, text: &str) {
 
 pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
     let mut action = WizardAction::None;
+    w.auto_ssl();
     // as large as before (900 × 640) when the app window has room; smaller, the page shrinks
     // (and scrolls) so that header and buttons stay inside the app window
     let room = crate::theme::window_room(ctx);
@@ -777,12 +797,35 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                                     _ => "Se disponibile",
                                 })
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut w.cfg.ssl_mode, "prefer".to_string(), "Se disponibile");
-                                    ui.selectable_value(&mut w.cfg.ssl_mode, "require".to_string(), "Obbligatoria");
-                                    ui.selectable_value(&mut w.cfg.ssl_mode, "disable".to_string(), "Disattivata");
+                                    for (v, label) in [("prefer", "Se disponibile"), ("require", "Obbligatoria"), ("disable", "Disattivata")] {
+                                        if ui.selectable_value(&mut w.cfg.ssl_mode, v.to_string(), label).clicked() {
+                                            w.ssl_touched = true;
+                                        }
+                                    }
                                 });
                         });
+                        if kind != DriverKind::SqlServer && w.cfg.ssl_mode == "prefer" && !w.cfg.uses_tunnel() {
+                            ui.horizontal(|ui| {
+                                field_label(ui, p, "");
+                                ui.add(
+                                    egui::Label::new(RichText::new("Verso un altro computer, se la cifratura non è disponibile Dbnova chiede prima di continuare in chiaro.").small().color(p.weak))
+                                        .wrap(),
+                                );
+                            });
+                        }
                         cert_options(ui, p, w);
+                        if kind == DriverKind::MySql {
+                            ui.horizontal(|ui| {
+                                field_label(ui, p, "Chiave pubblica server:");
+                                ui.add(egui::TextEdit::singleline(&mut w.cfg.server_key_file).hint_text("(facoltativa, file PEM)").desired_width(ui.available_width() - 120.0))
+                                    .on_hover_text("Senza cifratura, la password viene cifrata con questa chiave invece che con quella mandata dal server");
+                                if ui.button("Sfoglia…").clicked() {
+                                    if let Some(f) = rfd::FileDialog::new().add_filter("Chiave pubblica", &["pem", "pub", "key"]).pick_file() {
+                                        w.cfg.server_key_file = f.to_string_lossy().to_string();
+                                    }
+                                }
+                            });
+                        }
                         let note = match kind {
                             DriverKind::Postgres => "Versioni: PostgreSQL 8.x e successive (testate 9.6 e 17), e servizi compatibili.",
                             DriverKind::MySql => "Versioni: MySQL 5.x, 8.x, 9.x e MariaDB 10+ (testate MySQL 5.7, 8.4 e MariaDB 10.3).",
@@ -843,5 +886,78 @@ pub fn default_name(cfg: &ConnectionConfig) -> String {
         cfg.host.clone()
     } else {
         format!("{} ({})", cfg.database, cfg.host)
+    }
+}
+
+#[cfg(test)]
+mod ssl_tests {
+    use super::*;
+
+    fn new_wizard(driver: &str, host: &str) -> Wizard {
+        let mut w = Wizard::new();
+        w.cfg = ConnectionConfig::for_driver(crate::model::driver(driver));
+        w.cfg.host = host.into();
+        w
+    }
+
+    /// New connections towards another computer: "Obbligatoria"; towards this one or through the
+    /// tunnel: "Se disponibile". The person's own choice, and connections being edited, stay.
+    #[test]
+    fn new_remote_connections_require_encryption() {
+        for d in ["postgres", "mysql"] {
+            let mut w = new_wizard(d, "db.example.test");
+            w.auto_ssl();
+            assert_eq!(w.cfg.ssl_mode, "require", "{d}");
+            assert!(!w.cfg.trust_server_cert, "{d}: the certificate is checked");
+            w.cfg.host = "localhost".into();
+            w.auto_ssl();
+            assert_eq!(w.cfg.ssl_mode, "prefer", "{d}: back to the default while typing");
+            w.cfg.host = "db.example.test".into();
+            w.cfg.ssh.enabled = true;
+            w.cfg.ssh.host = "ssh.example.test".into();
+            w.auto_ssl();
+            assert_eq!(w.cfg.ssl_mode, "prefer", "{d}: through the SSH tunnel");
+            let mut w = new_wizard(d, "10.0.0.5");
+            w.cfg.ssl_mode = "prefer".into();
+            w.ssl_touched = true;
+            w.auto_ssl();
+            assert_eq!(w.cfg.ssl_mode, "prefer", "{d}: chosen by the person");
+            let mut w = new_wizard(d, "10.0.0.5");
+            w.editing = true;
+            w.cfg.ssl_mode = "prefer".into();
+            w.auto_ssl();
+            assert_eq!(w.cfg.ssl_mode, "prefer", "{d}: an existing connection keeps its setting");
+        }
+        let mut w = new_wizard("sqlserver", "db.example.test");
+        let before = w.cfg.ssl_mode.clone();
+        w.auto_ssl();
+        assert_eq!(w.cfg.ssl_mode, before, "SQL Server: unchanged");
+        let mut w = new_wizard("postgres", "");
+        w.cfg.use_url = true;
+        w.cfg.url = "postgresql://u@db.example.test:5432/db".into();
+        w.auto_ssl();
+        assert_eq!(w.cfg.ssl_mode, "require", "an address written as URL");
+    }
+
+    /// "Continua questa volta" is asked again when the address or the encryption settings change.
+    #[test]
+    fn plain_consent_follows_address_and_encryption() {
+        let base = new_wizard("mysql", "db.example.test").cfg;
+        let f = base.plain_fingerprint();
+        let mut c = base.clone();
+        c.name = "altro nome".into();
+        c.password = "cambiata".into();
+        assert_eq!(c.plain_fingerprint(), f, "name and password don't matter");
+        for change in [
+            (|c: &mut ConnectionConfig| c.host = "db2.example.test".into()) as fn(&mut ConnectionConfig),
+            |c| c.port = 3307,
+            |c| c.ssl_mode = "require".into(),
+            |c| c.trust_server_cert = true,
+            |c| c.ca_file = "ca.pem".into(),
+        ] {
+            let mut c = base.clone();
+            change(&mut c);
+            assert_ne!(c.plain_fingerprint(), f);
+        }
     }
 }

@@ -39,8 +39,33 @@ fn value_str(v: Value) -> Option<String> {
     }
 }
 
+/// The server is another computer: not this one as written (localhost, 127.x, ::1, a local
+/// socket), and not through the SSH tunnel (whose TLS is done by the tunnel itself).
+fn is_remote(cfg: &ConnectionConfig) -> bool {
+    if cfg.via.is_some() || cfg.uses_tunnel() {
+        return false;
+    }
+    if cfg.use_url {
+        return match Opts::from_url(&mysql_url(cfg)) {
+            Ok(o) => o.get_socket().is_none() && !super::net::is_loopback_host(&o.get_ip_or_hostname()),
+            Err(_) => true,
+        };
+    }
+    !super::net::is_loopback_host(&cfg.host)
+}
+
+fn mysql_url(cfg: &ConnectionConfig) -> String {
+    cfg.url.trim().trim_start_matches("jdbc:").replacen("mariadb://", "mysql://", 1)
+}
+
 impl MySession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
+        Self::open_as(cfg, is_remote(cfg))
+    }
+
+    /// `remote`: "Se disponibile" never goes on in clear by itself towards another computer:
+    /// the person is asked first (`PLAIN_ASK`), and until then no credential leaves.
+    fn open_as(cfg: &ConnectionConfig, remote: bool) -> DbResult<Self> {
         // through the SSH tunnel the TLS with the server is done by the tunnel, with the real
         // name, on this same connection (`mysql_tls`); the driver does TLS with the tunnel
         if cfg.via.is_some() {
@@ -58,13 +83,18 @@ impl MySession {
         match cfg.ssl_mode.as_str() {
             "require" => Self::open_with(cfg, true),
             "disable" => Self::open_with(cfg, false),
-            // "prefer": encrypted when the server offers it, otherwise in clear
+            // "prefer": encrypted when the server offers it, otherwise in clear (towards another
+            // computer only after the person said so: the encrypted attempt sends nothing of the
+            // login before TLS is up)
             _ => match Self::open_with(cfg, true) {
                 Ok(s) => Ok(s),
                 Err(e) => {
                     let l = e.to_lowercase();
                     // never in clear because of the certificate: that is asked to the person
                     if !super::tls::is_cert_error(&e) && (l.contains("ssl") || l.contains("tls") || l.contains("secure") || l.contains("handshake") || l.contains("not support")) {
+                        if remote && !cfg.plain_once {
+                            return Err(super::plain_ask_error(&e));
+                        }
                         let mut s = Self::open_with(cfg, false)?;
                         s.plain = true;
                         Ok(s)
@@ -94,10 +124,22 @@ impl MySession {
             }
         });
         let timeout = Some(Duration::from_millis(cfg.connect_timeout_ms));
+        // the server's public key from a file: the password is never encrypted with a key the
+        // network could have swapped (caching_sha2_password / sha256_password without TLS)
+        let server_key = match cfg.server_key_file.trim() {
+            "" => None,
+            f => {
+                std::fs::metadata(f).map_err(|e| format!("File della chiave pubblica del server {f}: {e}"))?;
+                Some(std::path::PathBuf::from(f))
+            }
+        };
         let opts: Opts = if cfg.use_url {
-            let url = cfg.url.trim().trim_start_matches("jdbc:").replacen("mariadb://", "mysql://", 1);
-            let o = Opts::from_url(&url).map_err(|e| e.to_string())?;
-            OptsBuilder::from_opts(o).tcp_connect_timeout(timeout).ssl_opts(ssl_opts).into()
+            let o = Opts::from_url(&mysql_url(cfg)).map_err(|e| e.to_string())?;
+            let b = OptsBuilder::from_opts(o).tcp_connect_timeout(timeout).ssl_opts(ssl_opts);
+            match server_key {
+                Some(k) => b.server_key_path(Some(k)).into(),
+                None => b.into(),
+            }
         } else {
             OptsBuilder::new()
                 .ip_or_hostname(Some(cfg.host.clone()))
@@ -107,6 +149,7 @@ impl MySession {
                 .db_name(if cfg.database.is_empty() { None } else { Some(cfg.database.clone()) })
                 .tcp_connect_timeout(timeout)
                 .ssl_opts(ssl_opts)
+                .server_key_path(server_key)
                 .into()
         };
         // "localhost": the address that answers (IPv4 or IPv6). MySQL's TLS then checks the
@@ -502,5 +545,128 @@ impl Session for MySession {
             }
         }
         Ok(vec![])
+    }
+}
+
+#[cfg(test)]
+mod plain_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::sync::mpsc;
+
+    const USER: &str = "utente_prova";
+
+    /// A MySQL server that doesn't offer TLS (or that someone on the network made look so): it
+    /// greets, then reports what each connection sent after the greeting.
+    fn server_without_tls() -> (u16, mpsc::Receiver<Vec<u8>>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || loop {
+            let Ok((mut s, _)) = l.accept() else { return };
+            // protocol 10, no CLIENT_SSL (0x0800) among the capabilities
+            let caps: u32 = 0x0001 | 0x0004 | 0x0008 | 0x0200 | 0x2000 | 0x8000 | 0x0008_0000;
+            let mut g = vec![10];
+            g.extend_from_slice(b"8.4.0-prova\0");
+            g.extend_from_slice(&7u32.to_le_bytes());
+            g.extend_from_slice(b"abcdefgh\0");
+            g.extend_from_slice(&(caps as u16).to_le_bytes());
+            g.push(45);
+            g.extend_from_slice(&2u16.to_le_bytes());
+            g.extend_from_slice(&((caps >> 16) as u16).to_le_bytes());
+            g.push(21);
+            g.extend_from_slice(&[0u8; 10]);
+            g.extend_from_slice(b"ijklmnopqrst\0mysql_native_password\0");
+            let mut p = vec![g.len() as u8, (g.len() >> 8) as u8, 0, 0];
+            p.extend_from_slice(&g);
+            s.write_all(&p).unwrap();
+            s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+            let mut got = Vec::new();
+            let mut b = [0u8; 512];
+            while let Ok(n) = s.read(&mut b) {
+                if n == 0 {
+                    break;
+                }
+                got.extend_from_slice(&b[..n]);
+            }
+            if tx.send(got).is_err() {
+                return;
+            }
+        });
+        (port, rx)
+    }
+
+    fn cfg(port: u16, ssl: &str) -> ConnectionConfig {
+        ConnectionConfig {
+            kind: DriverKind::MySql,
+            host: "127.0.0.1".into(),
+            port,
+            user: USER.into(),
+            password: "Segreta-di-prova".into(),
+            ssl_mode: ssl.into(),
+            connect_timeout_ms: 3000,
+            ..Default::default()
+        }
+    }
+
+    fn has_user(b: &[u8]) -> bool {
+        b.windows(USER.len()).any(|w| w == USER.as_bytes())
+    }
+
+    /// "Se disponibile" towards another computer with no TLS: asked first, nothing of the login
+    /// leaves (at most the driver's COM_QUIT). After "Continua questa volta", or towards this
+    /// computer, it goes on in clear as before.
+    #[test]
+    fn prefer_asks_before_going_on_in_clear() {
+        let (port, seen) = server_without_tls();
+        let e = MySession::open_as(&cfg(port, "prefer"), true).err().expect("asked");
+        assert!(e.starts_with(super::super::PLAIN_ASK), "{e}");
+        let sent = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(sent.is_empty() || sent == [1, 0, 0, 0, 1], "only COM_QUIT: {sent:?}");
+        assert!(seen.recv_timeout(Duration::from_millis(800)).is_err(), "no second connection in clear");
+        // accepted for this session: the login goes (here the fake server only reads it)
+        let mut once = cfg(port, "prefer");
+        once.plain_once = true;
+        let _ = MySession::open_as(&once, true);
+        let _ = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(has_user(&seen.recv_timeout(Duration::from_secs(5)).unwrap()), "the second attempt logs in");
+        // this computer: as before, without asking
+        let _ = MySession::open_as(&cfg(port, "prefer"), false);
+        let _ = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(has_user(&seen.recv_timeout(Duration::from_secs(5)).unwrap()));
+        // "Disattivata" is the person's choice: in clear at once
+        let _ = MySession::open_as(&cfg(port, "disable"), true);
+        assert!(has_user(&seen.recv_timeout(Duration::from_secs(5)).unwrap()));
+        // "Obbligatoria": never in clear
+        let e = MySession::open_as(&cfg(port, "require"), true).err().unwrap();
+        assert!(!e.contains(super::super::PLAIN_ASK), "{e}");
+        assert!(!has_user(&seen.recv_timeout(Duration::from_secs(5)).unwrap()));
+    }
+
+    #[test]
+    fn which_servers_are_another_computer() {
+        let c = |host: &str| ConnectionConfig { kind: DriverKind::MySql, host: host.into(), ..Default::default() };
+        for h in ["localhost", "127.0.0.1", "127.0.1.1", "::1", "[::1]", "LOCALHOST"] {
+            assert!(!is_remote(&c(h)), "{h}");
+        }
+        for h in ["db.example.test", "192.168.1.20", "10.0.0.5", "::ffff:10.0.0.5"] {
+            assert!(is_remote(&c(h)), "{h}");
+        }
+        let mut t = c("db.example.test");
+        t.ssh.enabled = true;
+        t.ssh.host = "ssh.example.test".into();
+        assert!(!is_remote(&t), "through the SSH tunnel");
+        let url = |u: &str| ConnectionConfig { kind: DriverKind::MySql, use_url: true, url: u.into(), ..Default::default() };
+        assert!(!is_remote(&url("mysql://u@127.0.0.1:3306/db")));
+        assert!(is_remote(&url("jdbc:mariadb://db.example.test/db")));
+    }
+
+    /// A server public key file that isn't there: said plainly, before connecting.
+    #[test]
+    fn server_key_file_must_exist() {
+        let mut c = cfg(1, "disable");
+        c.server_key_file = std::env::temp_dir().join("dbnova-manca-chiave.pem").to_string_lossy().into();
+        let e = MySession::open_as(&c, true).err().unwrap();
+        assert!(e.starts_with("File della chiave pubblica del server"), "{e}");
     }
 }

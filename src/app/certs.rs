@@ -25,6 +25,90 @@ impl App {
         }
     }
 
+    /// "Connessione non cifrata": "Se disponibile" towards another computer, and the server
+    /// doesn't take an encrypted connection (or someone on the network blocks it). Nothing of the
+    /// login was sent: Annulla, Continua questa volta (until Dbnova is closed, while address and
+    /// encryption settings stay the same), Continua sempre (SSL "Disattivata" in the connection).
+    pub(super) fn plain_dialog(&mut self, ctx: &egui::Context) {
+        let p = self.p;
+        let Some(d) = &self.plain_dlg else { return };
+        #[derive(PartialEq)]
+        enum Choice {
+            None,
+            Cancel,
+            Once,
+            Always,
+        }
+        let mut choice = Choice::None;
+        egui::Modal::new(egui::Id::new("plain-dialog")).show(ctx, |ui| {
+            ui.set_width(560.0);
+            ui.horizontal(|ui| {
+                icons::icon(ui, Icon::Lock, &p, 20.0);
+                ui.label(RichText::new(format!("Connessione non cifrata a «{}»", d.name)).font(semibold(17.0)).color(p.text));
+            });
+            ui.add_space(6.0);
+            ui.add(egui::Label::new(RichText::new(format!("{} Continuare in chiaro?", crate::db::PLAIN_ASK)).color(p.text)).wrap());
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(
+                        "Nome utente e password non sono ancora stati inviati. Succede se il server non ha la cifratura attiva, ma anche se qualcuno sulla rete la sta bloccando per leggere la password: nel dubbio chiedi a chi gestisce il database.",
+                    )
+                    .small()
+                    .color(p.weak),
+                )
+                .wrap(),
+            );
+            egui::CollapsingHeader::new(RichText::new("Dettagli").small().color(p.weak)).id_salt("plain-details").show(ui, |ui| {
+                let raw = crate::db::split_details(&d.error).1.unwrap_or(&d.error).to_string();
+                ui.add(egui::Label::new(RichText::new(raw).monospace().size(11.5).color(p.weak)).wrap().selectable(true));
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    choice = Choice::Cancel;
+                }
+                if ui.button("Continua questa volta").on_hover_text("Fino alla chiusura di Dbnova; viene chiesto di nuovo se cambiano indirizzo o impostazioni della cifratura").clicked() {
+                    choice = Choice::Once;
+                }
+                if ui
+                    .button(RichText::new("Continua sempre per questa connessione").color(p.err))
+                    .on_hover_text("Imposta la connessione cifrata (SSL) su «Disattivata»: password e dati viaggeranno sempre leggibili")
+                    .clicked()
+                {
+                    choice = Choice::Always;
+                }
+            });
+        });
+        let (target, name) = (d.target, d.name.clone());
+        match choice {
+            Choice::None => {}
+            Choice::Cancel => self.plain_dlg = None,
+            Choice::Once => {
+                self.plain_dlg = None;
+                crate::applog::write(&format!("«{name}»: connessione in chiaro accettata fino alla chiusura (scelta dell'utente)"));
+                match target {
+                    CertFor::Conn(id) => {
+                        if let Some(f) = self.conn(id).map(|c| c.plain_fingerprint()) {
+                            self.plain_once.insert(id, f);
+                        }
+                        self.reconnect(ctx, id);
+                    }
+                    CertFor::Wizard => self.apply_cert_choice(ctx, target, |c| c.plain_once = true),
+                }
+            }
+            Choice::Always => {
+                self.plain_dlg = None;
+                crate::applog::write(&format!("«{name}»: cifratura (SSL) impostata su «Disattivata» (scelta dell'utente)"));
+                self.toast(ctx, format!("«{name}»: connessione cifrata disattivata, password e dati viaggiano leggibili"), false);
+                if let Some(w) = &mut self.wizard {
+                    w.ssl_touched = true;
+                }
+                self.apply_cert_choice(ctx, target, |c| c.ssl_mode = "disable".into());
+            }
+        }
+    }
+
     /// "Chiave del server SSH": unknown (the person checks the fingerprint and accepts it, then
     /// it is saved in the connection) or changed (blocked: nothing to accept here).
     pub(super) fn ssh_key_dialog(&mut self, ctx: &egui::Context) {

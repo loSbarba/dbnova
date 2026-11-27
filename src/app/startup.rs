@@ -172,6 +172,8 @@ impl App {
             frame_seen: 0,
             theme_fallback_logged: false,
             cert_dlg: None,
+            plain_dlg: None,
+            plain_once: HashMap::new(),
             ssh_key_dlg: None,
             last_used: HashMap::new(),
             licenses: None,

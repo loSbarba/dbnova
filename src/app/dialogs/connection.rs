@@ -44,8 +44,13 @@ impl App {
                     if !cfg.user.trim().is_empty() {
                         cfg.ask_login = false;
                     }
+                    // "Continua questa volta" accepted while testing: it holds for the connection
+                    let plain_once = cfg.plain_once.then(|| cfg.plain_fingerprint());
                     if editing {
                         let id = cfg.id;
+                        if let Some(f) = plain_once {
+                            self.plain_once.insert(id, f);
+                        }
                         self.store_password(&cfg);
                         if let Some(x) = self.store.connections.iter_mut().find(|x| x.id == id) {
                             *x = cfg;
@@ -56,6 +61,9 @@ impl App {
                         cfg.id = self.store.next_id;
                         self.store.next_id += 1;
                         let id = cfg.id;
+                        if let Some(f) = plain_once {
+                            self.plain_once.insert(id, f);
+                        }
                         self.store_password(&cfg);
                         self.store.connections.push(cfg);
                         self.store.save();
