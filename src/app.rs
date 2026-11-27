@@ -463,6 +463,8 @@ pub struct App {
     conn_import_pw: Option<(String, String, String, Option<String>)>,
     /// asking the master password of the password file (Linux): (connection to open after, text, error)
     unlock: Option<(Option<u64>, String, Option<String>)>,
+    /// Passwords the password store didn't take ("name: reason"): kept only for this session.
+    pw_warn: Option<Vec<String>>,
     /// setting / changing / removing the master password (Linux): (new, repeated, error)
     master_dlg: Option<(String, String, Option<String>)>,
     create_db: Option<CreateDb>,

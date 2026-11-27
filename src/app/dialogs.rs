@@ -36,6 +36,7 @@ impl App {
         self.dialog_password(ctx, p);
         self.dialog_ssh_password(ctx, p);
         self.dialog_unlock(ctx, p);
+        self.dialog_unsaved_passwords(ctx, p);
         self.dialog_master_password(ctx, p);
         self.dialog_create_user(ctx, p);
         self.dialog_drop_obj(ctx, p);

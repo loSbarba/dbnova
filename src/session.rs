@@ -1,7 +1,8 @@
 //! The open tabs, kept in `session.json` in the app's data folder so they come back at the next
 //! start (also after a crash: the file is written a few seconds after each change).
 //! Only what the person wrote is kept: never passwords, never query results. The file is
-//! written to a temporary name and then renamed, so a crash mid-write can't leave half a file.
+//! written to a temporary name and then renamed, so a crash mid-write can't leave half a file,
+//! and only the user can read it (0600 on macOS/Linux: scripts can hold sensitive data).
 
 use crate::db::Seg;
 use serde::{Deserialize, Serialize};
@@ -65,17 +66,11 @@ pub fn load() -> Option<Saved> {
     load_from(&path())
 }
 
-/// Writes the tabs: first to a temporary file, then renamed over the old one.
+/// Writes the tabs: first to a temporary file, then renamed over the old one (readable only by
+/// the user).
 pub fn save_to(file: &Path, s: &Saved) -> std::io::Result<()> {
-    use std::io::Write;
     let text = serde_json::to_string_pretty(s).map_err(std::io::Error::other)?;
-    let tmp = file.with_extension("json.tmp");
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
-    std::fs::rename(&tmp, file)
+    crate::secrets::write_private(file, text.as_bytes())
 }
 
 pub fn save(s: &Saved) -> std::io::Result<()> {
@@ -117,7 +112,12 @@ mod tests {
             ],
         };
         save_to(&f, &s).unwrap();
-        assert!(!f.with_extension("json.tmp").exists(), "the temporary file is renamed");
+        assert!(!f.with_file_name("session.json.tmp").exists(), "the temporary file is renamed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600, "only the user reads it");
+        }
         assert_eq!(load_from(&f), Some(s.clone()));
         // saving again replaces the file
         let mut s2 = s.clone();

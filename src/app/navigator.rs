@@ -233,7 +233,7 @@ impl App {
         if let Err(e) = crate::secrets::delete_ssh(id) {
             crate::applog::write(&format!("Password SSH della connessione eliminata non tolta da {}: {e}", crate::secrets::backend_label()));
         }
-        self.store.plain_fallback.remove(&id);
+        self.store.forget_unsaved(id);
         self.store.connections.retain(|c| c.id != id);
         for t in &mut self.tabs {
             if t.conn == Some(id) {

@@ -24,12 +24,14 @@ impl App {
                 crate::applog::write(&format!("Password: {moved} spostate da connections.json in {}", crate::secrets::backend_label()));
             }
             for f in &failed {
-                crate::applog::write(&format!("Password non spostata (resta nel vecchio file, si riprova al prossimo avvio): {f}"));
+                crate::applog::write(&format!("Password non spostata (resta nel vecchio file finché non si può spostare): {f}"));
             }
             if changed {
                 store.save();
             }
         }
+        // old clear passwords waiting for the master password: asked now, so they leave the file
+        let ask_unlock = !store.unsaved_pw.is_empty() && crate::secrets::uses_file() && crate::secrets::file_store().is_locked();
         if store.max_rows == 0 {
             store.max_rows = model::DEFAULT_MAX_ROWS;
         }
@@ -127,7 +129,8 @@ impl App {
             conn_export: None,
             conn_import: None,
             conn_import_pw: None,
-            unlock: None,
+            unlock: if ask_unlock { Some((None, String::new(), None)) } else { None },
+            pw_warn: None,
             master_dlg: None,
             create_db: None,
             create_user: None,

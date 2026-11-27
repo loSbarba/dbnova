@@ -130,6 +130,13 @@ impl App {
                 ui.set_width(420.0);
                 ui.label(RichText::new("Password principale").font(semibold(16.0)));
                 ui.label(RichText::new("Le password delle connessioni sono protette: scrivi la password principale per usarle in questa sessione.").color(p.weak));
+                if !self.store.unsaved_pw.is_empty() || !self.store.unsaved_ssh.is_empty() {
+                    ui.label(
+                        RichText::new("Ci sono password da salvare: finché non la scrivi restano solo in memoria e, se chiudi Dbnova, vanno reinserite.")
+                            .small()
+                            .color(p.weak),
+                    );
+                }
                 ui.add_space(6.0);
                 let r = ui.add(egui::TextEdit::singleline(text).password(true).desired_width(f32::INFINITY));
                 if !r.has_focus() && text.is_empty() {
@@ -155,11 +162,16 @@ impl App {
                 match crate::secrets::file_store().unlock(text) {
                     Ok(()) => {
                         self.unlock = None;
-                        // passwords that couldn't move while it was locked move now
-                        let (moved, _, changed) = self.store.migrate_passwords(|id, pw| crate::secrets::set(id, pw).map_err(|e| e.to_string()));
-                        if moved > 0 || changed {
+                        // passwords that waited in memory (and old ones still in the file) go to the store now
+                        let (saved, failed) = self.store.flush_unsaved(|id, pw| crate::secrets::set(id, pw).map_err(|e| e.to_string()), |id, s| crate::secrets::set_ssh(id, s).map_err(|e| e.to_string()));
+                        if saved > 0 {
+                            crate::applog::write(&format!("Password: {saved} salvate in {} dopo lo sblocco", crate::secrets::backend_label()));
                             self.store.save();
                         }
+                        for f in &failed {
+                            crate::applog::write(&format!("Password non salvata dopo lo sblocco (resta solo per questa sessione): {f}"));
+                        }
+                        self.warn_unsaved(failed);
                         if let Some(id) = then {
                             self.toggle_expand(ctx, id, vec![], Some(true));
                         }
@@ -174,6 +186,37 @@ impl App {
             } else if close {
                 self.unlock = None;
             }
+        }
+    }
+
+    pub(super) fn dialog_unsaved_passwords(&mut self, ctx: &egui::Context, p: Palette) {
+        // passwords the password store didn't take: they last only until Dbnova is closed
+        let Some(list) = &self.pw_warn else { return };
+        let mut close = false;
+        egui::Modal::new(egui::Id::new("unsaved-passwords")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(RichText::new(if list.len() == 1 { "Password non salvata" } else { "Password non salvate" }).font(semibold(16.0)));
+            ui.add_space(4.0);
+            ui.label(format!(
+                "Non è stato possibile salvarle in {}. Restano solo finché Dbnova è aperto: al prossimo avvio andranno scritte di nuovo. Per sicurezza non vengono mai salvate in chiaro nel file delle impostazioni.",
+                crate::secrets::backend_label()
+            ));
+            ui.add_space(6.0);
+            for f in list.iter().take(8) {
+                ui.label(RichText::new(f).small().color(p.weak));
+            }
+            if list.len() > 8 {
+                ui.label(RichText::new(format!("e altre {}", list.len() - 8)).small().color(p.weak));
+            }
+            ui.add_space(8.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(egui::Button::new(RichText::new("OK").color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter)) {
+                    close = true;
+                }
+            });
+        });
+        if close {
+            self.pw_warn = None;
         }
     }
 

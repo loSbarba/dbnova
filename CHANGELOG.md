@@ -10,6 +10,17 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Sicurezza
+- Le password delle connessioni non finiscono più in chiaro nel file delle impostazioni. Su
+  Linux, se è impostata una password principale non ancora inserita, Dbnova la chiede subito e
+  intanto tiene la nuova password solo in memoria; se l'archivio delle password non risponde
+  (su qualsiasi sistema), la password vale solo finché Dbnova resta aperto e compare un avviso.
+  Le password rimaste in chiaro da versioni precedenti vengono spostate nell'archivio appena si
+  può e tolte dal file.
+- Il file delle impostazioni, quello delle schede aperte e quello degli snippet su macOS e Linux
+  sono leggibili solo dal tuo utente e vengono sostituiti in un solo passaggio (un'interruzione
+  a metà salvataggio non li lascia rovinati).
+
 ## [0.8.1] - 2026-11-23
 
 ### Miglioramenti

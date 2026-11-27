@@ -114,26 +114,24 @@ impl App {
     }
 
     /// After the SSH settings changed: the password or passphrase into the password store, or
-    /// out of it when it isn't to be saved. Never in connections.json: if the store fails it is
-    /// only kept for this session.
+    /// out of it when it isn't to be saved. Never in connections.json: if the store is locked or
+    /// fails it is kept only in memory (see `secret_not_stored`).
     fn store_ssh_secret(&mut self, c: &ConnectionConfig) {
         let keep = c.uses_tunnel() && c.ssh.save_secret && c.ssh.auth != model::SshAuth::Agent;
         if !keep {
             if let Err(e) = crate::secrets::delete_ssh(c.id) {
                 crate::applog::write(&format!("Password SSH di «{}» non tolta da {}: {e}", c.name, crate::secrets::backend_label()));
             }
-            return;
         }
-        if c.ssh.secret.is_empty() {
-            return;
-        }
-        if let Err(e) = crate::secrets::set_ssh(c.id, &c.ssh.secret) {
-            crate::applog::write(&format!("Password SSH di «{}» non salvata in {} (resta solo per questa sessione): {e}", c.name, crate::secrets::backend_label()));
+        if let Err(e) = self.store.keep_ssh_secret(c, crate::secrets::set_ssh) {
+            self.secret_not_stored(&format!("{} (SSH)", c.name), e);
         }
     }
 
     /// After a connection's password changed: into the password store (or out of it when the
-    /// password isn't to be saved). If the store fails it stays in connections.json, not lost.
+    /// password isn't to be saved). Never in connections.json: if the store is locked by the
+    /// master password it is asked for, and the password waits in memory until then; if the
+    /// store fails the password is kept for this session only, and the person is told.
     pub(super) fn store_password(&mut self, c: &ConnectionConfig) {
         if c.kind.is_file() {
             return;
@@ -143,20 +141,38 @@ impl App {
             if let Err(e) = crate::secrets::delete(c.id) {
                 crate::applog::write(&format!("Password di «{}» non tolta da {}: {e}", c.name, crate::secrets::backend_label()));
             }
-            self.store.plain_fallback.remove(&c.id);
+        }
+        if let Err(e) = self.store.keep_password(c, crate::secrets::set) {
+            self.secret_not_stored(&c.name, e);
+        }
+    }
+
+    /// The password store didn't take a password (it stays in memory, in `Store::unsaved_*`).
+    /// Locked: the master password is asked, then it is saved. Any other error: the person is
+    /// told that it lasts only until Dbnova is closed.
+    fn secret_not_stored(&mut self, name: &str, e: crate::secrets::SecretError) {
+        match e {
+            crate::secrets::SecretError::Locked => {
+                crate::applog::write(&format!("Password di «{name}» in attesa della password principale (solo in memoria)"));
+                if self.unlock.is_none() {
+                    self.unlock = Some((None, String::new(), None));
+                }
+            }
+            crate::secrets::SecretError::Failed(e) => {
+                crate::applog::write(&format!("Password di «{name}» non salvata in {} (resta solo per questa sessione): {e}", crate::secrets::backend_label()));
+                self.warn_unsaved(vec![format!("{name}: {e}")]);
+            }
+        }
+    }
+
+    /// Opens (or adds to) the notice about passwords kept only for this session.
+    pub(super) fn warn_unsaved(&mut self, failed: Vec<String>) {
+        if failed.is_empty() {
             return;
         }
-        if c.password.is_empty() {
-            return;
-        }
-        match crate::secrets::set(c.id, &c.password) {
-            Ok(()) => {
-                self.store.plain_fallback.remove(&c.id);
-            }
-            Err(e) => {
-                self.store.plain_fallback.insert(c.id);
-                crate::applog::write(&format!("Password di «{}» non salvata in {} (resta in connections.json): {e}", c.name, crate::secrets::backend_label()));
-            }
+        match &mut self.pw_warn {
+            Some(v) => v.extend(failed),
+            None => self.pw_warn = Some(failed),
         }
     }
 

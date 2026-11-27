@@ -678,10 +678,19 @@ pub struct Store {
     /// Screenshot / test runs never write the file (their example connections stay in memory).
     #[serde(skip)]
     pub no_save: bool,
-    /// Connections whose password couldn't go to the password store: kept in this file (as
-    /// before) so it isn't lost, and tried again at the next start.
+    /// Connections whose password the password store didn't take (locked by the master password,
+    /// or failing): kept only in memory and saved there as soon as it opens (`flush_unsaved`).
+    /// Never written in this file.
     #[serde(skip)]
-    pub plain_fallback: std::collections::HashSet<u64>,
+    pub unsaved_pw: std::collections::HashSet<u64>,
+    /// The same for the SSH tunnel's password or passphrase.
+    #[serde(skip)]
+    pub unsaved_ssh: std::collections::HashSet<u64>,
+    /// Passwords found in clear in this file (written by older versions) that couldn't be moved
+    /// to the password store yet: they stay where they were until they are moved, so they aren't
+    /// lost. A password typed in this version never comes here.
+    #[serde(skip)]
+    pub legacy_plain: std::collections::HashSet<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -720,7 +729,9 @@ impl Default for Store {
             script_conns: Default::default(),
             format_indent: 2,
             no_save: false,
-            plain_fallback: Default::default(),
+            unsaved_pw: Default::default(),
+            unsaved_ssh: Default::default(),
+            legacy_plain: Default::default(),
         }
     }
 }
@@ -738,6 +749,11 @@ fn history_max() -> u32 {
 }
 /// Rows fetched when opening a table.
 pub const DEFAULT_MAX_ROWS: usize = 200;
+
+/// The SSH tunnel's password or passphrase is to be kept in the password store.
+fn ssh_secret_to_save(c: &ConnectionConfig) -> bool {
+    c.uses_tunnel() && c.ssh.save_secret && c.ssh.auth != SshAuth::Agent && !c.ssh.secret.is_empty()
+}
 
 impl Store {
     fn path() -> PathBuf {
@@ -762,23 +778,36 @@ impl Store {
         if self.no_save {
             return;
         }
-        let mut copy = self.clone();
-        // passwords live in the system's password store, never here (except the ones that
-        // couldn't be moved there: see plain_fallback)
-        for c in &mut copy.connections {
-            if !(c.save_password && self.plain_fallback.contains(&c.id)) {
-                c.password.clear();
-            }
-        }
-        if let Ok(text) = serde_json::to_string_pretty(&copy) {
-            let _ = std::fs::write(Self::path(), text);
+        if let Err(e) = self.save_to(&Self::path()) {
+            crate::applog::write(&format!("Impostazioni: connections.json non salvato: {e}"));
         }
     }
 
-    /// Files written before 0.5.0 kept passwords in clear (in the password field or inside the
-    /// address). Moves each one with `put` (the password store); the ones that fail stay in the
-    /// file. Returns (how many moved, "name: error" of the failed ones; no passwords) and whether
-    /// the file has to be written again.
+    /// Writes the file readable only by the user (0600 on macOS/Linux), replaced in one step.
+    fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let text = self.disk_text().ok_or_else(|| std::io::Error::other("impostazioni non serializzabili"))?;
+        crate::secrets::write_private(path, text.as_bytes())
+    }
+
+    /// The text of connections.json. Passwords live in the system's password store, never here:
+    /// the only ones left are those found here from older versions and not moved yet
+    /// (`legacy_plain`).
+    fn disk_text(&self) -> Option<String> {
+        let mut copy = self.clone();
+        for c in &mut copy.connections {
+            if !(c.save_password && self.legacy_plain.contains(&c.id)) {
+                c.password.clear();
+            }
+        }
+        serde_json::to_string_pretty(&copy).ok()
+    }
+
+    /// Files written before 0.5.0 (or when the password store failed, before 0.8.2) kept
+    /// passwords in clear (in the password field or inside the address). Moves each one with
+    /// `put` (the password store); the ones that fail stay in the file until they are moved
+    /// (`flush_unsaved`, also right after the master password is given). Returns (how many
+    /// moved, "name: error" of the failed ones; no passwords) and whether the file has to be
+    /// written again.
     pub fn migrate_passwords(&mut self, mut put: impl FnMut(u64, &str) -> Result<(), String>) -> (usize, Vec<String>, bool) {
         let (mut moved, mut failed, mut changed) = (0, Vec::new(), false);
         for c in self.connections.iter_mut() {
@@ -794,15 +823,107 @@ impl Store {
             match put(c.id, &c.password) {
                 Ok(()) => {
                     moved += 1;
-                    self.plain_fallback.remove(&c.id);
+                    self.unsaved_pw.remove(&c.id);
+                    self.legacy_plain.remove(&c.id);
                 }
                 Err(e) => {
-                    self.plain_fallback.insert(c.id);
+                    self.unsaved_pw.insert(c.id);
+                    self.legacy_plain.insert(c.id);
                     failed.push(format!("{}: {e}", c.name));
                 }
             }
         }
         (moved, failed, changed)
+    }
+
+    /// A connection's password was given or changed: `put` saves it in the password store. If
+    /// that fails (locked by the master password, or any other error) it stays only in memory,
+    /// to be saved by `flush_unsaved`: never in this file.
+    pub fn keep_password(&mut self, c: &ConnectionConfig, put: impl FnOnce(u64, &str) -> Result<(), crate::secrets::SecretError>) -> Result<(), crate::secrets::SecretError> {
+        // an older clear copy in the file goes in any case: the new password replaces it
+        self.legacy_plain.remove(&c.id);
+        if !c.save_password || c.password.is_empty() {
+            self.unsaved_pw.remove(&c.id);
+            return Ok(());
+        }
+        let r = put(c.id, &c.password);
+        if r.is_ok() {
+            self.unsaved_pw.remove(&c.id);
+        } else {
+            self.unsaved_pw.insert(c.id);
+        }
+        r
+    }
+
+    /// The same for the SSH tunnel's password or passphrase (never in this file anyway).
+    pub fn keep_ssh_secret(&mut self, c: &ConnectionConfig, put: impl FnOnce(u64, &str) -> Result<(), crate::secrets::SecretError>) -> Result<(), crate::secrets::SecretError> {
+        if !ssh_secret_to_save(c) {
+            self.unsaved_ssh.remove(&c.id);
+            return Ok(());
+        }
+        let r = put(c.id, &c.ssh.secret);
+        if r.is_ok() {
+            self.unsaved_ssh.remove(&c.id);
+        } else {
+            self.unsaved_ssh.insert(c.id);
+        }
+        r
+    }
+
+    /// A connection was deleted: nothing of it waits for the password store any more.
+    pub fn forget_unsaved(&mut self, id: u64) {
+        self.unsaved_pw.remove(&id);
+        self.unsaved_ssh.remove(&id);
+        self.legacy_plain.remove(&id);
+    }
+
+    /// The passwords that the password store didn't take (`unsaved_pw`, `unsaved_ssh`), saved
+    /// now with `put_pw` / `put_ssh` (after the master password is given). The clear copies
+    /// left in the file by older versions go away with the next `save`. Returns how many were
+    /// saved and "name: error" of the ones that failed again (no passwords).
+    pub fn flush_unsaved(&mut self, mut put_pw: impl FnMut(u64, &str) -> Result<(), String>, mut put_ssh: impl FnMut(u64, &str) -> Result<(), String>) -> (usize, Vec<String>) {
+        let (mut saved, mut failed) = (0, Vec::new());
+        let mut ids: Vec<u64> = self.unsaved_pw.iter().copied().collect();
+        ids.sort_unstable();
+        for id in ids {
+            let Some(c) = self.connections.iter().find(|c| c.id == id) else {
+                self.forget_unsaved(id);
+                continue;
+            };
+            if !c.save_password || c.password.is_empty() {
+                self.unsaved_pw.remove(&id);
+                self.legacy_plain.remove(&id);
+                continue;
+            }
+            match put_pw(id, &c.password) {
+                Ok(()) => {
+                    saved += 1;
+                    self.unsaved_pw.remove(&id);
+                    self.legacy_plain.remove(&id);
+                }
+                Err(e) => failed.push(format!("{}: {e}", c.name)),
+            }
+        }
+        let mut ids: Vec<u64> = self.unsaved_ssh.iter().copied().collect();
+        ids.sort_unstable();
+        for id in ids {
+            let Some(c) = self.connections.iter().find(|c| c.id == id) else {
+                self.unsaved_ssh.remove(&id);
+                continue;
+            };
+            if !ssh_secret_to_save(c) {
+                self.unsaved_ssh.remove(&id);
+                continue;
+            }
+            match put_ssh(id, &c.ssh.secret) {
+                Ok(()) => {
+                    saved += 1;
+                    self.unsaved_ssh.remove(&id);
+                }
+                Err(e) => failed.push(format!("{} (SSH): {e}", c.name)),
+            }
+        }
+        (saved, failed)
     }
 
     /// A settings file from before 0.6.0: the light or dark look chosen then stays.
@@ -1184,14 +1305,8 @@ mod password_tests {
         assert_eq!(failed, vec!["c: archivio non disponibile".to_string()]);
         assert!(!failed[0].contains("three"), "no password in messages");
         assert_eq!(s.connections[1].url, "mongodb://u@h/");
-        // what would be written: only the one that failed keeps its password
-        let mut copy = s.clone();
-        for c in &mut copy.connections {
-            if !(c.save_password && s.plain_fallback.contains(&c.id)) {
-                c.password.clear();
-            }
-        }
-        let text = serde_json::to_string(&copy).unwrap();
+        // what would be written: only the old one that failed keeps its password (until moved)
+        let text = s.disk_text().unwrap();
         assert!(!text.contains("one") && !text.contains("two") && text.contains("three"));
         // the worker gets the password back in the address
         assert_eq!(s.connections[1].for_connecting().url, "mongodb://u:two@h/");
@@ -1230,6 +1345,110 @@ mod password_tests {
         assert_eq!(again.migrate_passwords(|_, _| Ok(())), (0, vec![], false));
         crate::secrets::delete(id).unwrap();
         crate::secrets::delete(id + 1).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A password typed while the password store is locked (master password not given yet) or
+    /// failing never goes in connections.json: it waits in memory and is saved when the store
+    /// opens.
+    #[test]
+    fn locked_or_failing_store_never_writes_passwords_in_the_file() {
+        use crate::secrets::SecretError;
+        let mut s = Store::default();
+        let a = ConnectionConfig { id: 1, name: "a".into(), kind: DriverKind::Postgres, user: "u".into(), password: "Nuova-segreta-1".into(), save_password: true, ..Default::default() };
+        let mut b = ConnectionConfig { id: 2, name: "b".into(), kind: DriverKind::MySql, user: "u".into(), password: "Nuova-segreta-2".into(), save_password: true, ..Default::default() };
+        b.ssh = SshTunnel { enabled: true, host: "ssh.esempio.test".into(), user: "u".into(), secret: "Segreto-ssh-3".into(), ..Default::default() };
+        s.connections = vec![a.clone(), b.clone()];
+        assert_eq!(s.keep_password(&a, |_, _| Err(SecretError::Locked)), Err(SecretError::Locked));
+        assert!(s.keep_password(&b, |_, _| Err(SecretError::Failed("portachiavi non disponibile".into()))).is_err());
+        assert_eq!(s.keep_ssh_secret(&b, |_, _| Err(SecretError::Locked)), Err(SecretError::Locked));
+        let text = s.disk_text().unwrap();
+        assert!(!text.contains("Nuova-segreta") && !text.contains("Segreto-ssh"), "{text}");
+        // still there for this session
+        assert_eq!(s.connections[0].password, "Nuova-segreta-1");
+        // the store opens (master password given): they all go there
+        let (mut pw, mut ssh) = (std::collections::HashMap::new(), std::collections::HashMap::new());
+        let (saved, failed) = s.flush_unsaved(
+            |id, p| {
+                pw.insert(id, p.to_string());
+                Ok(())
+            },
+            |id, p| {
+                ssh.insert(id, p.to_string());
+                Ok(())
+            },
+        );
+        assert_eq!((saved, failed), (3, vec![]));
+        assert_eq!(pw.get(&1).map(String::as_str), Some("Nuova-segreta-1"));
+        assert_eq!(pw.get(&2).map(String::as_str), Some("Nuova-segreta-2"));
+        assert_eq!(ssh.get(&2).map(String::as_str), Some("Segreto-ssh-3"));
+        assert!(s.unsaved_pw.is_empty() && s.unsaved_ssh.is_empty());
+        assert_eq!(s.flush_unsaved(|_, _| panic!("nothing left"), |_, _| panic!("nothing left")), (0, vec![]));
+        // saved fine the first time: nothing waits
+        assert!(s.keep_password(&a, |_, _| Ok(())).is_ok() && s.unsaved_pw.is_empty());
+    }
+
+    /// Clear passwords left in connections.json by older versions: not lost while the store is
+    /// locked, gone from the file once they are moved. A password changed in the meantime
+    /// replaces the old clear copy right away.
+    #[test]
+    fn old_clear_passwords_leave_the_file_once_moved() {
+        use crate::secrets::SecretError;
+        let mut s = Store::default();
+        s.connections = vec![
+            ConnectionConfig { id: 5, name: "vecchia".into(), kind: DriverKind::Postgres, user: "u".into(), password: "Vecchia-in-chiaro".into(), save_password: true, ..Default::default() },
+            ConnectionConfig { id: 6, name: "cambiata".into(), kind: DriverKind::MySql, user: "u".into(), password: "Altra-in-chiaro".into(), save_password: true, ..Default::default() },
+        ];
+        let (moved, failed, changed) = s.migrate_passwords(|_, _| Err(SecretError::Locked.to_string()));
+        assert_eq!((moved, failed.len(), changed), (0, 2, true));
+        let text = s.disk_text().unwrap();
+        assert!(text.contains("Vecchia-in-chiaro") && text.contains("Altra-in-chiaro"), "not lost while locked");
+        // the second one gets a new password while still locked: no clear copy any more
+        s.connections[1].password = "Cambiata-adesso".into();
+        let changed = s.connections[1].clone();
+        assert!(s.keep_password(&changed, |_, _| Err(SecretError::Locked)).is_err());
+        let text = s.disk_text().unwrap();
+        assert!(text.contains("Vecchia-in-chiaro") && !text.contains("Altra-in-chiaro") && !text.contains("Cambiata-adesso"), "{text}");
+        // unlocked: moved, and the file has no password left
+        let mut kept = Vec::new();
+        let (saved, _) = s.flush_unsaved(
+            |id, p| {
+                kept.push((id, p.to_string()));
+                Ok(())
+            },
+            |_, _| Ok(()),
+        );
+        assert_eq!(saved, 2);
+        assert_eq!(kept, vec![(5, "Vecchia-in-chiaro".to_string()), (6, "Cambiata-adesso".to_string())]);
+        let text = s.disk_text().unwrap();
+        assert!(!text.contains("in-chiaro") && !text.contains("Cambiata"), "{text}");
+    }
+
+    /// connections.json is replaced in one step and, on macOS/Linux, only the user can read it
+    /// (also when the old file was readable by others).
+    #[test]
+    fn settings_file_is_private() {
+        let dir = std::env::temp_dir().join(format!("dbnova-settings-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("connections.json");
+        std::fs::write(&f, "{}").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let mut s = Store::default();
+        s.connections.push(ConnectionConfig { id: 1, name: "a".into(), kind: DriverKind::Postgres, password: "Mai-nel-file".into(), save_password: true, ..Default::default() });
+        s.save_to(&f).unwrap();
+        let text = std::fs::read_to_string(&f).unwrap();
+        assert!(text.contains("\"name\": \"a\"") && !text.contains("Mai-nel-file"));
+        assert!(!dir.join("connections.json.tmp").exists(), "the temporary file is renamed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

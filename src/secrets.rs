@@ -294,14 +294,18 @@ fn to_key(bytes: &[u8]) -> Result<[u8; crypt::KEY_LEN], SecretError> {
     bytes.try_into().map_err(|_| SecretError::Failed("chiave non valida".into()))
 }
 
-/// Writes a file only the user can read (0600 on macOS/Linux), replacing it in one step.
-#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Writes a file only the user can read (0600 on macOS/Linux), replacing it in one step: first
+/// "<name>.tmp", then renamed over the old one (a crash mid-write can't leave half a file).
+/// Used for the password files and for the app's own files (connections.json, session.json,
+/// snippets.json).
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
-    let tmp = path.with_extension("tmp");
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]

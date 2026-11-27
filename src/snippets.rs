@@ -171,7 +171,8 @@ impl Library {
         }
         let f = File { version: 1, snippets: self.snippets.clone() };
         if let Ok(text) = serde_json::to_string_pretty(&f) {
-            if let Err(e) = std::fs::write(Self::path(), text) {
+            // readable only by the user (0600 on macOS/Linux), replaced in one step
+            if let Err(e) = crate::secrets::write_private(&Self::path(), text.as_bytes()) {
                 crate::applog::write(&format!("Snippet: salvataggio non riuscito: {e}"));
             }
         }
