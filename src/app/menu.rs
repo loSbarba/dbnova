@@ -254,6 +254,37 @@ impl App {
         });
     }
 
+    /// Files from the command line (also those of a later start, see `instance.rs`): a script
+    /// in an editor (the tab already showing it, if any), a .dbnova file in the import window.
+    pub(super) fn open_paths(&mut self, ctx: &egui::Context, files: Vec<PathBuf>) {
+        for p in files {
+            let dbnova = p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("dbnova"));
+            crate::applog::write(&format!("Apro il file ricevuto all'avvio ({})", if dbnova { "connessioni .dbnova" } else { "script" }));
+            if dbnova {
+                self.import_conn_path(ctx, p);
+            } else if let Some(i) = self.tabs.iter().position(|t| t.file.as_ref().is_some_and(|f| crate::platform::same_file(f, &p))) {
+                self.active_tab = i;
+            } else if p.is_file() {
+                self.open_file(p);
+            } else {
+                self.toast(ctx, "Il file non si può aprire", false);
+                self.value_view = Some(("Apri file".into(), format!("Il file non esiste o non si può leggere:\n{}", p.display())));
+            }
+        }
+    }
+
+    /// A later start asked for this window: un-minimized and in front.
+    pub(super) fn raise_window(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        #[cfg(target_os = "windows")]
+        if crate::instance::raise_window(frame) {
+            return;
+        }
+        let _ = frame;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
     pub(super) fn open_file(&mut self, p: PathBuf) {
         self.open_file_for(p, None);
     }

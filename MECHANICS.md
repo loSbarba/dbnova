@@ -21,6 +21,28 @@ si ispira a DBeaver Community.
   - con `--launcher.suppressErrors` gli errori di avvio vanno su stderr invece che in una finestra;
   - `--launcher.library <percorso>` e `-protect <valore>` sono accettate e ignorate; tutto quello che segue `-vmargs` era
     destinato a una macchina virtuale Java ed è ignorato.
+- File da aprire: gli argomenti della riga di comando (non del `.ini`) che finiscono in `.sql` o
+  `.dbnova` si aprono all'avvio, dopo le schede ripristinate: lo script in un editor (la scheda
+  che lo mostra già, se c'è), il `.dbnova` nella finestra di File > Importa connessioni.
+- Una sola istanza per cartella dati (`src/instance.rs`): un secondo avvio sulla stessa cartella
+  dati effettiva (quella di `DBNOVA_DATA_DIR`, se c'è) passa la richiesta all'istanza aperta, che
+  porta la finestra in primo piano (anche ridotta a icona) e apre i file ricevuti, poi esce. Con
+  un'altra cartella dati (anteprima, test) parte un'istanza separata; gli avvii con
+  `--screenshot` non partecipano. Il nome del canale è un hash della cartella (canonica, senza
+  distinguere maiuscole su Windows e macOS) e dell'utente.
+  - Windows: named pipe `\\.\pipe\dbnova-<hash>` creata con `FILE_FLAG_FIRST_PIPE_INSTANCE`, DACL
+    con il solo SID dell'utente, client remoti rifiutati; ciascun lato controlla l'utente del
+    processo all'altro capo, e il client chiama `AllowSetForegroundWindow` per l'istanza aperta.
+  - macOS / Linux: socket Unix (0600) in `$XDG_RUNTIME_DIR` o nella cartella temporanea
+    dell'utente, con controllo dell'utente all'altro capo (`SO_PEERCRED` / `getpeereid`). Il file
+    del socket rimasto da un crash viene tolto solo da chi tiene il `flock` del file `.lock`
+    accanto (il sistema lo rilascia quando il processo finisce, comunque finisca).
+  - Richiesta: una riga JSON `{"v":1,"files":[…]}` con percorsi assoluti; risposta `ok`, oppure
+    `closing` se l'istanza aperta sta uscendo (da `on_exit`): il nuovo avvio riprova finché
+    quella non è terminata (al massimo 15 s) e poi parte lui. Così anche l'aggiornamento
+    automatico funziona: l'app si chiude, l'installer sostituisce l'eseguibile e lo riavvia.
+  - Se il canale non si può usare (per esempio il nome è già preso da un altro utente) Dbnova
+    parte comunque, senza controllo, e lo scrive nel log.
 
 ## Impostazioni predefinite delle connessioni
 | Database | Modello dell'indirizzo | Porta | Utente | Database |

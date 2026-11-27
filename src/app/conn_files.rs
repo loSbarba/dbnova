@@ -4,6 +4,11 @@ impl App {
     /// File > Importa connessioni: picks a .dbnova file and opens it (asking its password if it has one).
     pub(super) fn start_conn_import(&mut self, ctx: &egui::Context) {
         let Some(path) = rfd::FileDialog::new().set_title("Importa connessioni").add_filter("Connessioni Dbnova", &["dbnova", "json"]).pick_file() else { return };
+        self.import_conn_path(ctx, path);
+    }
+
+    /// Opens a .dbnova file for import (File > Importa connessioni, or a file given at start).
+    pub(super) fn import_conn_path(&mut self, ctx: &egui::Context, path: PathBuf) {
         let name = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
         let fail = |app: &mut Self, msg: String| {
             app.toast(ctx, "Il file non si può importare", false);

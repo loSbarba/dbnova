@@ -78,6 +78,13 @@ Le versioni pubblicate si scaricano da
   lettere accentate o con un commento; i commenti prima di CREATE restano al loro posto.
 - Le date di un certificato TLS scritte in modo anomalo non fanno più chiudere Dbnova quando si
   apre la finestra del certificato.
+- Dbnova non si apre più due volte: se lo avvii mentre è già aperto, torna in primo piano la
+  finestra che c'è (anche se era ridotta a icona) invece di aprirne una seconda. Prima le due
+  finestre salvavano le stesse connessioni, schede, snippet e cronologia e potevano cancellare
+  l'una le modifiche dell'altra. Uno script `.sql` o un file di connessioni `.dbnova` dati a Dbnova
+  all'avvio (su Windows con "Apri con" o trascinandoli sull'icona; su tutti i sistemi dalla riga
+  di comando) si aprono nella finestra già aperta: lo script in un nuovo editor, le connessioni
+  nella finestra di importazione.
 
 ## [0.8.1] - 2026-11-23
 

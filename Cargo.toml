@@ -63,10 +63,24 @@ openssl = { version = "0.10", features = ["vendored"] }
 # Only native code, no system packages. Linux uses an encrypted file instead (no dbus needed).
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
-# the SSH tunnel's local port: which process opened a connection to it (already built for others)
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper"] }
+# the SSH tunnel's local port: which process opened a connection to it (already built for others);
+# one Dbnova per data folder: named pipe, the user's SID, the window to the front
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# the window's handle, to bring it to the front from a second start (already built for eframe)
+raw-window-handle = "0.6"
 
-# the SSH tunnel's local port: is a connection to it one of Dbnova's own sockets
+# the SSH tunnel's local port: is a connection to it one of Dbnova's own sockets; one Dbnova per
+# data folder: flock and the user at the other end of the Unix socket
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

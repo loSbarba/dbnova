@@ -7,6 +7,8 @@
 //!   unless `-name <title>` is given;
 //! - `--launcher.suppressErrors` prints start-up errors instead of showing a dialog;
 //! - everything after `-vmargs` is meant for a Java VM and is ignored.
+//!
+//! `.sql` and `.dbnova` files given on the command line (not in the `.ini`) are opened.
 
 use std::path::PathBuf;
 
@@ -20,6 +22,8 @@ pub struct LaunchOptions {
     pub demo: Option<String>,
     /// Test aid: the window's starting size in points (`--size 900x560`).
     pub size: Option<[f32; 2]>,
+    /// `.sql` / `.dbnova` files to open (absolute paths).
+    pub files: Vec<PathBuf>,
 }
 
 fn exe_path() -> Option<PathBuf> {
@@ -71,6 +75,7 @@ pub fn parse() -> LaunchOptions {
             opts.ini_used = Some(p.clone());
         }
     }
+    let cli_files = crate::instance::files_from_args(cli.split(|a| a.eq_ignore_ascii_case("-vmargs")).next().unwrap_or_default());
     args.extend(cli);
 
     let mut i = 0;
@@ -101,6 +106,7 @@ pub fn parse() -> LaunchOptions {
         }
         i += 1;
     }
+    opts.files = cli_files;
     opts
 }
 

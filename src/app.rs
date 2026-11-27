@@ -455,6 +455,11 @@ pub struct App {
     frame_no: u64,
     shot_requested: bool,
     shot_done: Arc<AtomicBool>,
+    /// one Dbnova per data folder: the requests of later starts (None: screenshot runs, or the
+    /// channel couldn't be used)
+    instance: Option<crate::instance::Instance>,
+    /// frames left in which the window is asked again to come to the front (after un-minimizing)
+    raise: u8,
     about_open: bool,
     prefs_open: bool,
     /// the section shown in Preferenze (index in `PREF_SECTIONS`)
@@ -673,6 +678,25 @@ impl eframe::App for App {
         }
     }
 
+    /// Also runs while the window is minimized: a second start's request brings it back.
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let requests = self.instance.as_ref().map(|i| i.take()).unwrap_or_default();
+        if !requests.is_empty() {
+            for files in requests {
+                self.open_paths(ctx, files);
+            }
+            self.raise_window(ctx, frame);
+            self.raise = 3;
+        } else if self.raise > 0 && !ctx.input(|i| i.viewport().minimized.unwrap_or(false)) {
+            // the window manager may un-minimize after the first request: the focus once more
+            self.raise -= 1;
+            if self.raise == 0 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.follow_theme(&ctx);
@@ -763,6 +787,10 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        // a start from now on waits for this process to end (and then reads what is saved here)
+        if let Some(i) = &self.instance {
+            i.closing();
+        }
         self.store.save();
         if self.session_enabled {
             if self.store.restore_tabs {

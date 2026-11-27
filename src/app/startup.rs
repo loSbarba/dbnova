@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, title: String, screenshot: Option<PathBuf>, demo: Option<String>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, title: String, screenshot: Option<PathBuf>, demo: Option<String>, files: Vec<PathBuf>, instance: Option<crate::instance::Instance>) -> Self {
         // which graphics backend and card the window actually got (helps with driver problems)
         let gfx = match &cc.wgpu_render_state {
             Some(rs) => {
@@ -117,6 +117,8 @@ impl App {
             frame_no: 0,
             shot_requested: false,
             shot_done: Arc::new(AtomicBool::new(false)),
+            instance,
+            raise: 0,
             about_open: false,
             prefs_open: false,
             prefs_section: 0,
@@ -223,6 +225,12 @@ impl App {
             app.toggle_expand(&cc.egui_ctx, id, vec![], Some(true));
         }
         app.start_demo(&cc.egui_ctx, demo.as_deref().map(|d| d.trim_end_matches("-dark")));
+        // files from the command line, after the restored tabs (so theirs is the one in front)
+        app.open_paths(&cc.egui_ctx, files);
+        // from now on, later starts on this data folder reach this window
+        if let Some(i) = &app.instance {
+            i.attach(&cc.egui_ctx);
+        }
         app
     }
 

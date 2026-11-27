@@ -15,6 +15,7 @@ mod guard;
 mod highlight;
 mod history;
 mod icons;
+mod instance;
 mod launch;
 mod licenses;
 mod logos;
@@ -33,6 +34,16 @@ mod wizard;
 fn main() {
     applog::init();
     let opts = launch::parse();
+    // one Dbnova per data folder (screenshot runs only look, and run beside the open one)
+    let instance = if opts.screenshot.is_some() {
+        None
+    } else {
+        match instance::start(&model::app_dir(), &opts.files) {
+            instance::Start::Primary(i) => Some(i),
+            instance::Start::HandedOver => return,
+            instance::Start::Alone => None,
+        }
+    };
     let title = format!("{} {}", opts.name, env!("CARGO_PKG_VERSION"));
     let shot = opts.screenshot.clone();
 
@@ -65,7 +76,8 @@ fn main() {
     }
     let t = title.clone();
     let demo = opts.demo.clone();
-    let result = eframe::run_native(&title, native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, t, shot, demo)))));
+    let files = opts.files.clone();
+    let result = eframe::run_native(&title, native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, t, shot, demo, files, instance)))));
     if let Err(e) = result {
         applog::write(&format!("ERRORE: la finestra non si è potuta aprire (eframe::run_native): {e}"));
         launch::report_error(&opts, &format!("La finestra non si è potuta aprire: {e}"));

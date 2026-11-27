@@ -38,3 +38,11 @@ pub fn open(target: &str) -> Result<(), String> {
         msg
     })
 }
+
+/// Two paths name the same file (after resolving `..`, links and, on Windows, letter case).
+pub fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
