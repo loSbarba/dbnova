@@ -87,6 +87,7 @@ pub fn build(store: &Store, gfx: Option<&Gfx>, screen: &Screen, log: &str) -> St
     let own = store.connections.iter().filter(|c| c.query_timeout_secs.is_some()).count();
     line("Connessioni con un limite proprio", own.to_string());
     line("Controllo periodico delle connessioni", if store.keepalive { "sì, ogni 45 secondi".into() } else { "no".into() });
+    line("Aggiornamenti cercati all'avvio", yes(store.check_updates));
     line("Conferma istruzioni rischiose", yes(store.confirm_risky));
     line("Righe caricate per tabella / query", store.max_rows.to_string());
     line("Password salvate in", crate::secrets::backend_label().to_string());

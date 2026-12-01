@@ -152,7 +152,7 @@ Chi ha già Dbnova riceve l'aggiornamento dall'app: su Windows si installa da so
 
 ## Codice sorgente
 
-https://github.com/loSbarba/dbnova (licenza Apache-2.0)
+https://github.com/loSbarba/dbnova (licenza Apache-2.0) · [Code signing policy](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md)
 EOF
 }
 

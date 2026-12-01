@@ -929,6 +929,10 @@ pub struct Store {
     /// Check every ~45 s that idle open connections still answer (files before 0.6.1: on).
     #[serde(default = "yes")]
     pub keepalive: bool,
+    /// Look for a new version (latest.json on github.com) at every start; Aiuto > Cerca
+    /// aggiornamenti works either way (files before 0.8.4: on).
+    #[serde(default = "yes")]
+    pub check_updates: bool,
     pub max_rows: usize,
     pub next_id: u64,
     /// The query history of versions before 0.8.0: moved to history.db at the first start,
@@ -998,6 +1002,7 @@ impl Default for Store {
             query_timeout_secs: 0,
             cert_notice_seen: false,
             keepalive: true,
+            check_updates: true,
             max_rows: 0,
             next_id: 0,
             history: Vec::new(),

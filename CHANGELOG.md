@@ -10,6 +10,13 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Novità
+- Preferenze > Generale, "Controlla gli aggiornamenti all'avvio": attivo come prima; se lo spegni,
+  all'avvio Dbnova non fa nessuna richiesta a GitHub. Aiuto > Cerca aggiornamenti funziona sempre.
+  Anche l'ultima pagina dell'installer per Windows lo ricorda.
+- Aiuto > Informazioni ha il link "Code signing policy": come vengono firmati i file di Dbnova, chi
+  approva le firme e quali dati escono dal computer (solo il controllo degli aggiornamenti).
+
 ### Miglioramenti
 - Le versioni nuove ora si pubblicano e si scaricano da
   [github.com/loSbarba/dbnova/releases](https://github.com/loSbarba/dbnova/releases), lo stesso

@@ -517,6 +517,12 @@ mod tests {
         let s: Store = serde_json::from_str(r#"{"connections": [], "dark": true, "max_rows": 200}"#).unwrap();
         assert!(s.confirm_risky);
         assert!(s.restore_tabs);
+        // files from before 0.8.4 keep looking for updates at start, like new installations
+        assert!(s.check_updates);
+        assert!(Store::default().check_updates);
+        let off: Store = serde_json::from_str(r#"{"check_updates": false}"#).unwrap();
+        assert!(!off.check_updates);
+        assert!(serde_json::to_string(&off).unwrap().contains(r#""check_updates":false"#));
         assert_eq!(s.query_timeout_secs, 0);
         assert!(s.dark);
         assert!(Store::default().confirm_risky);

@@ -81,8 +81,9 @@ impl App {
         let check_mode = screenshot.is_some() || demo.is_some();
         // screenshot and demo runs neither restore nor write the person's saved tabs
         let session_enabled = !look_only;
-        // every system checks; Windows then installs, macOS and Linux open their download
-        if !check_mode {
+        // every system checks (unless turned off in Preferenze > Generale); Windows then installs,
+        // macOS and Linux open their download
+        if !check_mode && store.check_updates {
             update::check(upd_tx.clone(), cc.egui_ctx.clone(), false);
         }
         // the snippets (screenshot and demo runs never write their file)

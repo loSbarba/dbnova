@@ -65,7 +65,7 @@ Le versioni pubblicate si scaricano da **[loSbarba/dbnova-releases](https://gith
   - altre distribuzioni: scompatta `Dbnova-<versione>-linux-x86_64.tar.gz` e lancia `./install.sh`;
   - serve glibc 2.31 o successiva.
 
-Dopo la prima installazione Dbnova controlla gli aggiornamenti a ogni avvio (e da Aiuto > Cerca aggiornamenti):
+Dopo la prima installazione Dbnova controlla gli aggiornamenti a ogni avvio (si può disattivare in Preferenze > Generale > "Controlla gli aggiornamenti all'avvio") e da Aiuto > Cerca aggiornamenti:
 
 - su Windows si aggiorna da solo;
 - su macOS e Linux apre il download del file giusto.
@@ -83,7 +83,13 @@ Dopo la prima installazione Dbnova controlla gli aggiornamenti a ogni avvio (e d
   - Linux: file cifrato.
   Nei file di configurazione non sono mai in chiaro.
 - Il testo delle schede e la cronologia delle query sono salvati in chiaro. Le password nelle istruzioni come `CREATE USER … IDENTIFIED BY` vengono sostituite da `***`. Entrambe le funzioni si possono disattivare nelle Preferenze.
-- Oltre ai database che configuri, Dbnova si collega a Internet solo per controllare e scaricare gli aggiornamenti.
+- Oltre ai database che configuri, Dbnova si collega a Internet solo per controllare e scaricare gli aggiornamenti da github.com. Il controllo all'avvio si disattiva in Preferenze > Generale; i dettagli sono nella [Code signing policy](CODE_SIGNING.md#privacy).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Cosa viene firmato, chi approva le firme e quali dati escono dal computer: [Code signing policy](CODE_SIGNING.md). La richiesta a SignPath è in corso: finché non è approvata, l'installer per Windows non è firmato.
 
 ## Sviluppo
 

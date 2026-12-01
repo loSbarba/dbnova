@@ -258,6 +258,8 @@ expect "installazione per macOS" state_is \
 expect "installazione per Linux" state_is \
     '.releases[0].body | contains("sudo apt install ./dbnova_0.8.0_amd64.deb") and contains("Dbnova-0.8.0-linux-x86_64.tar.gz") and contains("./install.sh")' true
 expect "link al codice sorgente" state_is '.releases[0].body | contains("https://github.com/loSbarba/dbnova ")' true
+expect "link alla Code signing policy" state_is \
+    '.releases[0].body | contains("[Code signing policy](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md)")' true
 expect "le note in uscita (latest.json) sono solo la frase del tag" test "$(output_of notes)" = "Note della 0.8.0"
 expect "release_id in uscita" test "$(output_of release_id)" = 100
 expect "POST con tag_name e target_commitish" writes_keep_tag v0.8.0
@@ -341,7 +343,7 @@ expect "prepara riesce" succeeds
 expect "segnaposto nella descrizione" state_is \
     '.releases[0].body | contains("## Cosa cambia\n\n_Prova del workflow: CHANGELOG.md non ha ancora la sezione della versione 0.8.0._")' true
 expect "installazione e sorgente comunque presenti" state_is \
-    '.releases[0].body | contains("## Installazione") and contains("https://github.com/loSbarba/dbnova ")' true
+    '.releases[0].body | contains("## Installazione") and contains("https://github.com/loSbarba/dbnova ") and contains("[Code signing policy](")' true
 
 echo "prepara in prova con la sezione della versione: la usa"
 reset; as_trial

@@ -1,5 +1,6 @@
-; Windows installer for Dbnova (Inno Setup 6).
+﻿; Windows installer for Dbnova (Inno Setup 6).
 ; Build it with build-installer.ps1 in the app folder; the result goes to dist\.
+; Saved as UTF-8 with BOM, so Inno Setup reads the accented letters of [Messages] correctly.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -37,6 +38,13 @@ RestartApplications=no
 [Languages]
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+; last page: Dbnova looks for updates on github.com at every start (Preferenze > Generale turns it off)
+[Messages]
+italian.FinishedLabel=Installazione di [name] completata.%n%nL'applicazione può essere eseguita selezionando le relative icone.%n%nAll'avvio Dbnova controlla su github.com se c'è una versione nuova: puoi disattivarlo in Preferenze > Generale.
+italian.FinishedLabelNoIcons=Installazione di [name] completata.%n%nAll'avvio Dbnova controlla su github.com se c'è una versione nuova: puoi disattivarlo in Preferenze > Generale.
+english.FinishedLabel=Setup has finished installing [name] on your computer. The application may be launched by selecting the installed shortcuts.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferenze > Generale.
+english.FinishedLabelNoIcons=Setup has finished installing [name] on your computer.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferenze > Generale.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
