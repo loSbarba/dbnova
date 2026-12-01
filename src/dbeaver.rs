@@ -514,7 +514,7 @@ mod tests {
             "configuration": { "host": "localhost", "port": "5432", "database": "app",
               "handlers": { "ssh_tunnel": { "type": "TUNNEL", "enabled": true, "save-password": true,
                 "properties": { "host": "bastion.example", "port": 2222, "authType": "PUBLIC_KEY",
-                  "keyPath": "C:/Users/u/.ssh/id_ed25519", "implementation": "sshj" } } } } },
+                  "keyPath": "C:/Users/utente/.ssh/id_ed25519", "implementation": "sshj" } } } } },
           "my-ssh": { "provider": "mysql", "driver": "mysql8", "name": "Con utente",
             "configuration": { "host": "10.0.0.5", "port": "3306",
               "handlers": { "ssh_tunnel": { "enabled": "true",
@@ -532,7 +532,7 @@ mod tests {
         let c = by_name(&p, "Via bastion").conn.clone().unwrap();
         assert!(c.ssh.enabled && c.uses_tunnel());
         assert_eq!((c.ssh.host.as_str(), c.ssh.port, c.ssh.auth), ("bastion.example", 2222, crate::model::SshAuth::Key));
-        assert_eq!(c.ssh.key_path, "C:/Users/u/.ssh/id_ed25519");
+        assert_eq!(c.ssh.key_path, "C:/Users/utente/.ssh/id_ed25519");
         assert!(c.ssh.secret.is_empty() && c.ssh.host_key.is_none(), "no secrets, the key is confirmed at the first connection");
         assert!(by_name(&p, "Via bastion").notes.iter().any(|n| n.contains("utente SSH")), "user missing: noted");
         let c = by_name(&p, "Con utente").conn.clone().unwrap();

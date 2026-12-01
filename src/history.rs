@@ -701,11 +701,11 @@ mod tests {
         let cases = [
             ("SET PASSWORD FOR 'app'@'%' = 'Segreta1'", "SET PASSWORD FOR 'app'@'%' = '***'"),
             ("set password for app = 'Segreta1'", "set password for app = '***'"),
-            ("ALTER LOGIN app WITH PASSWORD='Nuova1' OLD_PASSWORD='Vecchia1'", "ALTER LOGIN app WITH PASSWORD='***' OLD_PASSWORD='***'"),
+            ("ALTER LOGIN app WITH PASSWORD='Nuova1' OLD_PASSWORD='Vecchia1'", "ALTER LOGIN app WITH PASSWORD='***' OLD_PASSWORD='***'"), // controllo-pubblico:ok
             ("ALTER USER 'u'@'%' IDENTIFIED BY 'Nuova2' REPLACE 'Vecchia2'", "ALTER USER 'u'@'%' IDENTIFIED BY '***' REPLACE '***'"),
-            ("CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='Rep1'", "CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='***'"),
+            ("CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='Rep1'", "CHANGE REPLICATION SOURCE TO SOURCE_HOST='db', SOURCE_PASSWORD='***'"), // controllo-pubblico:ok
             ("CHANGE MASTER TO MASTER_PASSWORD = 'Rep2'", "CHANGE MASTER TO MASTER_PASSWORD = '***'"),
-            ("SELECT dblink_connect('host=db.example.test user=u password=Conn1')", "SELECT dblink_connect('host=db.example.test user=u password=***')"),
+            ("SELECT dblink_connect('host=db.example.test user=u password=Conn1')", "SELECT dblink_connect('host=db.example.test user=u password=***')"), // controllo-pubblico:ok
             ("CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'h', password 'Fdw1')", "CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'h', password '***')"),
         ];
         for (sql, want) in cases {

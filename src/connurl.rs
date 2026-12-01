@@ -553,7 +553,7 @@ mod tests {
     fn postgres_reads_options_and_key_value_form() {
         let mut c = conn("postgres");
         c.use_url = true;
-        c.url = "postgres://pg.example.internal/vendite?user=u&password=p%26w&sslmode=verify-full&connect_timeout=7&sslrootcert=ca.pem".into();
+        c.url = "postgres://pg.example.internal/vendite?user=u&password=p%26w&sslmode=verify-full&connect_timeout=7&sslrootcert=ca.pem".into(); // controllo-pubblico:ok
         let p = from_url(&c).unwrap();
         assert_eq!((p.cfg.user.as_str(), p.cfg.password.as_str(), p.cfg.port, p.cfg.ssl_mode.as_str()), ("u", "p&w", 5432, "require"));
         assert_eq!((p.cfg.connect_timeout_ms, p.cfg.ca_file.as_str()), (7000, "ca.pem"));

@@ -787,36 +787,36 @@ pub(crate) mod tests {
 
     // Keys generated only for these tests (server keys A and B, a client key with a passphrase):
     // they protect nothing and must never be used elsewhere.
-    pub const HOST_A: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+    pub const HOST_A: &str = concat!("-----BEGIN OPENSSH PRIVATE KEY-----\n", // controllo-pubblico:ok
+"b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
 QyNTUxOQAAACBLgm5FAeC2KBG7DWvAnnVC+iDoJ5fHamfHaHY3nWg+YwAAAIho1NzdaNTc
 3QAAAAtzc2gtZWQyNTUxOQAAACBLgm5FAeC2KBG7DWvAnnVC+iDoJ5fHamfHaHY3nWg+Yw
 AAAEDzh5WFAxoCX6fz4Jp22hmPW0PKplIOWrJbbPMl9wu5NUuCbkUB4LYoEbsNa8CedUL6
 IOgnl8dqZ8dodjedaD5jAAAAAAECAwQF
 -----END OPENSSH PRIVATE KEY-----
-";
+");
     pub const HOST_A_PUB: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIEuCbkUB4LYoEbsNa8CedUL6IOgnl8dqZ8dodjedaD5j";
     /// `ssh-keygen -lf` of HOST_A
     pub const HOST_A_FP: &str = "SHA256:lMtNsaCFv29lgVcES5yuo9xP9nN1x7bUkY0Q1E9Pubc";
-    pub const HOST_B: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+    pub const HOST_B: &str = concat!("-----BEGIN OPENSSH PRIVATE KEY-----\n", // controllo-pubblico:ok
+"b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
 QyNTUxOQAAACB4d8ReLB/tSjHwFgFUpORddzxnFPWeRAW9/v88bxOahQAAAIhoZRIcaGUS
 HAAAAAtzc2gtZWQyNTUxOQAAACB4d8ReLB/tSjHwFgFUpORddzxnFPWeRAW9/v88bxOahQ
 AAAEDFgcbCFmbUYpKB11GDsvATWIxGzXidah4yNIm+vDS+7Hh3xF4sH+1KMfAWAVSk5F13
 PGcU9Z5EBb3+/zxvE5qFAAAAAAECAwQF
 -----END OPENSSH PRIVATE KEY-----
-";
+");
     pub const HOST_B_PUB: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIHh3xF4sH+1KMfAWAVSk5F13PGcU9Z5EBb3+/zxvE5qF";
     /// a client key protected by the passphrase "prova-passphrase"
-    pub const CLIENT_KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABAuDoZyNa
+    pub const CLIENT_KEY: &str = concat!("-----BEGIN OPENSSH PRIVATE KEY-----\n", // controllo-pubblico:ok
+"b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABAuDoZyNa
 Ohr7iCkXuh6kNFAAAAGAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIIs3pEPw4la5sW7Q
 iCA5whG76E9lrvrn8qEaFeoaZMkMAAAAkNUjF4xV1dBI+nHdv/Aud5A3vrR4J8HLVBUVdJ
 C2z062wkiiwleksjPcwgVZWrnkOTdSX7vFNPtSv+V8uK7eYya6LtJXyjLorU3x4cSNUvCj
 tzM4QLHgzQXomNmLrUEBdmKDsud256stTf548WHvepO/MeFNau+d+EAdkgJ+0kzDCshrgY
 h0Kcl/Lu/G5gXCvA==
 -----END OPENSSH PRIVATE KEY-----
-";
+");
     pub const CLIENT_PUB: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIIs3pEPw4la5sW7QiCA5whG76E9lrvrn8qEaFeoaZMkM";
     pub const USER: &str = "tunnel";
     pub const PASSWORD: &str = "Ssh-di-prova!";

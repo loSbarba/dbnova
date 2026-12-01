@@ -399,7 +399,7 @@ fn ipv4_at(s: &str) -> Option<(String, usize)> {
     Some((s[..i].to_string(), i))
 }
 
-/// `C:\Users\anna\…`, `/home/anna/…`, `/Users/anna/…` → the folder's name becomes `<utente>`,
+/// `C:\Users\anna\…`, `/home/anna/…`, `/Users/anna/…` → the folder's name becomes `<utente>`, (controllo-pubblico:ok)
 /// whoever's it is.
 fn home_segments(text: &str) -> String {
     let mut out = text.to_string();
@@ -410,7 +410,7 @@ fn home_segments(text: &str) -> String {
             let Some(n) = lower[from..].find(marker) else { break };
             let start = from + n + marker.len();
             // the name ends at the next folder separator ("Giulia Bianchi\Desktop": spaces are
-            // allowed), or at the first space when no folder follows ("C:\Users\anna e poi")
+            // allowed), or at the first space when no folder follows ("C:\Users\anna e poi") (controllo-pubblico:ok)
             let hard = out[start..].find(['"', '\'', '\n', ';', ',', ')', ':', '<', '>']).map(|e| start + e).unwrap_or(out.len());
             let sep = out[start..hard].find(['\\', '/']).map(|e| start + e);
             let end = match sep {
@@ -532,11 +532,11 @@ mod tests {
     fn password_settings_never_pass() {
         let store = sample_store();
         let mut a = anon(&store);
-        let ado = clean(&mut a, "Server=db1.acme.local;User Id=mario.rossi;Password=Tr0ppo;Encrypt=true");
+        let ado = clean(&mut a, "Server=db1.acme.local;User Id=mario.rossi;Password=Tr0ppo;Encrypt=true"); // controllo-pubblico:ok
         assert_eq!(ado, "Server=<host-1>;User Id=<utente>;Password=***;Encrypt=true");
         let pg = clean(&mut a, "host=db1.acme.local user=mario.rossi password='a b' dbname=vendite");
         assert_eq!(pg, "host=<host-1> user=<utente> password='***' dbname=<database-1>");
-        let pwd = clean(&mut a, "Driver={x};Pwd=abc;Token=t0k;ApiKey=k3y;PASSPHRASE=frase");
+        let pwd = clean(&mut a, "Driver={x};Pwd=abc;Token=t0k;ApiKey=k3y;PASSPHRASE=frase"); // controllo-pubblico:ok
         assert!(!["abc", "t0k", "k3y", "frase"].iter().any(|s| pwd.contains(s)), "{pwd}");
     }
 
@@ -545,7 +545,7 @@ mod tests {
         let store = sample_store();
         let mut a = anon(&store);
         assert_eq!(clean(&mut a, r"aperto C:\Users\utente\AppData\Roaming\dbnova\x.json"), r"aperto C:\Users\<utente>\AppData\Roaming\dbnova\x.json");
-        assert_eq!(clean(&mut a, r"C:\Users\Giulia Bianchi\Desktop\a.sql"), r"C:\Users\<utente>\Desktop\a.sql");
+        assert_eq!(clean(&mut a, r"C:\Users\Giulia Bianchi\Desktop\a.sql"), r"C:\Users\<utente>\Desktop\a.sql"); // controllo-pubblico:ok
         assert_eq!(clean(&mut a, "/home/marco/.local/share/dbnova/dbnova.log"), "/home/<utente>/.local/share/dbnova/dbnova.log");
         assert_eq!(clean(&mut a, "/Users/marco/Library"), "/Users/<utente>/Library");
         assert_eq!(clean(&mut a, r"C:\Users\Public\x"), r"C:\Users\Public\x");

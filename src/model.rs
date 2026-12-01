@@ -1590,7 +1590,7 @@ mod password_tests {
     #[test]
     fn postgres_passwords_in_query_and_key_value_strings() {
         let cases = [
-            ("postgresql://app@db.example.test/x?password=S3gr%26ta&sslmode=require", "postgresql://app@db.example.test/x?sslmode=require", "S3gr&ta"),
+            ("postgresql://app@db.example.test/x?password=S3gr%26ta&sslmode=require", "postgresql://app@db.example.test/x?sslmode=require", "S3gr&ta"), // controllo-pubblico:ok
             ("postgresql://db.example.test/x?user=app&password=pw", "postgresql://db.example.test/x?user=app", "pw"),
             ("host=db.example.test user=app password='a b\\'c\\\\d' dbname=x", "host=db.example.test user=app dbname=x", "a b'c\\d"),
             ("host=db.example.test password = semplice", "host=db.example.test", "semplice"),

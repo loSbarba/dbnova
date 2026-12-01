@@ -319,10 +319,10 @@ mod tests {
     fn without_passwords_no_password_in_addresses_either() {
         let url = |id, u: &str| ConnectionConfig { id, name: format!("c{id}"), kind: DriverKind::Postgres, use_url: true, url: u.into(), ..Default::default() };
         let conns = vec![
-            url(1, "postgresql://app@db.example.test/x?password=Uno-1&sslmode=require&sslpassword=Chiave-1"),
-            url(2, "host=db.example.test user=app password='Due 2' sslpassword=Chiave-2 dbname=x"),
-            url(3, "postgresql://db.example.test/x?user=app&PassWord=Tre-3#frammento"),
-            url(4, "Server=db.example.test;User Id=sa;Password=Quattro-4;Encrypt=true"),
+            url(1, "postgresql://app@db.example.test/x?password=Uno-1&sslmode=require&sslpassword=Chiave-1"), // controllo-pubblico:ok
+            url(2, "host=db.example.test user=app password='Due 2' sslpassword=Chiave-2 dbname=x"), // controllo-pubblico:ok
+            url(3, "postgresql://db.example.test/x?user=app&PassWord=Tre-3#frammento"), // controllo-pubblico:ok
+            url(4, "Server=db.example.test;User Id=sa;Password=Quattro-4;Encrypt=true"), // controllo-pubblico:ok
         ];
         let text = export(&[], &conns, &[], None, 1000).unwrap();
         for s in ["Uno-1", "Due 2", "Tre-3", "Quattro-4", "Chiave-1", "Chiave-2"] {
@@ -337,7 +337,7 @@ mod tests {
         let text = export(&[], &conns, &[], Some("pw-del-file"), 1000).unwrap();
         let b = read(&text, Some("pw-del-file")).unwrap();
         assert_eq!(b.connections[1].password, "Due 2");
-        assert_eq!(b.connections[1].url, "host=db.example.test user=app sslpassword=Chiave-2 dbname=x");
+        assert_eq!(b.connections[1].url, "host=db.example.test user=app sslpassword=Chiave-2 dbname=x"); // controllo-pubblico:ok
     }
 
     #[test]
