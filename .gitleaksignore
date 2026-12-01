@@ -3,9 +3,11 @@
 61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:738
 61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:749
 61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:759
-# commento di documentazione ("password: ChaCha20-Poly1305 …")
+# commento di documentazione in cima a src/crypt.rs
 61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/crypt.rs:generic-api-key:2
 # password finte del test locked_or_failing_store_never_writes_passwords_in_the_file
 274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1358
 274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1359
 274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1368
+# questo file, nel commit che l'ha creato (il commento qui sopra citava il testo segnalato)
+1c87914110d449a24d4bf464b675bd631b02870a:.gitleaksignore:generic-api-key:6
