@@ -12,6 +12,9 @@
 #   verifica-latest FILE DIR VERSIONE [ELENCO]
 #                                    controlla latest.json: chiavi, url, file della release (ELENCO, un nome
 #                                    per riga; se manca, i file in DIR) e sha256 dei file in DIR
+#   scarica DIR DESCRIZIONE          (ponte temporaneo) file e descrizione della release RELEASE_ID in DIR
+#   specchio DIR DESCRIZIONE         (ponte temporaneo) pubblica gli stessi file su RELEASES_REPO, il secondo
+#                                    repository, con un latest.json che punta ai suoi file
 #
 # Variabili: GH_TOKEN (il GITHUB_TOKEN del workflow), RELEASES_REPO (il repository delle release,
 # predefinito GITHUB_REPOSITORY, poi loSbarba/dbnova) e quelle di GitHub Actions. Il token non viene mai stampato.
@@ -161,9 +164,10 @@ default_branch() {
     printf '%s' "$b"
 }
 
-# Se il tag non esiste ancora nel repository (le prove), nasce solo alla pubblicazione: finché
-# la release è draft, un POST o PATCH senza tag_name fa perdere a GitHub il nome del tag
-# (diventa "untagged-..."). Per questo ogni POST e PATCH sulla release manda sempre tag_name e target_commitish.
+# Se il tag non esiste ancora nel repository (le prove, il repository di "specchio"), nasce solo
+# alla pubblicazione: finché la release è draft, un POST o PATCH senza tag_name fa perdere a
+# GitHub il nome del tag (diventa "untagged-..."). Per questo ogni POST e PATCH sulla release
+# manda sempre tag_name e target_commitish.
 release_fields() {   # release_fields TAG RAMO [JSON-ALTRI-CAMPI]
     local extra=${3:-}
     [ -n "$extra" ] || extra='{}'
@@ -227,6 +231,21 @@ cmd_prepara() {
     echo "Descrizione della release:"
     printf '%s\n' "$body"
 
+    draft_release "$tag" "$name" "$body"
+
+    output version "$version"
+    output tag "$tag"
+    output prova "$prova"
+    output release_id "$DRAFT_ID"
+    output notes "$notes"
+    summary "### Release draft $tag su $REPO" "" "- titolo: $name" "- prova: $prova" "" \
+        "#### Note (popup di aggiornamento)" "" '```' "$notes" '```' "" "#### Descrizione della release" "" "$body"
+}
+
+# draft_release TAG TITOLO DESCRIZIONE: trova o crea su $REPO la release draft TAG con quel titolo
+# e quella descrizione e mette il suo id in DRAFT_ID; si ferma se TAG è già pubblicata.
+draft_release() {
+    local tag=$1 name=$2 body=$3
     local rels published id branch old_tag saved
     branch=$(default_branch) || die "Non riesco a leggere il ramo principale di $REPO (controlla il token e i permessi del job)"
     rels=$(list_releases) || die "Non riesco a leggere le release di $REPO (controlla il token e i permessi del job)"
@@ -260,14 +279,7 @@ cmd_prepara() {
     fi
     [ "$(jq -r .tag_name <<<"$saved")" = "$tag" ] \
         || die "La release draft $id ha tag $(jq -r .tag_name <<<"$saved") invece di $tag dopo il salvataggio"
-
-    output version "$version"
-    output tag "$tag"
-    output prova "$prova"
-    output release_id "$id"
-    output notes "$notes"
-    summary "### Release draft $tag su $REPO" "" "- titolo: $name" "- prova: $prova" "" \
-        "#### Note (popup di aggiornamento)" "" '```' "$notes" '```' "" "#### Descrizione della release" "" "$body"
+    DRAFT_ID=$id
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -388,11 +400,37 @@ cmd_verifica_latest() {
     echo "latest.json verificato: chiavi, url, file della release e sha256 corrispondono"
 }
 
+# download_assets RELEASE-JSON DIR VERSIONE: scarica in DIR i quattro file della versione dalla
+# release (JSON dell'API), controllando stato, dimensione e sha256 calcolato da GitHub; il numero
+# di problemi va in ASSET_ERRORS (i messaggi su stderr)
+download_assets() {
+    local rel=$1 dir=$2 v=$3 f id state size digest
+    ASSET_ERRORS=0
+    for f in $(expected_files "$v"); do
+        id=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .id' <<<"$rel")
+        [ -n "$id" ] || { echo "::error::Nella release manca $f" >&2; ASSET_ERRORS=$((ASSET_ERRORS + 1)); continue; }
+        state=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .state' <<<"$rel")
+        size=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .size' <<<"$rel")
+        digest=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .digest // empty' <<<"$rel")
+        [ "$state" = uploaded ] || { echo "::error::$f non è caricato del tutto (stato $state)" >&2; ASSET_ERRORS=$((ASSET_ERRORS + 1)); continue; }
+        echo "Scarico $f..."
+        curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+            -o "$dir/$f" "$API/releases/assets/$id" || die "Non riesco a scaricare $f dalla release"
+        [ "$(wc -c < "$dir/$f" | tr -d ' ')" = "$size" ] || { echo "::error::$f scaricato con dimensione diversa" >&2; ASSET_ERRORS=$((ASSET_ERRORS + 1)); }
+        # GitHub calcola lo sha256 di ogni file caricato: deve essere uguale a quello del file scaricato
+        if [ -n "$digest" ]; then
+            [ "$digest" = "sha256:$(sha "$dir/$f")" ] || { echo "::error::$f: lo sha256 di GitHub ($digest) non corrisponde al file scaricato" >&2; ASSET_ERRORS=$((ASSET_ERRORS + 1)); }
+        else
+            echo "::warning::GitHub non indica lo sha256 di $f: uso quello del file scaricato"
+        fi
+    done
+}
+
 # ---------------------------------------------------------------------------------------------
 cmd_pubblica() {
     need_tools
     : "${VERSION:?}" "${TAG:?}" "${PROVA:?}" "${RELEASE_ID:?}" "${NOTES:?}"
-    local work out rel rels f id state size digest name errors=0
+    local work out rel rels id name errors=0
     work=$(mktemp -d)
     out=$(mktemp -d)
 
@@ -425,24 +463,8 @@ cmd_pubblica() {
         expected_files "$VERSION" | grep -qxF -- "$name" || { echo "::error::File inatteso nella release: $name" >&2; errors=$((errors + 1)); }
     done < "$out/nomi.txt"
 
-    for f in $(expected_files "$VERSION"); do
-        id=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .id' <<<"$rel")
-        [ -n "$id" ] || { echo "::error::Nella release manca $f" >&2; errors=$((errors + 1)); continue; }
-        state=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .state' <<<"$rel")
-        size=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .size' <<<"$rel")
-        digest=$(jq -r --arg n "$f" '.assets[] | select(.name == $n) | .digest // empty' <<<"$rel")
-        [ "$state" = uploaded ] || { echo "::error::$f non è caricato del tutto (stato $state)" >&2; errors=$((errors + 1)); continue; }
-        echo "Scarico $f..."
-        curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
-            -o "$work/$f" "$API/releases/assets/$id" || die "Non riesco a scaricare $f dalla release"
-        [ "$(wc -c < "$work/$f" | tr -d ' ')" = "$size" ] || { echo "::error::$f scaricato con dimensione diversa" >&2; errors=$((errors + 1)); }
-        # GitHub calcola lo sha256 di ogni file caricato: deve essere uguale a quello del file scaricato
-        if [ -n "$digest" ]; then
-            [ "$digest" = "sha256:$(sha "$work/$f")" ] || { echo "::error::$f: lo sha256 di GitHub ($digest) non corrisponde al file scaricato" >&2; errors=$((errors + 1)); }
-        else
-            echo "::warning::GitHub non indica lo sha256 di $f: uso quello del file scaricato"
-        fi
-    done
+    download_assets "$rel" "$work" "$VERSION"
+    errors=$((errors + ASSET_ERRORS))
     [ "$errors" = 0 ] || die "La release $TAG non è completa o ha file sbagliati ($errors problemi): non pubblico"
 
     cmd_latest_json "$work" "$VERSION" > "$out/latest.json"
@@ -490,6 +512,56 @@ cmd_pubblica() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Ponte temporaneo verso un secondo repository (variabile MIRROR_REPO del workflow): "scarica"
+# prende i file e la descrizione della release di questo repository, "specchio" li pubblica
+# nell'altro con un latest.json che punta ai file di quel repository. Per toglierlo basta
+# cancellare la variabile; per eliminarlo, il job "specchio" del workflow e queste due funzioni.
+
+# scarica DIR DESCRIZIONE: i quattro file della release RELEASE_ID (pubblicata; draft nelle prove)
+# in DIR, la sua descrizione nel file DESCRIZIONE
+cmd_scarica() {
+    need_tools
+    local dir=${1:?manca la cartella} desc=${2:?manca il file della descrizione}
+    : "${VERSION:?}" "${TAG:?}" "${PROVA:?}" "${RELEASE_ID:?}"
+    local rel
+    rel=$(api GET "/releases/$RELEASE_ID") || die "Release $RELEASE_ID non trovata su $REPO"
+    [ "$(jq -r .tag_name <<<"$rel")" = "$TAG" ] || die "La release $RELEASE_ID su $REPO non è quella del tag $TAG"
+    if [ "$PROVA" != true ]; then
+        [ "$(jq -r .draft <<<"$rel")" = false ] || die "La release $TAG su $REPO non è ancora pubblicata: la copia parte solo dopo"
+    fi
+    mkdir -p "$dir"
+    download_assets "$rel" "$dir" "$VERSION"
+    [ "$ASSET_ERRORS" = 0 ] || die "La release $TAG su $REPO non ha i file giusti ($ASSET_ERRORS problemi): niente copia"
+    jq -r '.body // ""' <<<"$rel" | tr -d '\r' > "$desc"
+    [ -s "$desc" ] || die "La release $TAG su $REPO non ha descrizione"
+    echo "Scaricati da $REPO i file e la descrizione della release $TAG"
+}
+
+# specchio DIR DESCRIZIONE: su $REPO (il secondo repository) crea o riusa la draft TAG con quella
+# descrizione (più il rimando a MAIN_REPO, se c'è), carica i file di DIR e la pubblica come fa
+# "pubblica": latest.json verificato con gli url di $REPO; nelle prove resta draft
+cmd_specchio() {
+    need_tools
+    local dir=${1:?manca la cartella} desc=${2:?manca il file della descrizione}
+    : "${VERSION:?}" "${TAG:?}" "${PROVA:?}" "${NOTES:?}"
+    local f body files=()
+    for f in $(expected_files "$VERSION"); do
+        [ -f "$dir/$f" ] || die "Manca $f in $dir"
+        files+=("$dir/$f")
+    done
+    [ -s "$desc" ] || die "Manca la descrizione della release ($desc)"
+    body=$(tr -d '\r' < "$desc")
+    if [ -n "${MAIN_REPO:-}" ]; then
+        body=$(printf '%s\n\n## Versioni successive\n\nLe prossime versioni di Dbnova si scaricano da https://github.com/%s/releases: questa versione cerca già lì gli aggiornamenti.' "$body" "$MAIN_REPO")
+    fi
+    summary "### Copia della release $TAG su $REPO"
+    draft_release "$TAG" "$(release_name "$VERSION" "$PROVA")" "$body"
+    RELEASE_ID=$DRAFT_ID
+    cmd_carica "${files[@]}"
+    cmd_pubblica
+}
+
+# ---------------------------------------------------------------------------------------------
 # caricato con "source" (da rilascio-test.sh): solo le funzioni
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
     return 0
@@ -503,5 +575,7 @@ case "$cmd" in
     pubblica) cmd_pubblica "$@" ;;
     latest-json) cmd_latest_json "$@" ;;
     verifica-latest) cmd_verifica_latest "$@" ;;
-    *) die "Uso: $0 prepara | carica FILE... | pubblica | latest-json DIR VERSIONE | verifica-latest FILE DIR VERSIONE [ELENCO]" ;;
+    scarica) cmd_scarica "$@" ;;
+    specchio) cmd_specchio "$@" ;;
+    *) die "Uso: $0 prepara | carica FILE... | pubblica | latest-json DIR VERSIONE | verifica-latest FILE DIR VERSIONE [ELENCO] | scarica DIR DESCRIZIONE | specchio DIR DESCRIZIONE" ;;
 esac

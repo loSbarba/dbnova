@@ -15,6 +15,7 @@
 # Ordine: prepara (controlli, release draft) > windows, linux, macos in parallelo (ognuno carica
 # i suoi file nella draft) > pubblica (latest.json verificato, poi release pubblicata come latest).
 # Se un job fallisce la release resta draft (invisibile agli utenti): "Re-run failed jobs" la completa.
+# Dopo, solo se è impostata la variabile MIRROR_REPO: specchio (copia della release, ponte temporaneo).
 # I file vanno direttamente nella release: niente "artifacts" di GitHub (la loro quota si esaurisce).
 # La cache di compilazione (Swatinem/rust-cache) usa la cache delle Actions, separata dagli artifacts.
 #
@@ -245,3 +246,38 @@ jobs:
           PROVA: ${{ needs.prepara.outputs.prova }}
           NOTES: ${{ needs.prepara.outputs.notes }}
         run: bash .github/scripts/rilascio.sh pubblica
+
+  # Ponte temporaneo: se la variabile del repository MIRROR_REPO è impostata (per esempio
+  # loSbarba/dbnova-releases), pubblica la stessa release anche lì, con i suoi file e un latest.json
+  # che punta ai file di quel repository, così le copie che leggono ancora il vecchio indirizzo si
+  # aggiornano. Il segreto RELEASES_TOKEN (Contents: Read and write su quel repository) serve solo
+  # al passaggio che scrive lì. Nelle prove anche lì resta una draft "PROVA ...".
+  # Per spegnerlo basta cancellare la variabile; per toglierlo, questo job e i comandi "scarica" e
+  # "specchio" di rilascio.sh. Se fallisce, la release principale è già pubblicata: "Re-run failed jobs".
+  specchio:
+    needs: [prepara, pubblica]
+    if: vars.MIRROR_REPO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # le draft (nelle prove) si leggono solo con il permesso di scrittura
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scarica la release da questo repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+          TAG: ${{ needs.prepara.outputs.tag }}
+          PROVA: ${{ needs.prepara.outputs.prova }}
+        run: bash .github/scripts/rilascio.sh scarica "$RUNNER_TEMP/copia" "$RUNNER_TEMP/descrizione.md"
+      - name: Pubblica la copia su ${{ vars.MIRROR_REPO }}
+        env:
+          RELEASES_REPO: ${{ vars.MIRROR_REPO }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          MAIN_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepara.outputs.version }}
+          TAG: ${{ needs.prepara.outputs.tag }}
+          PROVA: ${{ needs.prepara.outputs.prova }}
+          NOTES: ${{ needs.prepara.outputs.notes }}
+        run: bash .github/scripts/rilascio.sh specchio "$RUNNER_TEMP/copia" "$RUNNER_TEMP/descrizione.md"

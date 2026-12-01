@@ -14,16 +14,22 @@ RILASCIO="$(dirname "$SELF")/rilascio.sh"
 # ------------------------------------------------------------------ GitHub finto
 fake_hex() { printf '%04x%04x%04x%04x%04x' $RANDOM $RANDOM $RANDOM $RANDOM $RANDOM; }
 
+# due repository finti: quello delle release (state.json) e quello della copia (mirror.json)
+MIRROR_FAKE=prova/copia-finta
+fake_state_file() { if [ "$REPO" = "$MIRROR_FAKE" ]; then echo "$FAKE/mirror.json"; else echo "$FAKE/state.json"; fi; }
+
 fake_state_update() {   # fake_state_update ARGOMENTI-JQ...
-    local t
+    local t f
     t=$(mktemp)
-    jq "$@" "$FAKE/state.json" > "$t"
-    mv "$t" "$FAKE/state.json"
+    f=$(fake_state_file)
+    jq "$@" "$f" > "$t"
+    mv "$t" "$f"
 }
 
 # fake_github METODO URL DATI FILE-DATI FILE-RISPOSTA: scrive la risposta e stampa il codice HTTP
 fake_github() {
-    local method=$1 url=$2 data=$3 datafile=$4 body=$5 S="$FAKE/state.json" id name aid
+    local method=$1 url=$2 data=$3 datafile=$4 body=$5 S id name aid
+    S=$(fake_state_file)
     case "$method $url" in
         "GET $API")
             jq '{default_branch}' "$S" > "$body"; echo 200 ;;
@@ -146,6 +152,7 @@ expect() {   # expect DESCRIZIONE COMANDO...
     if "$@"; then ok "$d"; else ko "$d"; fi
 }
 state() { jq "$@" "$FAKE/state.json"; }
+mirror_is() { [ "$(jq -r "$1" "$FAKE/mirror.json")" = "$2" ] || { echo "       $1 = $(jq -c "$1" "$FAKE/mirror.json"), atteso $2" >&2; return 1; }; }
 state_is() { [ "$(jq -r "$1" "$FAKE/state.json")" = "$2" ] || { echo "       $1 = $(jq -c "$1" "$FAKE/state.json"), atteso $2" >&2; return 1; }; }
 output_of() { sed -n "/^$1<</,/^FINE_/p" "$FAKE/output" | sed '1d;$d'; }
 
@@ -163,6 +170,7 @@ reset() {   # stato iniziale: ramo principale "main", nessuna release
     export FAKE
     mkdir -p "$FAKE/files" "$FAKE/repo" "$FAKE/dist"
     echo '{"default_branch": "main", "next_id": 100, "next_asset": 1000, "latest": null, "releases": []}' > "$FAKE/state.json"
+    echo '{"default_branch": "main", "next_id": 900, "next_asset": 5000, "latest": null, "releases": []}' > "$FAKE/mirror.json"
     printf '[package]\nname = "dbnova"\nversion = "0.8.0"\n' > "$FAKE/repo/Cargo.toml"
     changelog_with_080
     : > "$FAKE/requests.log"
@@ -183,7 +191,7 @@ add_release() {   # add_release ID TAG TITOLO DRAFT
 run_cmd() {
     : > "$FAKE/output"
     set +e
-    (cd "$FAKE/repo" && env RELEASES_REPO=prova/dbnova-finto GH_TOKEN=token-finto \
+    (cd "$FAKE/repo" && env RELEASES_REPO="${RUN_REPO:-prova/dbnova-finto}" GH_TOKEN=token-finto \
         GITHUB_OUTPUT="$FAKE/output" GITHUB_STEP_SUMMARY="$FAKE/summary" \
         GITHUB_RUN_ID=555 GITHUB_RUN_NUMBER=7 \
         bash "$SELF" __run "$@") > "$FAKE/log" 2>&1
@@ -197,8 +205,8 @@ succeeds() { [ "$RC" = 0 ] || { show_log; return 1; }; }
 fails_with() { [ "$RC" != 0 ] && grep -qF -- "$1" "$FAKE/log" || { show_log; return 1; }; }
 
 # ogni POST e PATCH su una release (non i caricamenti dei file) ha tag_name e target_commitish
-writes_keep_tag() {
-    local api="https://api.github.com/repos/prova/dbnova-finto/releases" line data n=0
+writes_keep_tag() {   # writes_keep_tag TAG [REPOSITORY]
+    local api="https://api.github.com/repos/${2:-prova/dbnova-finto}/releases" line data n=0
     while IFS= read -r line; do
         case "$line" in
             "POST $api "* | "PATCH $api/"*)
@@ -411,6 +419,73 @@ export VERSION=0.8.0 TAG=v0.8.0 PROVA=false NOTES="n" RELEASE_ID=100
 run_cmd cmd_pubblica
 expect "si ferma con l'errore" fails_with "manca dbnova_0.8.0_amd64.deb"
 expect "resta draft" state_is '.releases[0].draft' true
+
+echo "ponte: scarica prima che la release sia pubblicata (rilascio vero): si ferma"
+reset; as_tag_push
+run_cmd cmd_prepara
+dist_files
+export RELEASE_ID=100
+run_cmd cmd_carica "$FAKE/dist/Dbnova-Setup-0.8.0.exe" "$FAKE/dist/Dbnova-0.8.0-macos.dmg" \
+    "$FAKE/dist/Dbnova-0.8.0-linux-x86_64.tar.gz" "$FAKE/dist/dbnova_0.8.0_amd64.deb"
+export VERSION=0.8.0 TAG=v0.8.0 PROVA=false NOTES="Note della 0.8.0" RELEASE_ID=100
+run_cmd cmd_scarica "$FAKE/copia" "$FAKE/descrizione.md"
+expect "si ferma con l'errore" fails_with "non è ancora pubblicata"
+
+echo "ponte, rilascio vero: dopo la pubblicazione copia la release nel secondo repository"
+run_cmd cmd_pubblica
+expect "pubblica riesce" succeeds
+run_cmd cmd_scarica "$FAKE/copia" "$FAKE/descrizione.md"
+expect "scarica riesce" succeeds
+expect "i quattro file scaricati sono quelli compilati" bash -c 'for f in "$FAKE"/dist/*; do cmp -s "$f" "$FAKE/copia/$(basename "$f")" || exit 1; done'
+expect "descrizione scaricata" grep -qF "## Cosa cambia" "$FAKE/descrizione.md"
+: > "$FAKE/requests.log"
+RUN_REPO=$MIRROR_FAKE MAIN_REPO=prova/dbnova-finto run_cmd cmd_specchio "$FAKE/copia" "$FAKE/descrizione.md"
+expect "specchio riesce" succeeds
+expect "copia pubblicata come latest, tag v0.8.0" mirror_is '.releases[0] as $r | "\($r.draft) \($r.tag_name) \(.latest == $r.id)"' "false v0.8.0 true"
+expect "titolo della copia" mirror_is '.releases[0].name' "Dbnova 0.8.0"
+expect "quattro file più latest.json" mirror_is '.releases[0].assets | map(.name) | sort | join(" ")' \
+    "Dbnova-0.8.0-linux-x86_64.tar.gz Dbnova-0.8.0-macos.dmg Dbnova-Setup-0.8.0.exe dbnova_0.8.0_amd64.deb latest.json"
+expect "stessa descrizione più il rimando al repository nuovo" mirror_is \
+    '.releases[0].body | contains("## Cosa cambia") and contains("## Versioni successive") and contains("https://github.com/prova/dbnova-finto/releases")' true
+expect "ogni POST e PATCH sulla copia ha tag_name e target_commitish" writes_keep_tag v0.8.0 "$MIRROR_FAKE"
+expect "nessuna scrittura sul repository delle release" bash -c '! grep -E "^(POST|PATCH|DELETE) https://(api|uploads).github.com/repos/prova/dbnova-finto/" "$FAKE/requests.log"'
+aid=$(jq -r '.releases[0].assets[] | select(.name == "latest.json") | .id' "$FAKE/mirror.json")
+expect "latest.json della copia punta ai file della copia" jq -e \
+    '[.url, (.platforms[] | .url)] | all(startswith("https://github.com/prova/copia-finta/releases/latest/download/"))' "$FAKE/files/$aid" >/dev/null
+main_aid=$(state -r '.releases[0].assets[] | select(.name == "latest.json") | .id')
+expect "stessi sha256 e note del latest.json originale" test \
+    "$(jq -c '[.version, .notes, .sha256, (.platforms | map_values(.sha256))]' "$FAKE/files/$aid")" = \
+    "$(jq -c '[.version, .notes, .sha256, (.platforms | map_values(.sha256))]' "$FAKE/files/$main_aid")"
+expect "il repository delle release non cambia" state_is '"\(.releases | length) \(.latest)"' "1 100"
+
+echo "ponte, rilascio vero, copia già pubblicata: si ferma senza toccarla"
+RUN_REPO=$MIRROR_FAKE run_cmd cmd_specchio "$FAKE/copia" "$FAKE/descrizione.md"
+expect "si ferma con l'errore" fails_with "è già pubblicata"
+expect "ancora una sola release nella copia" mirror_is '.releases | length' 1
+
+echo "ponte in prova: la copia resta draft PROVA"
+reset; as_trial
+run_cmd cmd_prepara
+dist_files
+export RELEASE_ID=100
+run_cmd cmd_carica "$FAKE/dist/Dbnova-Setup-0.8.0.exe" "$FAKE/dist/Dbnova-0.8.0-macos.dmg" \
+    "$FAKE/dist/Dbnova-0.8.0-linux-x86_64.tar.gz" "$FAKE/dist/dbnova_0.8.0_amd64.deb"
+export VERSION=0.8.0 TAG=v0.8.0-prova-555 PROVA=true NOTES="Prova" RELEASE_ID=100
+run_cmd cmd_pubblica
+run_cmd cmd_scarica "$FAKE/copia" "$FAKE/descrizione.md"
+expect "scarica dalla draft riesce" succeeds
+RUN_REPO=$MIRROR_FAKE run_cmd cmd_specchio "$FAKE/copia" "$FAKE/descrizione.md"
+expect "specchio riesce" succeeds
+expect "draft PROVA con il tag di prova" mirror_is '.releases[0] | "\(.draft) \(.tag_name) \(.name)"' "true v0.8.0-prova-555 PROVA Dbnova 0.8.0 (run 7)"
+expect "nessuna latest nella copia" mirror_is '.latest' null
+expect "latest.json nella draft della copia" mirror_is '[.releases[0].assets[] | select(.name == "latest.json")] | length' 1
+
+echo "ponte: specchio con un file mancante si ferma prima di GitHub"
+rm "$FAKE/copia/dbnova_0.8.0_amd64.deb"
+: > "$FAKE/requests.log"
+RUN_REPO=$MIRROR_FAKE run_cmd cmd_specchio "$FAKE/copia" "$FAKE/descrizione.md"
+expect "si ferma con l'errore" fails_with "Manca dbnova_0.8.0_amd64.deb"
+expect "nessuna richiesta a GitHub" test ! -s "$FAKE/requests.log"
 
 echo
 echo "$PASSED controlli riusciti, $FAILED falliti"
