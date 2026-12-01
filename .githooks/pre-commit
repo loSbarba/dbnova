@@ -1,0 +1,5 @@
+#!/bin/sh
+# Prima del commit: niente termini privati, segreti o percorsi personali nei file in stage
+# (tools/controllo-pubblico.ps1). Si attiva una volta dopo il clone con:
+#   git config core.hooksPath .githooks
+exec sh "$(git rev-parse --show-toplevel)/.githooks/controllo-pubblico.sh"

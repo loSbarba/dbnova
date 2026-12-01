@@ -5,3 +5,4 @@
 *.iss text eol=crlf
 *.png binary
 *.ico binary
+.githooks/* text eol=lf

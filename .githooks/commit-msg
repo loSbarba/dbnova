@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stesso controllo sul messaggio di commit ($1: il file del messaggio).
+exec sh "$(git rev-parse --show-toplevel)/.githooks/controllo-pubblico.sh" -Messaggio "$1"

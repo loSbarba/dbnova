@@ -23,3 +23,6 @@ Thumbs.db
 
 # impostazioni personali di Claude Code
 /.claude/settings.local.json
+
+# termini da non pubblicare (locale, letto da tools/controllo-pubblico.ps1)
+/.claude/termini-privati.txt

@@ -14,6 +14,17 @@ Rispondi a Samuele in italiano.
 - Sicurezza: nomi sempre tramite `quote_ident`, valori come parametri del driver; mai password, token o stringhe di connessione complete nel log.
 - Testi dell'interfaccia in italiano, coerenti con quelli esistenti. Verifica tema chiaro e scuro.
 
+## Repository pubblico
+Tutto ciò che finisce su GitHub è pubblico e ci resta (anche nella cronologia): niente dati personali di Samuele né dati di lavoro.
+- Mai committare dati personali o di lavoro: email, nomi utente e percorsi del PC, host/IP/URL reali, stringhe di connessione reali, password, token, chiavi, nomi di database, schemi, tabelle o collezioni presi da sistemi reali, nomi di aziende o clienti.
+- Test, demo, screenshot e documentazione usano solo dati inventati: domini `example.com` / `example.internal`, nomi come `acme`, IP di documentazione `192.0.2.x`, `198.51.100.x`, `203.0.113.x`, percorsi `C:\Users\utente`.
+- Mai nei commit: screenshot, log, file della cartella dati (`connections.json`, `history.db`, `snippets.json`…), export `.dbnova`, `dist/`, `shots/`.
+- Le stesse regole valgono per messaggi di commit, `CHANGELOG.md`, descrizioni e note delle release, frasi dei tag, issue, PR e qualsiasi altro testo pubblicato su GitHub.
+- Prima di ogni commit controlla il diff (`git diff --cached`) e il messaggio: se qualcosa somiglia a un dato reale, fermati e chiedi a Samuele.
+- I termini specifici da non pubblicare sono in `.claude/termini-privati.txt` (file locale, non versionato; un termine per riga, `#` per i commenti): leggilo prima di committare, non copiarlo mai altrove e non citarne il contenuto in file versionati, messaggi o testi pubblicati.
+- Controllo prima del commit: `tools/controllo-pubblico.ps1`, avviato dagli hook versionati `.githooks/pre-commit` (righe aggiunte dei file in stage) e `.githooks/commit-msg` (messaggio). Blocca termini privati, token GitHub, chiavi private fuori da `tests/data`, `password=` con valori che non sono segnaposto, percorsi `C:\Users\<nome>` diversi da `C:\Users\utente` e i file elencati sopra; stampa solo file e riga. Dopo ogni clone attivalo una volta con `git config core.hooksPath .githooks` (serve PowerShell: su macOS e Linux `pwsh`). Controllo di tutti i file versionati: `pwsh -File tools/controllo-pubblico.ps1 -Tutti`. Non saltarlo mai con `--no-verify`; per dati di test inventati che sembrano segreti o percorsi usa valori segnaposto o aggiungi `controllo-pubblico:ok` alla riga.
+- Su GitHub il workflow `.github/workflows/segreti.yml` passa gitleaks su tutta la cronologia a ogni push e pull request e fallisce se trova un segreto. Eccezioni solo per dati di test: `.gitleaks.toml` (chiavi in `tests/data`) e `.gitleaksignore` (falsi allarmi già nella cronologia).
+
 ## Comandi (PowerShell, nella cartella del progetto)
 - Toolchain fissata in `rust-toolchain.toml` (stable-x86_64-pc-windows-gnu, WinLibs; percorsi in `.cargo/`, non versionato). Lavora dal Claude Code di Windows, non da WSL.
 - Compilare: `cargo build` (debug) / `cargo build --release`.

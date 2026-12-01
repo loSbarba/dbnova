@@ -1,0 +1,11 @@
+# Falsi allarmi già nella cronologia, uno per riga (commit:file:regola:riga): sono tutti dati di test.
+# chiavi SSH generate per i test di src/db/ssh.rs
+61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:738
+61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:749
+61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/db/ssh.rs:private-key:759
+# commento di documentazione ("password: ChaCha20-Poly1305 …")
+61b6fe3530303a4e50fa3b66551d3bfc89bc3549:src/crypt.rs:generic-api-key:2
+# password finte del test locked_or_failing_store_never_writes_passwords_in_the_file
+274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1358
+274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1359
+274cc551f5fec05dd1005ed66b6b2de23e8d4abf:src/model.rs:generic-api-key:1368

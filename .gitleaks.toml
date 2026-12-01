@@ -1,0 +1,10 @@
+# Configurazione di gitleaks (workflow .github/workflows/segreti.yml): regole predefinite più
+# l'eccezione per le chiavi e i certificati generati solo per i test (tests/data/README.md).
+# I falsi allarmi già nella cronologia (dati di test) sono in .gitleaksignore.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Chiavi e certificati di test, generati apposta (tests/data/README.md)"
+paths = ['''^tests/data/[^/]+\.pem$''']
