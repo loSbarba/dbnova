@@ -35,7 +35,7 @@ use {
 /// Where `latest.json` lives (any HTTPS URL; GitHub Releases works:
 /// https://github.com/<user>/<repo>/releases/latest/download/latest.json).
 /// Empty = updates disabled. The environment variable DBNOVA_UPDATE_URL overrides it (for tests).
-pub const MANIFEST_URL: &str = "https://github.com/loSbarba/dbnova-releases/releases/latest/download/latest.json";
+pub const MANIFEST_URL: &str = "https://github.com/loSbarba/dbnova/releases/latest/download/latest.json";
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 

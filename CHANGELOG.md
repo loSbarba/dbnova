@@ -6,9 +6,16 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e le v
 macOS si usa Cmd.
 
 Le versioni pubblicate si scaricano da
-[loSbarba/dbnova-releases](https://github.com/loSbarba/dbnova-releases/releases).
+[loSbarba/dbnova](https://github.com/loSbarba/dbnova/releases).
 
 ## [Non rilasciato]
+
+### Miglioramenti
+- Le versioni nuove ora si pubblicano e si scaricano da
+  [github.com/loSbarba/dbnova/releases](https://github.com/loSbarba/dbnova/releases), lo stesso
+  posto del codice: lì Dbnova controlla gli aggiornamenti e lì porta il pulsante della pagina delle
+  versioni. Le copie già installate ricevono questa versione dal vecchio indirizzo e da lì in poi
+  usano il nuovo, senza fare niente.
 
 ## [0.8.3] - 2026-11-27
 

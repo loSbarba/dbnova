@@ -3,7 +3,7 @@
 param(
     # Folder URL where you upload the files, WITHOUT trailing slash, e.g.
     # https://github.com/USER/REPO/releases/latest/download   (GitHub Releases)
-    [string]$BaseUrl = "https://github.com/loSbarba/dbnova-releases/releases/latest/download",
+    [string]$BaseUrl = "https://github.com/loSbarba/dbnova/releases/latest/download",
     [string]$Notes = ""
 )
 $ErrorActionPreference = "Stop"

@@ -2,7 +2,7 @@ use super::*;
 
 /// Where the releases are published (macOS and Linux open it when an update has no package
 /// for their system).
-const RELEASES_PAGE: &str = "https://github.com/loSbarba/dbnova-releases/releases/latest";
+const RELEASES_PAGE: &str = "https://github.com/loSbarba/dbnova/releases/latest";
 
 impl App {
     /// Windows downloads and runs the installer by itself (not in the .deb demo).
