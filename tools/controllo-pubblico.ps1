@@ -100,7 +100,7 @@ function Test-Riga([string]$file, [string]$dove, [string]$riga) {
         if (-not (Test-Segnaposto $m.Groups['v'].Value)) { Add-Trovato $dove 'password= con un valore che non e un segnaposto'; break }
     }
     foreach ($m in $rePercorso.Matches($riga)) {
-        $nome = $m.Groups['n'].Value
+        $nome = $m.Groups['n'].Value.TrimEnd('.', ',', ';', ')', ']')    # punteggiatura dopo il nome
         if ($nome -notmatch '^(?:utente|public|default)$' -and $nome -notmatch '^[<%${*.]' -and -not $nome.StartsWith($puntini)) {
             Add-Trovato $dove 'percorso C:\Users\<nome> diverso da C:\Users\utente'; break
         }
