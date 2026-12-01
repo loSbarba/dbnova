@@ -56,7 +56,7 @@ I dettagli sul comportamento (impostazioni predefinite, protocolli, compromessi)
 
 ## Installazione
 
-Le versioni pubblicate si scaricano da **[loSbarba/dbnova-releases](https://github.com/loSbarba/dbnova-releases/releases/latest)**.
+Le versioni pubblicate si scaricano dalle **[release di loSbarba/dbnova](https://github.com/loSbarba/dbnova/releases/latest)**. Le versioni fino alla 0.8.4 sono anche in `loSbarba/dbnova-releases`, che non viene più aggiornato.
 
 - **Windows:** `Dbnova-Setup-<versione>.exe`. Si installa per l'utente corrente, senza diritti di amministratore. L'installer non è firmato: se SmartScreen avvisa, scegli "Ulteriori informazioni" → "Esegui comunque".
 - **macOS:** `Dbnova-<versione>-macos.dmg`, un solo programma per Intel e Apple Silicon. Non è firmato da Apple: la prima volta si apre con tasto destro > **Apri**, oppure con `xattr -dr com.apple.quarantine /Applications/Dbnova.app`.
@@ -159,7 +159,7 @@ git push origin vX.Y.Z
 ```
 
 1. Il tag avvia la build di Windows, macOS e Linux.
-2. I file vengono caricati in una release draft su `loSbarba/dbnova-releases`.
+2. I file vengono caricati in una release draft di questo repository (`loSbarba/dbnova`), con il `GITHUB_TOKEN` del workflow.
 3. Il workflow genera e verifica `latest.json` e pubblica la release solo se è tutto a posto.
 4. Il messaggio del tag diventa il testo del popup di aggiornamento.
 
@@ -173,6 +173,6 @@ Le licenze delle librerie usate e i crediti dei loghi dei database (Simple Icons
 
 Dbnova è distribuito con licenza [Apache-2.0](LICENSE). © 2026 Samuele Sbarbaro.
 
-I programmi pronti da installare si scaricano da [loSbarba/dbnova-releases](https://github.com/loSbarba/dbnova-releases/releases/latest).
+I programmi pronti da installare si scaricano dalle [release di loSbarba/dbnova](https://github.com/loSbarba/dbnova/releases/latest).
 
 Alcuni testi dell'interfaccia e impostazioni predefinite si ispirano a [DBeaver Community](https://github.com/dbeaver/dbeaver), distribuito con licenza Apache-2.0.

@@ -40,14 +40,18 @@ installing it.
 ## Automatic updates
 
 Give the friend the installer **once**. After that, the program checks `latest.json` at every start
-(and from Aiuto → Cerca aggiornamenti); if the version there is newer it shows a banner
+(unless Preferenze > Generale > "Controlla gli aggiornamenti all'avvio" is off: then no request
+at start) and from Aiuto → Cerca aggiornamenti; if the version there is newer it shows a banner
 "Nuova versione disponibile" and "Aggiorna ora" downloads the installer (SHA-256 checked), runs it
-silently, and the program reopens updated.
+silently, and the program reopens updated. The last page of the installer says that Dbnova looks
+for updates on github.com and where to turn it off.
 
 `MANIFEST_URL` in `src\update.rs` is
-`https://github.com/loSbarba/dbnova-releases/releases/latest/download/latest.json`: the public
-repository `loSbarba/dbnova-releases` holds only the releases (compiled files and `latest.json`);
-the code and the workflows live in the public `loSbarba/dbnova` (Apache-2.0).
+`https://github.com/loSbarba/dbnova/releases/latest/download/latest.json`: code, workflows and
+releases (compiled files and `latest.json`) all live in the public `loSbarba/dbnova` (Apache-2.0).
+The releases up to 0.8.3 were published only in `loSbarba/dbnova-releases`; 0.8.4 is published in
+both (bridge below), then that repository is archived. Its `latest.json` stays at 0.8.4, which
+already reads the new address, so copies updated late still get here.
 
 For tests, the environment variable `DBNOVA_UPDATE_URL` overrides `MANIFEST_URL`.
 
@@ -70,12 +74,13 @@ The workflow then:
 - checks that the tag equals `v<version>` of `Cargo.toml` and that it has a message (a plain
   tag, or an empty message, stops it with an error), and that `CHANGELOG.md` has a non-empty
   section `## [X.Y.Z]` (if not it stops before touching GitHub; a trial run uses a placeholder);
-- stops if `dbnova-releases` already has a **published** release with that tag; a **draft**
+- stops if `loSbarba/dbnova` already has a **published** release with that tag; a **draft**
   left by an earlier run is reused;
-- creates a draft release "Dbnova X.Y.Z" on `dbnova-releases` (drafts are invisible to users and
+- creates a draft release "Dbnova X.Y.Z" on `loSbarba/dbnova` (drafts are invisible to users and
   ignored by `releases/latest`), whose description is the tag message, the section of
-  `CHANGELOG.md`, the installation instructions for the three systems and the link to the source
-  code (the update popup and `notes` in `latest.json` stay the tag message only);
+  `CHANGELOG.md`, the installation instructions for the three systems and the links to the source
+  code and to the [Code signing policy](CODE_SIGNING.md) (the update popup and `notes` in
+  `latest.json` stay the tag message only);
 - builds in parallel Windows (`windows-latest`, toolchain gnu with GCC from MSYS2 UCRT64,
   `build-installer.ps1` and Inno Setup), Linux (`build-linux.sh` in `rust:1-bullseye`) and macOS
   (`build-macos.sh`); each job uploads its files straight into the draft (no GitHub artifacts);
@@ -99,7 +104,7 @@ on the run. If the code itself must change, delete the tag (`git tag -d vX.Y.Z` 
 **Trial run** (no release): Actions > Rilascio > Run workflow (optionally with a note). It
 builds everything and creates a draft "PROVA Dbnova X.Y.Z" with tag `vX.Y.Z-prova-<run>`,
 `latest.json` included, and never publishes it. Delete it afterwards from GitHub or with
-`gh release delete vX.Y.Z-prova-<run> --repo loSbarba/dbnova-releases`.
+`gh release delete vX.Y.Z-prova-<run> --repo loSbarba/dbnova`.
 
 **Compilation cache:** each build job uses `Swatinem/rust-cache` (Actions cache, 10 GB per
 repository, separate from the artifact quota), with one key per system and toolchain. A missing
@@ -107,8 +112,21 @@ cache just means a full build; if a build fails after restoring a cache, it is r
 scratch. GitHub lets a tag run read only the caches of that tag and of `main`: a trial run
 started on `main` (for example after updating dependencies) fills the cache the next release uses.
 
-The secret `RELEASES_TOKEN` of `loSbarba/dbnova` (token with "Contents: Read and write" on
-`dbnova-releases` only) is what the workflow uses to create, fill and publish the release.
+**Token:** the workflow uses its own `GITHUB_TOKEN`. The default permissions are read-only;
+`contents: write` is given only to the jobs that create the release or upload to it (prepara,
+windows, linux, macos, pubblica, specchio).
+
+**Temporary bridge to `loSbarba/dbnova-releases`** (only for 0.8.4): when the repository variable
+`MIRROR_REPO` is set (Settings > Secrets and variables > Actions > Variables, value
+`loSbarba/dbnova-releases`), the job `specchio` runs after `pubblica`: it downloads the four files
+and the description of the release just published and publishes the same release on that
+repository, with a `latest.json` pointing to the files there (checked like the main one). Only
+that step uses the secret `RELEASES_TOKEN` (token with "Contents: Read and write" on
+`dbnova-releases` only). In a trial run the copy stays a draft "PROVA ..." there as well. If it
+fails, the main release is already published: **Re-run failed jobs** repeats only the copy.
+Afterwards: delete the variable `MIRROR_REPO` and the secret `RELEASES_TOKEN`, then archive
+`dbnova-releases`. To remove the bridge from the code: the job `specchio` in `release.yml` and the
+commands `scarica` and `specchio` in `rilascio.sh` (and their tests).
 
 `build-installer.ps1` also writes a `dist\latest.json` with the files it finds in `dist\`: it is
 only for local trials, the published one is made by the workflow.

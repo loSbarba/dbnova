@@ -59,7 +59,7 @@ manca usano `linux-x64` (il `.tar.gz`), come le copie installate con `install.sh
 
 Le versioni pubblicate le compila il workflow `.github/workflows/release.yml` al push di un tag
 annotato `vX.Y.Z` (il messaggio del tag sono le note): Windows, macOS e Linux in parallelo,
-ognuno carica i suoi file in una release draft su `loSbarba/dbnova-releases`; quando tutti e
+ognuno carica i suoi file in una release draft su `loSbarba/dbnova`; quando tutti e
 tre sono riusciti il workflow crea e verifica `latest.json` con tutte le chiavi di `platforms`
 e pubblica la release. La procedura completa, la modalità di prova e la cache di compilazione
 sono in `INSTALLER.md` ("Releasing a new version").
