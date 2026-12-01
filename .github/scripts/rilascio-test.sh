@@ -183,7 +183,7 @@ add_release() {   # add_release ID TAG TITOLO DRAFT
 run_cmd() {
     : > "$FAKE/output"
     set +e
-    (cd "$FAKE/repo" && env RELEASES_REPO=prova/dbnova-releases-finto GH_TOKEN=token-finto \
+    (cd "$FAKE/repo" && env RELEASES_REPO=prova/dbnova-finto GH_TOKEN=token-finto \
         GITHUB_OUTPUT="$FAKE/output" GITHUB_STEP_SUMMARY="$FAKE/summary" \
         GITHUB_RUN_ID=555 GITHUB_RUN_NUMBER=7 \
         bash "$SELF" __run "$@") > "$FAKE/log" 2>&1
@@ -198,7 +198,7 @@ fails_with() { [ "$RC" != 0 ] && grep -qF -- "$1" "$FAKE/log" || { show_log; ret
 
 # ogni POST e PATCH su una release (non i caricamenti dei file) ha tag_name e target_commitish
 writes_keep_tag() {
-    local api="https://api.github.com/repos/prova/dbnova-releases-finto/releases" line data n=0
+    local api="https://api.github.com/repos/prova/dbnova-finto/releases" line data n=0
     while IFS= read -r line; do
         case "$line" in
             "POST $api "* | "PATCH $api/"*)
@@ -225,6 +225,12 @@ add_release 10 v0.8.0 "Dbnova 0.8.0" true
 (REPO=x; API=https://api.github.com/repos/x; UPLOADS=https://uploads.github.com/repos/x
  curl -sS -X PATCH -o /dev/null --data '{"name":"Dbnova 0.8.0","body":"b","draft":true}' "$API/releases/10" >/dev/null)
 expect "la draft diventa untagged-..." state_is '.releases[0].tag_name | startswith("untagged-")' true
+
+echo "repository delle release: RELEASES_REPO, altrimenti quello del workflow, altrimenti loSbarba/dbnova"
+repo_of() { env -u RELEASES_REPO -u GITHUB_REPOSITORY "$@" bash -c 'source "$1"; printf %s "$REPO"' _ "$RILASCIO"; }
+expect "RELEASES_REPO vince" test "$(repo_of RELEASES_REPO=a/uno GITHUB_REPOSITORY=b/due)" = a/uno
+expect "senza RELEASES_REPO: GITHUB_REPOSITORY" test "$(repo_of GITHUB_REPOSITORY=b/due)" = b/due
+expect "senza nessuno dei due: loSbarba/dbnova" test "$(repo_of)" = loSbarba/dbnova
 
 echo "prepara, rilascio vero, nessuna draft: la crea con tag e ramo"
 reset; as_tag_push

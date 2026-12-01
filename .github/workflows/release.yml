@@ -1,5 +1,5 @@
-# Rilascio di Dbnova: compila Windows, macOS e Linux e pubblica la release su
-# loSbarba/dbnova-releases (il repository pubblico da cui le app scaricano gli aggiornamenti).
+# Rilascio di Dbnova: compila Windows, macOS e Linux e pubblica la release in questo repository
+# (loSbarba/dbnova: le app scaricano gli aggiornamenti da releases/latest/download/latest.json).
 #
 # Rilascio vero (di solito con /rilascio in Claude Code): aggiungi a CHANGELOG.md la sezione
 # "## [X.Y.Z] - AAAA-MM-GG", alza la versione in Cargo.toml, poi
@@ -18,7 +18,8 @@
 # I file vanno direttamente nella release: niente "artifacts" di GitHub (la loro quota si esaurisce).
 # La cache di compilazione (Swatinem/rust-cache) usa la cache delle Actions, separata dagli artifacts.
 #
-# Serve il segreto RELEASES_TOKEN: token con "Contents: Read and write" solo su dbnova-releases.
+# Token: il GITHUB_TOKEN del workflow. In cima i permessi sono di sola lettura; "contents: write"
+# (creare la release e caricarci i file) è dato solo ai job che lo usano.
 # I passaggi sono in .github/scripts/rilascio.sh.
 
 name: Rilascio
@@ -42,12 +43,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASES_REPO: loSbarba/dbnova-releases
+  RELEASES_REPO: ${{ github.repository }}
 
 jobs:
   prepara:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write   # crea la release draft
     outputs:
       version: ${{ steps.p.outputs.version }}
       tag: ${{ steps.p.outputs.tag }}
@@ -61,7 +64,7 @@ jobs:
       - id: p
         name: Controlli e release draft
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           NOTE_PROVA: ${{ inputs.note }}
         run: bash .github/scripts/rilascio.sh prepara
 
@@ -69,6 +72,8 @@ jobs:
     needs: prepara
     runs-on: windows-latest
     timeout-minutes: 75
+    permissions:
+      contents: write   # carica l'installer nella draft
     steps:
       - uses: actions/checkout@v4
 
@@ -127,7 +132,7 @@ jobs:
       - name: Carica nella release
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
           VERSION: ${{ needs.prepara.outputs.version }}
         run: |
@@ -138,6 +143,8 @@ jobs:
     needs: prepara
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    permissions:
+      contents: write   # carica tar.gz e deb nella draft
     # Debian 11: il programma gira anche su distribuzioni più vecchie (glibc 2.31+)
     container: rust:1-bullseye
     env:
@@ -176,7 +183,7 @@ jobs:
           fi
       - name: Carica nella release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
           VERSION: ${{ needs.prepara.outputs.version }}
         run: |
@@ -187,6 +194,8 @@ jobs:
     needs: prepara
     runs-on: macos-latest
     timeout-minutes: 75
+    permissions:
+      contents: write   # carica il dmg nella draft
     env:
       RUSTUP_TOOLCHAIN: stable
     steps:
@@ -213,7 +222,7 @@ jobs:
           fi
       - name: Carica nella release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
           VERSION: ${{ needs.prepara.outputs.version }}
         run: bash .github/scripts/rilascio.sh carica "dist/Dbnova-$VERSION-macos.dmg"
@@ -223,11 +232,13 @@ jobs:
     needs: [prepara, windows, linux, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write   # latest.json e pubblicazione della release
     steps:
       - uses: actions/checkout@v4
       - name: latest.json verificato e pubblicazione
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.prepara.outputs.release_id }}
           VERSION: ${{ needs.prepara.outputs.version }}
           TAG: ${{ needs.prepara.outputs.tag }}

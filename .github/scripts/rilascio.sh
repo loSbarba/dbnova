@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Passaggi del rilascio automatico (.github/workflows/release.yml) sulla release di
-# loSbarba/dbnova-releases. Usa solo curl e jq, così gira uguale su Linux, macOS e Windows (Git Bash).
+# questo repository (loSbarba/dbnova). Usa solo curl e jq, così gira uguale su Linux, macOS e Windows (Git Bash).
 #
 #   prepara                          controlla tag, note e CHANGELOG.md, trova o crea la release draft
 #                                    (descrizione: note del tag, sezione di CHANGELOG.md, installazione,
@@ -13,11 +13,11 @@
 #                                    controlla latest.json: chiavi, url, file della release (ELENCO, un nome
 #                                    per riga; se manca, i file in DIR) e sha256 dei file in DIR
 #
-# Variabili: GH_TOKEN (il segreto RELEASES_TOKEN), RELEASES_REPO (predefinito loSbarba/dbnova-releases)
-# e quelle di GitHub Actions. Il token non viene mai stampato.
+# Variabili: GH_TOKEN (il GITHUB_TOKEN del workflow), RELEASES_REPO (il repository delle release,
+# predefinito GITHUB_REPOSITORY, poi loSbarba/dbnova) e quelle di GitHub Actions. Il token non viene mai stampato.
 set -euo pipefail
 
-REPO="${RELEASES_REPO:-loSbarba/dbnova-releases}"
+REPO="${RELEASES_REPO:-${GITHUB_REPOSITORY:-loSbarba/dbnova}}"
 API="https://api.github.com/repos/$REPO"
 UPLOADS="https://uploads.github.com/repos/$REPO"
 # gli url di latest.json puntano sempre all'ultima release pubblicata
@@ -32,7 +32,7 @@ sha() {   # sha256 in minuscolo (sha256sum su Linux e Git Bash, shasum su macOS)
 need_tools() {
     command -v jq >/dev/null || die "Serve jq per parlare con l'API di GitHub"
     command -v curl >/dev/null || die "Serve curl per parlare con l'API di GitHub"
-    [ -n "${GH_TOKEN:-}" ] || die "Manca il token (segreto RELEASES_TOKEN)"
+    [ -n "${GH_TOKEN:-}" ] || die "Manca il token per GitHub (GH_TOKEN)"
 }
 
 # api METODO PERCORSO|URL [argomenti curl...]: stampa la risposta; se non è 2xx stampa l'errore
@@ -127,7 +127,7 @@ changelog_section() {
         on { while (blank > 0) { print ""; blank-- } print; started = 1 }'
 }
 
-# release_body NOTE SEZIONE VERSIONE: descrizione della release su dbnova-releases (Markdown)
+# release_body NOTE SEZIONE VERSIONE: descrizione della release (Markdown)
 release_body() {
     local notes=$1 section=$2 v=$3
     cat <<EOF
@@ -153,7 +153,7 @@ https://github.com/loSbarba/dbnova (licenza Apache-2.0)
 EOF
 }
 
-# ramo principale di dbnova-releases: lì GitHub crea il tag quando la release viene pubblicata
+# ramo principale del repository: lì GitHub crea il tag alla pubblicazione, se non esiste già
 default_branch() {
     local b
     b=$(api GET "" | jq -r '.default_branch // empty') || return 1
@@ -161,9 +161,9 @@ default_branch() {
     printf '%s' "$b"
 }
 
-# Su dbnova-releases il tag nasce solo alla pubblicazione: finché la release è draft, un POST o
-# PATCH senza tag_name fa perdere a GitHub il nome del tag (diventa "untagged-..."). Per questo
-# ogni POST e PATCH sulla release manda sempre tag_name e target_commitish.
+# Se il tag non esiste ancora nel repository (le prove), nasce solo alla pubblicazione: finché
+# la release è draft, un POST o PATCH senza tag_name fa perdere a GitHub il nome del tag
+# (diventa "untagged-..."). Per questo ogni POST e PATCH sulla release manda sempre tag_name e target_commitish.
 release_fields() {   # release_fields TAG RAMO [JSON-ALTRI-CAMPI]
     local extra=${3:-}
     [ -n "$extra" ] || extra='{}'
@@ -228,8 +228,8 @@ cmd_prepara() {
     printf '%s\n' "$body"
 
     local rels published id branch old_tag saved
-    branch=$(default_branch) || die "Non riesco a leggere il ramo principale di $REPO (controlla RELEASES_TOKEN)"
-    rels=$(list_releases) || die "Non riesco a leggere le release di $REPO (controlla RELEASES_TOKEN)"
+    branch=$(default_branch) || die "Non riesco a leggere il ramo principale di $REPO (controlla il token e i permessi del job)"
+    rels=$(list_releases) || die "Non riesco a leggere le release di $REPO (controlla il token e i permessi del job)"
     published=$(jq --arg t "$tag" '[.[] | select(.tag_name == $t and (.draft | not))] | length' <<<"$rels")
     [ "$published" = 0 ] || die "Su $REPO la release $tag è già pubblicata: per un nuovo rilascio alza la versione in Cargo.toml e crea un nuovo tag"
     # draft da riusare: quella con il tag giusto, altrimenti una che ha perso il tag ("untagged-...")
