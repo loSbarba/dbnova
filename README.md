@@ -6,6 +6,16 @@ Dbnova è un client per database desktop, pensato come alternativa moderna e leg
 
 L'interfaccia è in italiano.
 
+## Anteprima
+
+![Schermata principale](docs/screenshots/schermata-principale.png)
+
+![Griglia dati](docs/screenshots/dati-tabella.png)
+
+![Diagramma delle tabelle](docs/screenshots/diagramma.png)
+
+![Selezione multipla](docs/screenshots/selezione-multipla.png)
+
 ## Funzionalità
 
 - **Connessioni**:
