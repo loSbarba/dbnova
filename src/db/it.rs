@@ -41,7 +41,7 @@ fn sql_roundtrip(c: ConnectionConfig, prefix: Vec<Seg>) {
         assert!(st.iter().any(|x| x.0 == k), "{k} missing in {st:?}");
     }
     assert!(st.iter().any(|x| x.0.starts_with("tx_")), "transactions missing in {st:?}");
-    // every Administer / System Info entry runs
+    // every Amministrazione / Informazioni di sistema entry runs
     for folder in ["admin", "sysinfo"] {
         for n in s.children(&[Seg::new(NodeKind::Folder, folder)]).expect(folder) {
             let (_, q) = info_sql(c.kind, &n.seg.name).unwrap_or_else(|| panic!("no query for {}", n.seg.name));
@@ -235,7 +235,7 @@ it!(pg_17_other_database, {
     assert_eq!(s.open_object(&path, "", 10).unwrap().rows[0][1].as_deref(), Some("b"));
     s.admin("DROP DATABASE dbnova_other").expect("drop while browsed");
 });
-/// "Crea nuovo user" on PostgreSQL sends the password's verifier (SCRAM from 10, md5 on 9.x):
+/// "Crea nuovo utente" on PostgreSQL sends the password's verifier (SCRAM from 10, md5 on 9.x):
 /// the new role logs in with the password itself, and not with another one.
 fn pg_user_with_verifier(port: u16) {
     let mut s = open(&cfg(DriverKind::Postgres, port, "postgres", "pass", "postgres")).unwrap();

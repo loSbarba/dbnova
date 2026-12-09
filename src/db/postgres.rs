@@ -548,12 +548,12 @@ impl Session for PgSession {
                         .into_iter()
                         .map(|r| NodeInfo::node(NodeKind::Info, r[0].clone(), r[1].clone(), true))
                         .collect()),
-                    "admin" => Ok(vec![info_node("sessions", "Session Manager"), info_node("locks", "Lock")]),
+                    "admin" => Ok(vec![info_node("sessions", "Sessioni"), info_node("locks", "Lock")]),
                     "sysinfo" => Ok(vec![
                         info_node("settings", "Impostazioni del server"),
                         info_node("db_stats", "Statistiche dei database"),
                         info_node("extensions", "Estensioni"),
-                        info_node("privileges", "User Privileges"),
+                        info_node("privileges", "Privilegi degli utenti"),
                     ]),
                     _ => Ok(vec![]),
                 }

@@ -118,9 +118,10 @@ Altri valori predefiniti:
 - Provati su server reali: PostgreSQL 9.6 e 17, MySQL 5.7 e 8.4, MariaDB 10.3, SQL Server 2017 e
   2022 (connessione, navigazione, lettura, filtri, salvataggio delle modifiche, annullamento in
   caso di errore).
-- Albero di un server: Databases, Users (Crea nuovo user / Elimina user), Administer > Session
-  Manager, System Info > Session/Global Status, Session/Global Variables, Engines, Charsets,
-  User Privileges, Plugin (MySQL; PostgreSQL e SQL Server hanno le loro voci).
+- Albero di un server: Database, Utenti (Crea nuovo utente / Elimina utente), Amministrazione >
+  Sessioni, Informazioni di sistema > Stato della sessione / globale, Variabili della sessione /
+  globali, Motori di archiviazione, Set di caratteri, Privilegi degli utenti, Plugin (MySQL;
+  PostgreSQL e SQL Server hanno le loro voci).
 - Dashboard di ogni connessione: sessioni attive/inattive/totali, transazioni al secondo (MongoDB:
   operazioni al secondo), I/O dei blocchi al secondo (MongoDB: rete), campionati ogni secondo,
   ultimi 120 campioni. Provata su PostgreSQL 9.6/17, MySQL 8.4, MariaDB 10.3, SQL Server 2022,

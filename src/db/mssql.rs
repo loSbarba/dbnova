@@ -404,11 +404,11 @@ impl Session for MsSession {
                         .into_iter()
                         .map(|r| NodeInfo::node(NodeKind::Info, r[0].clone(), r[1].to_lowercase(), true))
                         .collect()),
-                    "admin" => Ok(vec![info_node("sessions", "Session Manager")]),
+                    "admin" => Ok(vec![info_node("sessions", "Sessioni")]),
                     "sysinfo" => Ok(vec![
                         info_node("settings", "Configurazione del server"),
                         info_node("db_files", "File dei database"),
-                        info_node("privileges", "User Privileges"),
+                        info_node("privileges", "Privilegi degli utenti"),
                     ]),
                     _ => Ok(vec![]),
                 };

@@ -16,6 +16,10 @@ Le versioni pubblicate si scaricano da
 - Con la scheda di una tabella stretta, l'avviso delle modifiche non salvate non copre più i
   pulsanti Proprietà / Dati / Diagramma: si accorcia ("● 2 non salvate", il testo intero passando
   sopra con il mouse) o, se non c'è posto, resta solo il conteggio in fondo alla scheda.
+- Anche l'albero dei server MySQL, PostgreSQL e SQL Server è in italiano: le cartelle si chiamano
+  "Database", "Utenti", "Amministrazione" e "Informazioni di sistema", le voci al loro interno
+  "Sessioni", "Stato globale", "Variabili globali", "Privilegi degli utenti" e così via, e i comandi
+  sono "Crea nuovo utente…" ed "Elimina utente…".
 
 ## [0.8.4] - 2026-12-01
 

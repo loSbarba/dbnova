@@ -92,16 +92,16 @@ impl App {
     }
 
     pub(super) fn dialog_create_user(&mut self, ctx: &egui::Context, p: Palette) {
-        // "Crea nuovo user"
+        // "Crea nuovo utente"
         if let Some(cu) = &mut self.create_user {
             let mut close = false;
             let mut create = false;
             egui::Modal::new(egui::Id::new("create-user")).show(ctx, |ui| {
                 ui.set_width(460.0);
-                ui.label(RichText::new("Crea nuovo user").font(semibold(17.0)));
+                ui.label(RichText::new("Crea nuovo utente").font(semibold(17.0)));
                 ui.add_space(8.0);
                 egui::Grid::new("create-user-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                    ui.label(RichText::new("Nome user:").color(p.weak));
+                    ui.label(RichText::new("Nome utente:").color(p.weak));
                     let r = ui.add(egui::TextEdit::singleline(&mut cu.name).desired_width(280.0));
                     if cu.name.is_empty() && cu.password.is_empty() && !r.has_focus() {
                         r.request_focus();
@@ -152,7 +152,7 @@ impl App {
                 let Some(cu) = self.create_user.take() else { return };
                 // PostgreSQL: the verifier depends on the server's version (SCRAM from 10)
                 let version = self.dialect_of(conn, kind).version;
-                let done = format!("User {} creato", cu.name.trim());
+                let done = format!("Utente {} creato", cu.name.trim());
                 let (sql, refresh) = (cu.sql(false, version), cu.refresh.clone());
                 self.send(ctx, conn, Job::Admin { sql, refresh, done });
             } else if close {
@@ -170,13 +170,13 @@ impl App {
                 ui.set_width(440.0);
                 let art = match dr.what {
                     "raccolta" => "la raccolta",
-                    "user" => "lo user",
+                    "user" => "l'utente",
                     _ => "il database",
                 };
                 ui.label(RichText::new(format!("Eliminare {art} {}?", dr.name)).font(semibold(17.0)));
                 ui.add_space(4.0);
                 let warn = if dr.what == "user" {
-                    "Lo user non potrà più collegarsi e perderà i suoi permessi. Non si può annullare."
+                    "L'utente non potrà più collegarsi e perderà i suoi permessi. Non si può annullare."
                 } else {
                     "Tutti i dati che contiene verranno cancellati definitivamente. Non si può annullare."
                 };
@@ -199,7 +199,7 @@ impl App {
             if go {
                 let done = match dr.what {
                     "raccolta" => format!("Raccolta {} eliminata", dr.name),
-                    "user" => format!("User {} eliminato", dr.name),
+                    "user" => format!("Utente {} eliminato", dr.name),
                     _ => format!("Database {} eliminato", dr.name),
                 };
                 let (conn, sql, refresh) = (dr.conn, dr.sql.clone(), dr.refresh.clone());

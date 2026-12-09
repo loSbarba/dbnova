@@ -387,7 +387,7 @@ impl ImportDlg {
     }
 }
 
-/// "Crea nuovo user" on the Users folder of a MySQL, PostgreSQL or SQL Server connection.
+/// "Crea nuovo utente" on the Utenti folder of a MySQL, PostgreSQL or SQL Server connection.
 struct CreateUser {
     conn: u64,
     kind: DriverKind,

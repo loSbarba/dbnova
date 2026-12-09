@@ -875,7 +875,7 @@ impl App {
                 } else if !ch.leaf {
                     self.toggle_expand(ctx, conn, cpath.clone(), None);
                 } else if let Some((title, sql)) = (ch.seg.kind == NodeKind::Info).then(|| db::info_sql(kind, &ch.seg.name)).flatten() {
-                    // Administer / System Info: open the query and run it
+                    // Amministrazione / Informazioni di sistema: open the query and run it
                     let i = self.new_tab(title.to_string(), Some(conn), TabKind::Script, sql.to_string());
                     self.run_tab(ctx, i, true);
                 }
@@ -896,7 +896,7 @@ impl App {
                 // structure: new / change / rename / duplicate / empty / drop (0.7.0)
                 self.structure_items(ui, ctx, conn, kind, &cpath);
                 let ro = self.conn(conn).map(|c| c.read_only).unwrap_or(false);
-                // the "Databases" folder: create a new one
+                // the "Database" folder: create a new one
                 if ch.seg.kind == NodeKind::Folder && ch.seg.name == "databases" {
                     if ui.add_enabled(!ro, egui::Button::new("Crea nuovo database…")).clicked() {
                         self.open_create_db(conn, kind, cpath.clone(), None);
@@ -904,12 +904,12 @@ impl App {
                     }
                     ui.separator();
                 }
-                // the "Users" folder and the users in it: create / drop a user
+                // the "Utenti" folder and the users in it: create / drop a user
                 let users_folder = ch.seg.kind == NodeKind::Folder && ch.seg.name == "users";
                 let in_users = path.last().map(|s| s.kind == NodeKind::Folder && s.name == "users").unwrap_or(false) && ch.seg.kind == NodeKind::Info;
                 if (users_folder || in_users) && kind != DriverKind::MongoDb {
                     let refresh = if users_folder { cpath.clone() } else { path.clone() };
-                    if ui.add_enabled(!ro, egui::Button::new("Crea nuovo user…")).clicked() {
+                    if ui.add_enabled(!ro, egui::Button::new("Crea nuovo utente…")).clicked() {
                         self.create_user = Some(CreateUser {
                             conn,
                             kind,
@@ -921,14 +921,14 @@ impl App {
                         });
                         ui.close();
                     }
-                    if users_folder && ui.button("Visualizza privilegi degli user").clicked() {
+                    if users_folder && ui.button("Visualizza privilegi degli utenti").clicked() {
                         if let Some((title, sql)) = db::info_sql(kind, "privileges") {
                             let i = self.new_tab(title.to_string(), Some(conn), TabKind::Script, sql.to_string());
                             self.run_tab(ctx, i, true);
                         }
                         ui.close();
                     }
-                    if in_users && ui.add_enabled(!ro, egui::Button::new(RichText::new("Elimina user…").color(self.p.err))).clicked() {
+                    if in_users && ui.add_enabled(!ro, egui::Button::new(RichText::new("Elimina utente…").color(self.p.err))).clicked() {
                         let n = ch.seg.name.clone();
                         let sql = db::drop_user_sql(kind, &n);
                         self.drop_obj = Some(DropObj { conn, what: "user", name: n, sql, refresh, typed: String::new() });

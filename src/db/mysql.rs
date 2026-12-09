@@ -437,16 +437,16 @@ impl Session for MySession {
                         .map(|r| NodeInfo::node(NodeKind::Info, format!("{}@{}", r[0], r[1]), "", true))
                         .collect());
                 }
-                (NodeKind::Folder, "admin") => return Ok(vec![info_node("sessions", "Session Manager")]),
+                (NodeKind::Folder, "admin") => return Ok(vec![info_node("sessions", "Sessioni")]),
                 (NodeKind::Folder, "sysinfo") => {
                     return Ok(vec![
-                        info_node("session_status", "Session Status"),
-                        info_node("status", "Global Status"),
-                        info_node("session_variables", "Session Variables"),
-                        info_node("variables", "Global Variables"),
-                        info_node("engines", "Engines"),
-                        info_node("charsets", "Charsets"),
-                        info_node("privileges", "User Privileges"),
+                        info_node("session_status", "Stato della sessione"),
+                        info_node("status", "Stato globale"),
+                        info_node("session_variables", "Variabili della sessione"),
+                        info_node("variables", "Variabili globali"),
+                        info_node("engines", "Motori di archiviazione"),
+                        info_node("charsets", "Set di caratteri"),
+                        info_node("privileges", "Privilegi degli utenti"),
                         info_node("plugins", "Plugin"),
                     ]);
                 }

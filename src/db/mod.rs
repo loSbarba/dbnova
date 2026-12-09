@@ -242,14 +242,14 @@ pub fn build_statements(kind: DriverKind, qualified: &str, ch: &Changes) -> Vec<
     out
 }
 
-/// The top of a server connection's tree: Databases, Users, Administer,
-/// System Info.
+/// The top of a server connection's tree: Database, Utenti, Amministrazione,
+/// Informazioni di sistema.
 pub fn server_folders() -> Vec<NodeInfo> {
     vec![
-        NodeInfo::folder("databases", "Databases"),
-        NodeInfo::folder("users", "Users"),
-        NodeInfo::folder("admin", "Administer"),
-        NodeInfo::folder("sysinfo", "System Info"),
+        NodeInfo::folder("databases", "Database"),
+        NodeInfo::folder("users", "Utenti"),
+        NodeInfo::folder("admin", "Amministrazione"),
+        NodeInfo::folder("sysinfo", "Informazioni di sistema"),
     ]
 }
 
@@ -273,28 +273,28 @@ pub fn strip_dbs(path: &[Seg]) -> &[Seg] {
     }
 }
 
-/// SQL for the Administer / System Info entries: (title, query).
+/// SQL for the Amministrazione / Informazioni di sistema entries: (title, query).
 pub fn info_sql(kind: DriverKind, id: &str) -> Option<(&'static str, &'static str)> {
     Some(match (kind, id) {
-        (DriverKind::MySql, "sessions") => ("Session Manager", "SHOW FULL PROCESSLIST"),
-        (DriverKind::MySql, "session_status") => ("Session Status", "SHOW SESSION STATUS"),
-        (DriverKind::MySql, "status") => ("Global Status", "SHOW GLOBAL STATUS"),
-        (DriverKind::MySql, "session_variables") => ("Session Variables", "SHOW SESSION VARIABLES"),
-        (DriverKind::MySql, "variables") => ("Global Variables", "SHOW GLOBAL VARIABLES"),
-        (DriverKind::MySql, "engines") => ("Engines", "SHOW ENGINES"),
-        (DriverKind::MySql, "charsets") => ("Charsets", "SHOW CHARACTER SET"),
-        (DriverKind::MySql, "privileges") => ("User Privileges", "SELECT * FROM information_schema.USER_PRIVILEGES ORDER BY GRANTEE, PRIVILEGE_TYPE"),
+        (DriverKind::MySql, "sessions") => ("Sessioni", "SHOW FULL PROCESSLIST"),
+        (DriverKind::MySql, "session_status") => ("Stato della sessione", "SHOW SESSION STATUS"),
+        (DriverKind::MySql, "status") => ("Stato globale", "SHOW GLOBAL STATUS"),
+        (DriverKind::MySql, "session_variables") => ("Variabili della sessione", "SHOW SESSION VARIABLES"),
+        (DriverKind::MySql, "variables") => ("Variabili globali", "SHOW GLOBAL VARIABLES"),
+        (DriverKind::MySql, "engines") => ("Motori di archiviazione", "SHOW ENGINES"),
+        (DriverKind::MySql, "charsets") => ("Set di caratteri", "SHOW CHARACTER SET"),
+        (DriverKind::MySql, "privileges") => ("Privilegi degli utenti", "SELECT * FROM information_schema.USER_PRIVILEGES ORDER BY GRANTEE, PRIVILEGE_TYPE"),
         (DriverKind::MySql, "plugins") => ("Plugin", "SHOW PLUGINS"),
-        (DriverKind::Postgres, "sessions") => ("Session Manager", "SELECT pid, usename, datname, client_addr, state, backend_start, query FROM pg_stat_activity ORDER BY backend_start"),
+        (DriverKind::Postgres, "sessions") => ("Sessioni", "SELECT pid, usename, datname, client_addr, state, backend_start, query FROM pg_stat_activity ORDER BY backend_start"),
         (DriverKind::Postgres, "locks") => ("Lock", "SELECT l.pid, l.locktype, l.mode, l.granted, l.relation::regclass AS oggetto, a.usename, a.query FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid ORDER BY l.pid"),
         (DriverKind::Postgres, "settings") => ("Impostazioni", "SELECT name, setting, unit, category, short_desc FROM pg_settings ORDER BY category, name"),
         (DriverKind::Postgres, "db_stats") => ("Statistiche dei database", "SELECT datname, numbackends, xact_commit, xact_rollback, blks_read, blks_hit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted FROM pg_stat_database WHERE datname IS NOT NULL ORDER BY datname"),
         (DriverKind::Postgres, "extensions") => ("Estensioni", "SELECT name, default_version, installed_version, comment FROM pg_available_extensions ORDER BY installed_version IS NULL, name"),
-        (DriverKind::Postgres, "privileges") => ("User Privileges", "SELECT grantee, table_schema, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY grantee, table_schema, table_name"),
-        (DriverKind::SqlServer, "sessions") => ("Session Manager", "SELECT session_id, login_name, host_name, program_name, status, login_time FROM sys.dm_exec_sessions WHERE is_user_process = 1"),
+        (DriverKind::Postgres, "privileges") => ("Privilegi degli utenti", "SELECT grantee, table_schema, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY grantee, table_schema, table_name"),
+        (DriverKind::SqlServer, "sessions") => ("Sessioni", "SELECT session_id, login_name, host_name, program_name, status, login_time FROM sys.dm_exec_sessions WHERE is_user_process = 1"),
         (DriverKind::SqlServer, "settings") => ("Configurazione", "SELECT name, value_in_use, description FROM sys.configurations ORDER BY name"),
         (DriverKind::SqlServer, "db_files") => ("File dei database", "SELECT DB_NAME(database_id) AS database_name, name, type_desc, physical_name, size * 8 / 1024 AS size_mb FROM sys.master_files ORDER BY database_name"),
-        (DriverKind::SqlServer, "privileges") => ("User Privileges", "SELECT pr.name AS login, pe.permission_name, pe.state_desc, pe.class_desc FROM sys.server_permissions pe JOIN sys.server_principals pr ON pe.grantee_principal_id = pr.principal_id ORDER BY pr.name"),
+        (DriverKind::SqlServer, "privileges") => ("Privilegi degli utenti", "SELECT pr.name AS login, pe.permission_name, pe.state_desc, pe.class_desc FROM sys.server_permissions pe JOIN sys.server_principals pr ON pe.grantee_principal_id = pr.principal_id ORDER BY pr.name"),
         _ => return None,
     })
 }
@@ -371,9 +371,9 @@ pub fn stats_from(rs: &ResultSet) -> Stats {
     out
 }
 
-/// "Crea nuovo user": MySQL users have a host they may connect from ('%' = anywhere),
+/// "Crea nuovo utente": MySQL users have a host they may connect from ('%' = anywhere),
 /// PostgreSQL roles may get CREATEDB, SQL Server gets a server login.
-/// PostgreSQL "Crea nuovo user": the password in the form the server stores, computed here, so
+/// PostgreSQL "Crea nuovo utente": the password in the form the server stores, computed here, so
 /// the password itself never appears in the statement (which the server may write to its log,
 /// and shows in pg_stat_activity): SCRAM-SHA-256 from PostgreSQL 10, the md5 form before (9.x
 /// doesn't know SCRAM: it would keep that text as the password).
@@ -385,7 +385,7 @@ pub fn pg_password_verifier(name: &str, password: &str, version: (u32, u32, u32)
     }
 }
 
-/// "Crea nuovo user". For PostgreSQL `password` is the verifier (`pg_password_verifier`).
+/// "Crea nuovo utente". For PostgreSQL `password` is the verifier (`pg_password_verifier`).
 pub fn create_user_sql(kind: DriverKind, name: &str, password: &str, host: &str, create_db: bool) -> String {
     let lit = |s: &str| sql_literal(kind, &Some(s.to_string()));
     match kind {
@@ -395,7 +395,7 @@ pub fn create_user_sql(kind: DriverKind, name: &str, password: &str, host: &str,
     }
 }
 
-/// "Elimina user": `node` is the name shown under Users (MySQL: user@host).
+/// "Elimina utente": `node` is the name shown under Utenti (MySQL: user@host).
 pub fn drop_user_sql(kind: DriverKind, node: &str) -> String {
     match kind {
         DriverKind::MySql => {
@@ -1689,7 +1689,7 @@ mod tests {
         }
     }
 
-    /// "Crea nuovo user" on PostgreSQL never puts the password in the statement.
+    /// "Crea nuovo utente" on PostgreSQL never puts the password in the statement.
     #[test]
     fn postgres_users_get_a_verifier_not_the_password() {
         let pw = "Segreta-di-prova-1";
