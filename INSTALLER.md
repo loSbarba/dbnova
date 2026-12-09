@@ -49,9 +49,9 @@ for updates on github.com and where to turn it off.
 `MANIFEST_URL` in `src\update.rs` is
 `https://github.com/loSbarba/dbnova/releases/latest/download/latest.json`: code, workflows and
 releases (compiled files and `latest.json`) all live in the public `loSbarba/dbnova` (Apache-2.0).
-The releases up to 0.8.3 were published only in `loSbarba/dbnova-releases`; 0.8.4 is published in
-both (bridge below), then that repository is archived. Its `latest.json` stays at 0.8.4, which
-already reads the new address, so copies updated late still get here.
+The releases up to 0.8.3 were published only in `loSbarba/dbnova-releases`, 0.8.4 in both; that
+repository is no longer updated. Its `latest.json` stays at 0.8.4, which already reads the new
+address, so copies updated late still get here.
 
 For tests, the environment variable `DBNOVA_UPDATE_URL` overrides `MANIFEST_URL`.
 
@@ -114,19 +114,7 @@ started on `main` (for example after updating dependencies) fills the cache the 
 
 **Token:** the workflow uses its own `GITHUB_TOKEN`. The default permissions are read-only;
 `contents: write` is given only to the jobs that create the release or upload to it (prepara,
-windows, linux, macos, pubblica, specchio).
-
-**Temporary bridge to `loSbarba/dbnova-releases`** (only for 0.8.4): when the repository variable
-`MIRROR_REPO` is set (Settings > Secrets and variables > Actions > Variables, value
-`loSbarba/dbnova-releases`), the job `specchio` runs after `pubblica`: it downloads the four files
-and the description of the release just published and publishes the same release on that
-repository, with a `latest.json` pointing to the files there (checked like the main one). Only
-that step uses the secret `RELEASES_TOKEN` (token with "Contents: Read and write" on
-`dbnova-releases` only). In a trial run the copy stays a draft "PROVA ..." there as well. If it
-fails, the main release is already published: **Re-run failed jobs** repeats only the copy.
-Afterwards: delete the variable `MIRROR_REPO` and the secret `RELEASES_TOKEN`, then archive
-`dbnova-releases`. To remove the bridge from the code: the job `specchio` in `release.yml` and the
-commands `scarica` and `specchio` in `rilascio.sh` (and their tests).
+windows, linux, macos, pubblica).
 
 `build-installer.ps1` also writes a `dist\latest.json` with the files it finds in `dist\`: it is
 only for local trials, the published one is made by the workflow.
