@@ -156,6 +156,7 @@ impl App {
             hist_db: HashMap::new(),
             focus_filter: false,
             demo_edit: false,
+            demo_long: false,
             demo_multi: false,
             demo_suggest: false,
             demo_follow: false,
@@ -742,7 +743,7 @@ impl App {
                     self.demo_suggest = true;
                 }
             }
-            Some(v @ ("data" | "props" | "diagram" | "multi" | "fk" | "fk-follow" | "rows" | "rows-json")) => {
+            Some(v @ ("data" | "value" | "props" | "diagram" | "multi" | "fk" | "fk-follow" | "rows" | "rows-json")) => {
                 if let Some(c) = self.store.connections.iter().find(|c| c.sample).map(|c| c.id) {
                     self.selected = Some((c, vec![]));
                     let path = vec![Seg::new(NodeKind::Folder, "tables"), Seg::new(NodeKind::Table, "albums")];
@@ -759,7 +760,11 @@ impl App {
                         "rows-json" => DocView::Json,
                         _ => self.tabs[t].grid.view,
                     };
-                    self.demo_edit = v == "data";
+                    self.demo_edit = v == "data" || v == "value";
+                    self.demo_long = v == "value";
+                    if self.demo_long {
+                        self.tabs[t].show_value = true;
+                    }
                     self.demo_multi = v == "multi";
                     self.demo_follow = v == "fk-follow";
                 }

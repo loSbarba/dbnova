@@ -502,6 +502,8 @@ pub struct App {
     hist_db: HashMap<u64, String>,
     focus_filter: bool,
     demo_edit: bool,
+    /// `--demo value`: the edit is a long text, shown in the open value panel (scrolling)
+    demo_long: bool,
     demo_multi: bool,
     demo_suggest: bool,
     demo_follow: bool,

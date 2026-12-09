@@ -504,8 +504,14 @@ impl App {
                                     self.demo_edit = false;
                                     if let Some(rs) = t.results.first() {
                                         if rs.rows.len() > 4 && rs.columns.len() > 1 {
-                                            let long: String = (1..=60).map(|i| format!("Riga {i} di un testo molto lungo da scorrere nel pannello valore.\n")).collect();
-                                            t.edits.set(rs, 3, 1, Some(long));
+                                            // "data": a title changed, as someone would; "value":
+                                            // a long text to scroll in the value panel
+                                            let text = if self.demo_long {
+                                                (1..=60).map(|i| format!("Riga {i} di un testo molto lungo da scorrere nel pannello valore.\n")).collect()
+                                            } else {
+                                                format!("{} (Remastered)", rs.rows[3][1].as_deref().unwrap_or("Winter Harbor"))
+                                            };
+                                            t.edits.set(rs, 3, 1, Some(text));
                                             t.edits.deleted.insert(6);
                                             t.grid.selected = Some((3, 1));
                                         }
