@@ -301,16 +301,22 @@ impl App {
         // tab toolbar
         if show_toolbar {
         egui::Frame::new().inner_margin(Margin::symmetric(8, 6)).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // wrapped and sized to the panel: a row wider than the panel would widen the whole
+            // central area, and the data bar below would wrap past its visible edge
+            ui.horizontal_wrapped(|ui| {
+                let is_script = matches!(tab.kind, TabKind::Script);
+                // room left for the connection list next to what follows it (the run buttons, or
+                // "Filtro:" + the filter field + Applica + Ricarica)
+                let after = if is_script { 330.0 } else { 230.0 };
+                let combo_w = ((ui.available_size_before_wrap().x - after) * if is_script { 1.0 } else { 0.4 }).clamp(110.0, 260.0);
                 let current = tab.conn.and_then(|c| conns.iter().find(|x| x.0 == c)).cloned();
                 if let Some((_, _, _, driver)) = &current {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
                     crate::logos::db_icon(ui.painter(), rect, driver, &p, false);
                 }
                 let label = current.as_ref().map(|x| x.1.clone()).unwrap_or_else(|| "Nessuna connessione".into());
-                let is_script = matches!(tab.kind, TabKind::Script);
                 ui.add_enabled_ui(is_script, |ui| {
-                    egui::ComboBox::from_id_salt(("conn", tab.id)).selected_text(label).width(260.0).truncate().show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("conn", tab.id)).selected_text(label).width(combo_w).truncate().show_ui(ui, |ui| {
                         for (id, name, ..) in &conns {
                             if ui.selectable_label(tab.conn == Some(*id), name).clicked() {
                                 tab.conn = Some(*id);
@@ -344,6 +350,10 @@ impl App {
                     }
                 } else {
                     let hint = if mongo { "filtro, es. { citta: 'Roma' }" } else { "condizione WHERE, es. country = 'Italia'" };
+                    // "Filtro:" + a usable field + Applica + Ricarica, or all of them on the next line
+                    if ui.available_size_before_wrap().x < 50.0 + 160.0 + 110.0 {
+                        ui.end_row();
+                    }
                     ui.label(RichText::new("Filtro:").color(p.weak));
                     let fid = egui::Id::new(("filtertext", tab.id));
                     let mut accept = None;
@@ -367,7 +377,7 @@ impl App {
                             set_cursor(ui.ctx(), fid, pos);
                         }
                     }
-                    let out = egui::TextEdit::singleline(&mut tab.filter).id(fid).hint_text(hint).desired_width(360.0).font(egui::TextStyle::Monospace).show(ui);
+                    let out = egui::TextEdit::singleline(&mut tab.filter).id(fid).hint_text(hint).desired_width((ui.available_size_before_wrap().x - 110.0).clamp(60.0, 360.0)).font(egui::TextStyle::Monospace).show(ui);
                     let r = out.response.response.clone();
                     let cursor = out.cursor_range.map(|c| c.primary.index.0).unwrap_or(tab.filter.chars().count());
                     if r.changed() {
