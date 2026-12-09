@@ -10,24 +10,28 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
-### Correzioni
-- Nell'albero delle connessioni le cartelle sono tutte in italiano: "Viste", "Trigger" e, su
-  PostgreSQL, "Sequenze" al posto di "Views", "Table Triggers", "Triggers" e "Sequences".
-- Con la scheda di una tabella stretta, l'avviso delle modifiche non salvate non copre più i
-  pulsanti Proprietà / Dati / Diagramma: si accorcia ("● 2 non salvate", il testo intero passando
-  sopra con il mouse) o, se non c'è posto, resta solo il conteggio in fondo alla scheda.
-- Anche l'albero dei server MySQL, PostgreSQL e SQL Server è in italiano: le cartelle si chiamano
-  "Database", "Utenti", "Amministrazione" e "Informazioni di sistema", le voci al loro interno
-  "Sessioni", "Stato globale", "Variabili globali", "Privilegi degli utenti" e così via, e i comandi
-  sono "Crea nuovo utente…" ed "Elimina utente…".
+## [0.8.5] - 2026-12-09
+
+### Miglioramenti
 - Aprendo una tabella e cliccando su una cella, il pannello Valore non si apre più da solo
   coprendo parte della griglia: è chiuso finché non premi "Pannello valore". Se lo apri resta
   aperto in tutte le tabelle, anche dopo il riavvio, finché non lo richiudi. Il pulsante ha
   un'icona come gli altri della barra e resta evidenziato mentre il pannello è aperto.
+
+### Correzioni
+- L'albero delle connessioni è tutto in italiano: le cartelle si chiamano "Viste", "Trigger" e,
+  su PostgreSQL, "Sequenze" al posto di "Views", "Table Triggers", "Triggers" e "Sequences".
+  Anche l'albero dei server MySQL, PostgreSQL e SQL Server ha le cartelle "Database", "Utenti",
+  "Amministrazione" e "Informazioni di sistema", le voci al loro interno "Sessioni", "Stato
+  globale", "Variabili globali", "Privilegi degli utenti" e così via, e i comandi "Crea nuovo
+  utente…" ed "Elimina utente…".
 - Con la finestra non molto larga, la scheda di una tabella non esce più dal pannello: la riga con
   la connessione e il Filtro si restringe (o il Filtro passa sotto), la barra in basso va a capo
   con tutti i pulsanti visibili, compresi "Pannello valore" e "Ripristina", e il diagramma si
   apre già tutto dentro il pannello, rimpicciolito se serve (fino al 70%: oltre si scorre).
+- Con la scheda di una tabella stretta, l'avviso delle modifiche non salvate non copre più i
+  pulsanti Proprietà / Dati / Diagramma: si accorcia ("● 2 non salvate", il testo intero passando
+  sopra con il mouse) o, se non c'è posto, resta solo il conteggio in fondo alla scheda.
 
 ## [0.8.4] - 2026-12-01
 
