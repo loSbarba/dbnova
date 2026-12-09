@@ -39,6 +39,8 @@ pub enum Icon {
     Delete,
     /// a snippet (suggestions, Finestra > Snippet)
     Snippet,
+    /// a window with a panel on its right ("Pannello valore")
+    SidePanel,
 }
 
 pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, p: &Palette) {
@@ -220,6 +222,15 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, p: &Palette) {
             painter.rect_filled(Rect::from_min_max(at(3.5, 7.0), at(12.5, 14.0)), CornerRadius::same(2), col);
             painter.circle_stroke(at(8.0, 6.5), 3.0 * u, line(1.4, col));
         }
+        Icon::SidePanel => {
+            let col = p.accent;
+            let r = Rect::from_min_max(at(1.5, 2.5), at(14.5, 13.5));
+            painter.rect_filled(Rect::from_min_max(at(9.5, 2.5), at(14.5, 13.5)), CornerRadius { nw: 0, sw: 0, ne: 2, se: 2 }, col.gamma_multiply(0.25));
+            painter.rect_stroke(r, CornerRadius::same(2), line(1.2, col), StrokeKind::Inside);
+            painter.line_segment([at(9.5, 2.5), at(9.5, 13.5)], line(1.0, col));
+            painter.line_segment([at(11.0, 6.0), at(13.0, 6.0)], line(0.9, col));
+            painter.line_segment([at(11.0, 8.5), at(13.0, 8.5)], line(0.9, col));
+        }
         Icon::Edit => {
             let col = p.accent;
             painter.line_segment([at(3.5, 12.5), at(12.0, 4.0)], line(2.6, col));
@@ -271,6 +282,20 @@ pub fn icon(ui: &mut Ui, icon: Icon, p: &Palette, size: f32) -> Response {
 
 /// A flat toolbar button with a painted icon and optional text.
 pub fn tool_button(ui: &mut Ui, ic: Icon, text: &str, tip: &str, p: &Palette, enabled: bool) -> Response {
+    tool_button_on(ui, ic, text, tip, p, enabled, false)
+}
+
+/// A toolbar button that stays pressed while `on` (the look of the active tab: soft accent
+/// background, accent text); a click flips `on`.
+pub fn tool_toggle(ui: &mut Ui, ic: Icon, text: &str, tip: &str, p: &Palette, on: &mut bool) -> Response {
+    let resp = tool_button_on(ui, ic, text, tip, p, true, *on);
+    if resp.clicked() {
+        *on = !*on;
+    }
+    resp
+}
+
+fn tool_button_on(ui: &mut Ui, ic: Icon, text: &str, tip: &str, p: &Palette, enabled: bool, on: bool) -> Response {
     let font = FontId::proportional(13.0);
     let text_w = if text.is_empty() {
         0.0
@@ -280,7 +305,9 @@ pub fn tool_button(ui: &mut Ui, ic: Icon, text: &str, tip: &str, p: &Palette, en
     let size = vec2(28.0 + text_w, 28.0);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
-    if resp.hovered() && enabled {
+    if on {
+        ui.painter().rect_filled(rect, CornerRadius::same(7), p.accent_soft);
+    } else if resp.hovered() && enabled {
         ui.painter().rect_filled(rect, CornerRadius::same(7), p.hover);
     }
     let icon_rect = Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(16.0));
@@ -299,7 +326,7 @@ pub fn tool_button(ui: &mut Ui, ic: Icon, text: &str, tip: &str, p: &Palette, en
             egui::Align2::LEFT_CENTER,
             text,
             font,
-            if enabled { p.text } else { p.weak },
+            if on { p.accent } else if enabled { p.text } else { p.weak },
         );
     }
     resp.on_hover_text(crate::theme::kbd(tip))

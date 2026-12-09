@@ -22,11 +22,12 @@ Le versioni pubblicate si scaricano da
   sono "Crea nuovo utente…" ed "Elimina utente…".
 - Aprendo una tabella e cliccando su una cella, il pannello Valore non si apre più da solo
   coprendo parte della griglia: è chiuso finché non premi "Pannello valore". Se lo apri resta
-  aperto in tutte le tabelle, anche dopo il riavvio, finché non lo richiudi.
+  aperto in tutte le tabelle, anche dopo il riavvio, finché non lo richiudi. Il pulsante ha
+  un'icona come gli altri della barra e resta evidenziato mentre il pannello è aperto.
 - Con la finestra non molto larga, la scheda di una tabella non esce più dal pannello: la riga con
   la connessione e il Filtro si restringe (o il Filtro passa sotto), la barra in basso va a capo
   con tutti i pulsanti visibili, compresi "Pannello valore" e "Ripristina", e il diagramma si
-  apre già tutto dentro il pannello, rimpicciolito se serve.
+  apre già tutto dentro il pannello, rimpicciolito se serve (fino al 70%: oltre si scorre).
 
 ## [0.8.4] - 2026-12-01
 

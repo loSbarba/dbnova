@@ -16,7 +16,7 @@ const DIAGRAM_GAP: f32 = 16.0;
 const DIAGRAM_TITLE_PAD: f32 = 42.0;
 
 /// The diagram shrinks to fit the panel when it opens, but not below this (then it scrolls).
-const DIAGRAM_MIN_SCALE: f32 = 0.55;
+const DIAGRAM_MIN_SCALE: f32 = 0.7;
 
 /// A box wide enough for its title and every "key + name + space + type" row, measured with
 /// the fonts they are drawn with, between DIAGRAM_MIN_W and DIAGRAM_MAX_W.

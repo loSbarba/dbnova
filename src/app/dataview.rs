@@ -138,7 +138,7 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text("Cerca nei dati").desired_width(150.0));
                 if !doc_view {
                     // closed unless opened here; the choice goes to every data tab and the settings
-                    if ui.toggle_value(&mut tab.show_value, "Pannello valore").clicked() {
+                    if icons::tool_toggle(ui, Icon::SidePanel, "Pannello valore", "Mostra o nascondi il valore completo della cella selezionata", p, &mut tab.show_value).clicked() {
                         acts.push(Act::ValuePanel(tab.show_value));
                     }
                 }
