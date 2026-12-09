@@ -614,8 +614,8 @@ impl PgSession {
             }
             [s] if s.kind == NodeKind::Schema => Ok(vec![
                 NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Views"),
-                NodeInfo::folder("sequences", "Sequences"),
+                NodeInfo::folder("views", "Viste"),
+                NodeInfo::folder("sequences", "Sequenze"),
                 NodeInfo::folder("functions", "Funzioni"),
             ]),
             [s, f] if f.kind == NodeKind::Folder => {

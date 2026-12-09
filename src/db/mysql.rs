@@ -464,9 +464,9 @@ impl Session for MySession {
             }
             [d] if d.kind == NodeKind::Database => Ok(vec![
                 NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Views"),
+                NodeInfo::folder("views", "Viste"),
                 NodeInfo::folder("procedures", "Procedure"),
-                NodeInfo::folder("triggers", "Triggers"),
+                NodeInfo::folder("triggers", "Trigger"),
             ]),
             [d, f] if f.kind == NodeKind::Folder => {
                 let db = lit(&d.name);

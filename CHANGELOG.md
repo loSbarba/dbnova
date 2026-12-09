@@ -10,6 +10,10 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Correzioni
+- Nell'albero delle connessioni le cartelle sono tutte in italiano: "Viste", "Trigger" e, su
+  PostgreSQL, "Sequenze" al posto di "Views", "Table Triggers", "Triggers" e "Sequences".
+
 ## [0.8.4] - 2026-12-01
 
 ### Novità

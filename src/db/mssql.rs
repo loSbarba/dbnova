@@ -466,7 +466,7 @@ impl MsSession {
                 .into_iter()
                 .map(|r| NodeInfo::node(NodeKind::Schema, r[0].clone(), "", false))
                 .collect()),
-            [s] if s.kind == NodeKind::Schema => Ok(vec![NodeInfo::folder("tables", "Tabelle"), NodeInfo::folder("views", "Views"), NodeInfo::folder("procedures", "Procedure")]),
+            [s] if s.kind == NodeKind::Schema => Ok(vec![NodeInfo::folder("tables", "Tabelle"), NodeInfo::folder("views", "Viste"), NodeInfo::folder("procedures", "Procedure")]),
             [s, f] if f.kind == NodeKind::Folder => {
                 let sc = lit(&s.name);
                 let (sql, kind, leaf) = match f.name.as_str() {

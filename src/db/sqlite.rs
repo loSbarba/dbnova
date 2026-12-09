@@ -457,9 +457,9 @@ impl Session for SqliteSession {
         match path {
             [] => Ok(vec![
                 NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Views"),
+                NodeInfo::folder("views", "Viste"),
                 NodeInfo::folder("indexes", "Indici"),
-                NodeInfo::folder("triggers", "Table Triggers"),
+                NodeInfo::folder("triggers", "Trigger"),
             ]),
             [f] if f.kind == NodeKind::Folder => {
                 let (ty, kind, leaf) = match f.name.as_str() {
