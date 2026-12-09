@@ -539,6 +539,18 @@ mod tests {
         assert_eq!(Store::default().theme, "auto");
     }
 
+    /// "Pannello valore": closed in new installations and in settings files without the field
+    /// (older versions); once opened it is saved and read back open.
+    #[test]
+    fn value_panel_starts_closed_and_is_remembered() {
+        assert!(!Store::default().show_value_panel);
+        let old: Store = serde_json::from_str(r#"{"connections": [], "dark": true, "max_rows": 200}"#).unwrap();
+        assert!(!old.show_value_panel);
+        let open = Store { show_value_panel: true, ..Store::default() };
+        let back: Store = serde_json::from_str(&serde_json::to_string(&open).unwrap()).unwrap();
+        assert!(back.show_value_panel);
+    }
+
     #[test]
     fn imported_without_password_asks_at_first_connection() {
         let (f, c) = sample();

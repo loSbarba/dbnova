@@ -662,6 +662,13 @@ impl App {
                         self.store.save();
                     }
                 }
+                Act::ValuePanel(open) => {
+                    self.store.show_value_panel = open;
+                    for t in &mut self.tabs {
+                        t.show_value = open;
+                    }
+                    self.store.save();
+                }
                 Act::More(i) => {
                     let step = self.store.max_rows.max(1);
                     if let Some(t) = self.tabs.get_mut(i) {

@@ -137,7 +137,10 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 sep(ui, p);
                 ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text("Cerca nei dati").desired_width(150.0));
                 if !doc_view {
-                    ui.toggle_value(&mut tab.show_value, "Pannello valore");
+                    // closed unless opened here; the choice goes to every data tab and the settings
+                    if ui.toggle_value(&mut tab.show_value, "Pannello valore").clicked() {
+                        acts.push(Act::ValuePanel(tab.show_value));
+                    }
                 }
             });
             ui.horizontal_wrapped(|ui| {

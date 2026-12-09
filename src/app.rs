@@ -235,6 +235,8 @@ enum Act {
     Docs(usize, db::DocOp),
     /// the person picked another MongoDB view: remember it for the next collections
     DocViewChosen(DocView, bool),
+    /// "Pannello valore" opened or closed: the same in every data tab, and at the next start
+    ValuePanel(bool),
     /// import a file into the table / collection of this tab
     Import(usize),
     /// a tab reopened from the last session was clicked: connect (and load a table)

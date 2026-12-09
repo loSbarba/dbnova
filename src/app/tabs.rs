@@ -47,7 +47,7 @@ impl App {
             meta: None,
             related: HashMap::new(),
             limit: self.store.max_rows,
-            show_value: true,
+            show_value: self.store.show_value_panel,
             fetched_at: String::new(),
             saving: false,
             props_section: 0,

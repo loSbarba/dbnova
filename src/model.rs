@@ -955,6 +955,9 @@ pub struct Store {
     pub mongo_view: String,
     /// The last view chosen for SQL tables (empty: table).
     pub sql_view: String,
+    /// "Pannello valore" of the data tabs left open: data tabs open with it showing. It opens
+    /// only from its button; older files don't have the field: closed.
+    pub show_value_panel: bool,
     /// Editor SQL > Formatta: keywords "maiuscole", "minuscole" or "invariate" (files before
     /// 0.8.0: maiuscole) and spaces per level (2 or 4).
     pub format_keywords: String,
@@ -1013,6 +1016,7 @@ impl Default for Store {
             palette_recent: Vec::new(),
             mongo_view: String::new(),
             sql_view: String::new(),
+            show_value_panel: false,
             format_keywords: "maiuscole".into(),
             script_conns: Default::default(),
             format_indent: 2,

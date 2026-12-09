@@ -20,6 +20,9 @@ Le versioni pubblicate si scaricano da
   "Database", "Utenti", "Amministrazione" e "Informazioni di sistema", le voci al loro interno
   "Sessioni", "Stato globale", "Variabili globali", "Privilegi degli utenti" e così via, e i comandi
   sono "Crea nuovo utente…" ed "Elimina utente…".
+- Aprendo una tabella e cliccando su una cella, il pannello Valore non si apre più da solo
+  coprendo parte della griglia: è chiuso finché non premi "Pannello valore". Se lo apri resta
+  aperto in tutte le tabelle, anche dopo il riavvio, finché non lo richiudi.
 
 ## [0.8.4] - 2026-12-01
 
