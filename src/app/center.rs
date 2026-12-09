@@ -274,9 +274,24 @@ impl App {
                         }
                     }
                     if !tab.edits.is_empty() {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::new(theme::kbd(&format!("● {} modifiche non salvate — Ctrl+S per salvare", tab.edits.count()))).color(p.folder));
-                        });
+                        // right-aligned in the space left after the sub-view buttons: a shorter
+                        // text when the panel is narrow, nothing when even that does not fit
+                        // (a right-to-left layout would otherwise paint over the buttons)
+                        let n = tab.edits.count();
+                        let full = theme::kbd(&format!("● {n} modifiche non salvate — Ctrl+S per salvare"));
+                        let font = egui::TextStyle::Body.resolve(ui.style());
+                        let room = ui.available_width() - 12.0;
+                        let fits = |s: &str| ui.ctx().fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), p.text).size().x) <= room;
+                        let shown = [full.clone(), format!("● {n} non salvate"), format!("● {n}")].into_iter().find(|s| fits(s));
+                        if let Some(text) = shown {
+                            let short = text != full;
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let resp = ui.label(RichText::new(text).color(p.folder));
+                                if short {
+                                    resp.on_hover_text(full);
+                                }
+                            });
+                        }
                     }
                 });
             });

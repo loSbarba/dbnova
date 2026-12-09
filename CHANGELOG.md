@@ -13,6 +13,9 @@ Le versioni pubblicate si scaricano da
 ### Correzioni
 - Nell'albero delle connessioni le cartelle sono tutte in italiano: "Viste", "Trigger" e, su
   PostgreSQL, "Sequenze" al posto di "Views", "Table Triggers", "Triggers" e "Sequences".
+- Con la scheda di una tabella stretta, l'avviso delle modifiche non salvate non copre più i
+  pulsanti Proprietà / Dati / Diagramma: si accorcia ("● 2 non salvate", il testo intero passando
+  sopra con il mouse) o, se non c'è posto, resta solo il conteggio in fondo alla scheda.
 
 ## [0.8.4] - 2026-12-01
 
