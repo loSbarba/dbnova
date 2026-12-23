@@ -3,7 +3,7 @@ use super::*;
 impl App {
     /// File > Importa connessioni: picks a .dbnova file and opens it (asking its password if it has one).
     pub(super) fn start_conn_import(&mut self, ctx: &egui::Context) {
-        let Some(path) = rfd::FileDialog::new().set_title("Importa connessioni").add_filter("Connessioni Dbnova", &["dbnova", "json"]).pick_file() else { return };
+        let Some(path) = rfd::FileDialog::new().set_title(t!("Importa connessioni")).add_filter(t!("Connessioni Dbnova"), &["dbnova", "json"]).pick_file() else { return };
         self.import_conn_path(ctx, path);
     }
 
@@ -11,18 +11,18 @@ impl App {
     pub(super) fn import_conn_path(&mut self, ctx: &egui::Context, path: PathBuf) {
         let name = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
         let fail = |app: &mut Self, msg: String| {
-            app.toast(ctx, "Il file non si può importare", false);
-            app.value_view = Some(("Importa connessioni".into(), msg));
+            app.toast(ctx, t!("Il file non si può importare"), false);
+            app.value_view = Some((t!("Importa connessioni").into(), msg));
         };
         match std::fs::metadata(&path) {
-            Ok(m) if m.len() > crate::transfer::MAX_BYTES => return fail(self, "Il file è troppo grande per essere un elenco di connessioni.".into()),
+            Ok(m) if m.len() > crate::transfer::MAX_BYTES => return fail(self, t!("Il file è troppo grande per essere un elenco di connessioni.").into()),
             Err(e) => return fail(self, format!("{}: {e}", path.display())),
             _ => {}
         }
         let text = match std::fs::read(&path) {
             Ok(bytes) => match String::from_utf8(bytes) {
                 Ok(t) => t,
-                Err(_) => return fail(self, "Questo file non è un elenco di connessioni di Dbnova (oppure è rovinato).".into()),
+                Err(_) => return fail(self, t!("Questo file non è un elenco di connessioni di Dbnova (oppure è rovinato).").into()),
             },
             Err(e) => return fail(self, format!("{}: {e}", path.display())),
         };
@@ -34,7 +34,7 @@ impl App {
         let mut dlg = DbvImport { files: Vec::new(), errors: Vec::new(), searched };
         for (project, path) in files {
             let text = match std::fs::metadata(&path) {
-                Ok(m) if m.len() > crate::transfer::MAX_BYTES => Err("file troppo grande".to_string()),
+                Ok(m) if m.len() > crate::transfer::MAX_BYTES => Err(t!("file troppo grande").to_string()),
                 Ok(_) => std::fs::read_to_string(&path).map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
@@ -54,7 +54,7 @@ impl App {
     /// "Scegli un file…" in the DBeaver window.
     pub(super) fn pick_dbeaver_file(&mut self) {
         let start = crate::dbeaver::workspaces().into_iter().next();
-        let mut d = rfd::FileDialog::new().set_title("Importa da DBeaver").add_filter("Connessioni DBeaver", &["json"]);
+        let mut d = rfd::FileDialog::new().set_title(t!("Importa da DBeaver")).add_filter(t!("Connessioni DBeaver"), &["json"]);
         if let Some(s) = start {
             d = d.set_directory(s);
         }
@@ -80,8 +80,8 @@ impl App {
             Err(crate::transfer::ReadError::WrongPassword) => self.conn_import_pw = Some((name, text, String::new(), Some(crate::transfer::ReadError::WrongPassword.to_string()))),
             Err(e) => {
                 self.conn_import_pw = None;
-                self.toast(ctx, "Il file non si può importare", false);
-                self.value_view = Some(("Importa connessioni".into(), e.to_string()));
+                self.toast(ctx, t!("Il file non si può importare"), false);
+                self.value_view = Some((t!("Importa connessioni").into(), e.to_string()));
             }
         }
     }
@@ -90,13 +90,13 @@ impl App {
     /// passwords only when asked, and then the whole file is encrypted with `password`.
     pub(super) fn write_conn_export(&mut self, ctx: &egui::Context, ids: &[u64], password: Option<String>, snippets: &[crate::snippets::Snippet]) -> Result<bool, String> {
         if ids.is_empty() && snippets.is_empty() {
-            return Err("Scegli almeno una connessione".into());
+            return Err(t!("Scegli almeno una connessione").into());
         }
         if password.is_some() {
             for &id in ids {
                 if !self.fill_password(id) {
                     self.unlock = Some((None, String::new(), None));
-                    return Err("Prima sblocca le password con la password principale, poi riprova.".into());
+                    return Err(t!("Prima sblocca le password con la password principale, poi riprova.").into());
                 }
             }
         }
@@ -105,12 +105,12 @@ impl App {
             [one] => {
                 let n = self.conn(*one).map(|c| c.name.clone()).unwrap_or_default();
                 let safe: String = n.chars().map(|c| if c.is_alphanumeric() || "-_ ".contains(c) { c } else { '_' }).collect();
-                format!("{}.dbnova", if safe.trim().is_empty() { "connessione" } else { safe.trim() })
+                format!("{}.dbnova", if safe.trim().is_empty() { t!("connessione") } else { safe.trim() })
             }
-            [] => "snippet.dbnova".to_string(),
-            _ => "connessioni.dbnova".to_string(),
+            [] => t!("snippet.dbnova").to_string(),
+            _ => t!("connessioni.dbnova").to_string(),
         };
-        let Some(path) = rfd::FileDialog::new().set_title("Esporta connessioni").add_filter("Connessioni Dbnova", &["dbnova"]).set_file_name(file_name).save_file() else {
+        let Some(path) = rfd::FileDialog::new().set_title(t!("Esporta connessioni")).add_filter(t!("Connessioni Dbnova"), &["dbnova"]).set_file_name(file_name).save_file() else {
             return Ok(false);
         };
         let conns: Vec<ConnectionConfig> = self.store.connections.iter().filter(|c| ids.contains(&c.id)).cloned().collect();
@@ -119,14 +119,14 @@ impl App {
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         let n = conns.len();
         let s = snippets.len();
-        let done = match (s, password.is_some()) {
-            (0, true) => format!("Connessioni esportate: {n} (con le password, file protetto)"),
-            (0, false) => format!("Connessioni esportate: {n} (senza password)"),
-            (_, true) => format!("Connessioni esportate: {n}, snippet: {s} (con le password, file protetto)"),
-            (_, false) => format!("Connessioni esportate: {n}, snippet: {s} (senza password)"),
+        let done = |l: crate::i18n::Lang| match (s, password.is_some()) {
+            (0, true) => tf_in!(l, "Connessioni esportate: {n} (con le password, file protetto)", n = n),
+            (0, false) => tf_in!(l, "Connessioni esportate: {n} (senza password)", n = n),
+            (_, true) => tf_in!(l, "Connessioni esportate: {n}, snippet: {snippet} (con le password, file protetto)", n = n, snippet = s),
+            (_, false) => tf_in!(l, "Connessioni esportate: {n}, snippet: {snippet} (senza password)", n = n, snippet = s),
         };
-        crate::applog::write(&done);
-        self.toast(ctx, done, true);
+        crate::applog::write(&done(crate::i18n::Lang::It));
+        self.toast(ctx, done(crate::i18n::lang()), true);
         Ok(true)
     }
 }

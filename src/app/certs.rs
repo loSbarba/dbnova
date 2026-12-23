@@ -44,36 +44,36 @@ impl App {
             ui.set_width(560.0);
             ui.horizontal(|ui| {
                 icons::icon(ui, Icon::Lock, &p, 20.0);
-                ui.label(RichText::new(format!("Connessione non cifrata a «{}»", d.name)).font(semibold(17.0)).color(p.text));
+                ui.label(RichText::new(tf!("Connessione non cifrata a «{nome}»", nome = d.name)).font(semibold(17.0)).color(p.text));
             });
             ui.add_space(6.0);
-            ui.add(egui::Label::new(RichText::new(format!("{} Continuare in chiaro?", crate::db::PLAIN_ASK)).color(p.text)).wrap());
+            ui.add(egui::Label::new(RichText::new(t!("Il server non accetta una connessione cifrata: la password viaggerebbe leggibile sulla rete. Continuare in chiaro?")).color(p.text)).wrap());
             ui.add_space(4.0);
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "Nome utente e password non sono ancora stati inviati. Succede se il server non ha la cifratura attiva, ma anche se qualcuno sulla rete la sta bloccando per leggere la password: nel dubbio chiedi a chi gestisce il database.",
+                        t!("Nome utente e password non sono ancora stati inviati. Succede se il server non ha la cifratura attiva, ma anche se qualcuno sulla rete la sta bloccando per leggere la password: nel dubbio chiedi a chi gestisce il database."),
                     )
                     .small()
                     .color(p.weak),
                 )
                 .wrap(),
             );
-            egui::CollapsingHeader::new(RichText::new("Dettagli").small().color(p.weak)).id_salt("plain-details").show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(t!("Dettagli")).small().color(p.weak)).id_salt("plain-details").show(ui, |ui| {
                 let raw = crate::db::split_details(&d.error).1.unwrap_or(&d.error).to_string();
                 ui.add(egui::Label::new(RichText::new(raw).monospace().size(11.5).color(p.weak)).wrap().selectable(true));
             });
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     choice = Choice::Cancel;
                 }
-                if ui.button("Continua questa volta").on_hover_text("Fino alla chiusura di Dbnova; viene chiesto di nuovo se cambiano indirizzo o impostazioni della cifratura").clicked() {
+                if ui.button(t!("Continua questa volta")).on_hover_text(t!("Fino alla chiusura di Dbnova; viene chiesto di nuovo se cambiano indirizzo o impostazioni della cifratura")).clicked() {
                     choice = Choice::Once;
                 }
                 if ui
-                    .button(RichText::new("Continua sempre per questa connessione").color(p.err))
-                    .on_hover_text("Imposta la connessione cifrata (SSL) su «Disattivata»: password e dati viaggeranno sempre leggibili")
+                    .button(RichText::new(t!("Continua sempre per questa connessione")).color(p.err))
+                    .on_hover_text(t!("Imposta la connessione cifrata (SSL) su «Disattivata»: password e dati viaggeranno sempre leggibili"))
                     .clicked()
                 {
                     choice = Choice::Always;
@@ -100,7 +100,7 @@ impl App {
             Choice::Always => {
                 self.plain_dlg = None;
                 crate::applog::write(&format!("«{name}»: cifratura (SSL) impostata su «Disattivata» (scelta dell'utente)"));
-                self.toast(ctx, format!("«{name}»: connessione cifrata disattivata, password e dati viaggiano leggibili"), false);
+                self.toast(ctx, tf!("«{nome}»: connessione cifrata disattivata, password e dati viaggiano leggibili", nome = name), false);
                 if let Some(w) = &mut self.wizard {
                     w.ssl_touched = true;
                 }
@@ -120,20 +120,20 @@ impl App {
             ui.set_width(600.0);
             ui.horizontal(|ui| {
                 icons::icon(ui, Icon::Lock, &p, 20.0);
-                let title = if i.changed.is_some() { "La chiave del server SSH è cambiata" } else { "Chiave del server SSH sconosciuta" };
+                let title = if i.changed.is_some() { t!("La chiave del server SSH è cambiata") } else { t!("Chiave del server SSH sconosciuta") };
                 ui.label(RichText::new(title).font(semibold(17.0)).color(if i.changed.is_some() { p.err } else { p.text }));
             });
             ui.add_space(4.0);
             let text = match &i.changed {
-                Some(_) => format!(
-                    "Il server SSH {} di «{}» presenta una chiave diversa da quella conosciuta. Può succedere se il server è stato reinstallato, \
-                     ma anche se qualcuno si sta fingendo il server. La connessione è bloccata e non è stato inviato niente, nemmeno il nome utente.",
-                    i.host, d.name
+                Some(_) => tf!(
+                    "Il server SSH {host} di «{nome}» presenta una chiave diversa da quella conosciuta. Può succedere se il server è stato reinstallato, ma anche se qualcuno si sta fingendo il server. La connessione è bloccata e non è stato inviato niente, nemmeno il nome utente.",
+                    host = i.host,
+                    nome = d.name
                 ),
-                None => format!(
-                    "È la prima volta che Dbnova si collega al server SSH {} di «{}». Controlla che l'impronta sia quella del server \
-                     (chiedila a chi lo gestisce, o leggila sul server con ssh-keygen -lf). Non è stato inviato niente, nemmeno la password.",
-                    i.host, d.name
+                None => tf!(
+                    "È la prima volta che Dbnova si collega al server SSH {host} di «{nome}». Controlla che l'impronta sia quella del server (chiedila a chi lo gestisce, o leggila sul server con ssh-keygen -lf). Non è stato inviato niente, nemmeno la password.",
+                    host = i.host,
+                    nome = d.name
                 ),
             };
             ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
@@ -144,14 +144,14 @@ impl App {
                     ui.label(RichText::new("Server").color(p.weak));
                     ui.label(RichText::new(&i.host).color(p.text));
                     ui.end_row();
-                    ui.label(RichText::new("Tipo di chiave").color(p.weak));
+                    ui.label(RichText::new(t!("Tipo di chiave")).color(p.weak));
                     ui.label(RichText::new(&i.key_type).color(p.text));
                     ui.end_row();
-                    ui.label(RichText::new("Impronta").color(p.weak));
+                    ui.label(RichText::new(t!("Impronta")).color(p.weak));
                     ui.add(egui::Label::new(RichText::new(&i.fingerprint).monospace().color(p.text)).selectable(true));
                     ui.end_row();
                     if let Some(why) = &i.changed {
-                        ui.label(RichText::new("Conosciuta").color(p.weak));
+                        ui.label(RichText::new(t!("Conosciuta")).color(p.weak));
                         ui.add(egui::Label::new(RichText::new(why).small().color(p.text)).wrap().selectable(true));
                         ui.end_row();
                     }
@@ -162,8 +162,7 @@ impl App {
                 ui.add(
                     egui::Label::new(
                         RichText::new(
-                            "Se il cambio è previsto, verifica la nuova impronta con chi gestisce il server. Poi: se la chiave vecchia era salvata nella connessione, \
-                             usa «Dimentica chiave» nella scheda SSH; se è in known_hosts, toglila con ssh-keygen -R.",
+                            t!("Se il cambio è previsto, verifica la nuova impronta con chi gestisce il server. Poi: se la chiave vecchia era salvata nella connessione, usa «Dimentica chiave» nella scheda SSH; se è in known_hosts, toglila con ssh-keygen -R."),
                         )
                         .small()
                         .color(p.weak),
@@ -174,16 +173,16 @@ impl App {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if i.changed.is_some() {
-                    if ui.add(egui::Button::new(RichText::new("Chiudi").color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.add(egui::Button::new(RichText::new(t!("Chiudi")).color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 } else {
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                     if ui
-                        .add(egui::Button::new(RichText::new("Fidati e connetti").color(Color32::WHITE)).fill(p.accent))
-                        .on_hover_text("Salva l'impronta nella connessione: d'ora in poi un server con un'altra chiave viene bloccato")
+                        .add(egui::Button::new(RichText::new(t!("Fidati e connetti")).color(Color32::WHITE)).fill(p.accent))
+                        .on_hover_text(t!("Salva l'impronta nella connessione: d'ora in poi un server con un'altra chiave viene bloccato"))
                         .clicked()
                     {
                         accept = true;
@@ -221,16 +220,17 @@ impl App {
                 ui.set_width(620.0);
                 ui.horizontal(|ui| {
                     icons::icon(ui, Icon::Lock, &p, 20.0);
-                    ui.label(RichText::new("Certificato del server non verificato").font(semibold(17.0)));
+                    ui.label(RichText::new(t!("Certificato del server non verificato")).font(semibold(17.0)));
                 });
                 ui.add_space(4.0);
-                let why = if i.self_signed { "è firmato da sé stesso" } else { "non è emesso da un'autorità riconosciuta da questo computer, oppure non è intestato a questo nome" };
+                let text = if i.self_signed {
+                    tf!("Dbnova non può verificare che «{nome}» ({host}) sia davvero il server giusto: il suo certificato è firmato da sé stesso. Non è stato inviato niente, nemmeno la password.", nome = d.name, host = i.host)
+                } else {
+                    tf!("Dbnova non può verificare che «{nome}» ({host}) sia davvero il server giusto: il suo certificato non è emesso da un'autorità riconosciuta da questo computer, oppure non è intestato a questo nome. Non è stato inviato niente, nemmeno la password.", nome = d.name, host = i.host)
+                };
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!(
-                            "Dbnova non può verificare che «{}» ({}) sia davvero il server giusto: il suo certificato {why}. Non è stato inviato niente, nemmeno la password.",
-                            d.name, i.host
-                        ))
+                        RichText::new(text)
                         .color(p.text),
                     )
                     .wrap(),
@@ -245,26 +245,26 @@ impl App {
                             ui.add(egui::Label::new(t).wrap().selectable(true));
                             ui.end_row();
                         };
-                        row(ui, "Emesso da:", &i.issuer, false);
-                        row(ui, "Intestato a:", &i.subject, false);
-                        row(ui, "Nomi validi:", &i.names.join(", "), false);
-                        row(ui, "Valido fino al:", &i.valid_until, false);
-                        row(ui, "Impronta SHA-256:", &i.sha256, true);
+                        row(ui, t!("Emesso da:"), &i.issuer, false);
+                        row(ui, t!("Intestato a:"), &i.subject, false);
+                        row(ui, t!("Nomi validi:"), &i.names.join(", "), false);
+                        row(ui, t!("Valido fino al:"), &i.valid_until, false);
+                        row(ui, t!("Impronta SHA-256:"), &i.sha256, true);
                     });
                 });
                 ui.add_space(4.0);
-                ui.label(RichText::new("Prima di fidarti, confronta l'impronta con quella che ti dà chi gestisce il database.").small().color(p.weak));
+                ui.label(RichText::new(t!("Prima di fidarti, confronta l'impronta con quella che ti dà chi gestisce il database.")).small().color(p.weak));
                 if !i.can_pin {
                     ui.add(
                         egui::Label::new(
-                            RichText::new("Per questo tipo di connessione Dbnova non può fidarsi di un singolo certificato: puoi indicare il file (PEM) dell'autorità che lo ha emesso.")
+                            RichText::new(t!("Per questo tipo di connessione Dbnova non può fidarsi di un singolo certificato: puoi indicare il file (PEM) dell'autorità che lo ha emesso."))
                                 .small()
                                 .color(p.weak),
                         )
                         .wrap(),
                     );
                 }
-                egui::CollapsingHeader::new(RichText::new("Dettagli").small().color(p.weak)).id_salt("cert-details").show(ui, |ui| {
+                egui::CollapsingHeader::new(RichText::new(t!("Dettagli")).small().color(p.weak)).id_salt("cert-details").show(ui, |ui| {
                     ui.add(egui::Label::new(RichText::new(&d.error).monospace().size(11.5).color(p.weak)).wrap().selectable(true));
                 });
                 if d.confirm_any {
@@ -273,7 +273,7 @@ impl App {
                         ui.set_width(ui.available_width());
                         ui.add(
                             egui::Label::new(
-                                RichText::new("Con questa scelta Dbnova accetta qualsiasi certificato: chi intercetta la rete può fingersi il server e leggere password e dati. Usala solo per prove sul tuo computer (per esempio un database in Docker).")
+                                RichText::new(t!("Con questa scelta Dbnova accetta qualsiasi certificato: chi intercetta la rete può fingersi il server e leggere password e dati. Usala solo per prove sul tuo computer (per esempio un database in Docker)."))
                                     .color(p.text),
                             )
                             .wrap(),
@@ -282,16 +282,16 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         choice = Choice::Cancel;
                     }
-                    if i.can_pin && !i.sha256.is_empty() && ui.add(egui::Button::new(RichText::new("Fidati di questo certificato").color(Color32::WHITE)).fill(p.accent)).on_hover_text("Salva l'impronta nella connessione: d'ora in poi accetta solo questo certificato").clicked() {
+                    if i.can_pin && !i.sha256.is_empty() && ui.add(egui::Button::new(RichText::new(t!("Fidati di questo certificato")).color(Color32::WHITE)).fill(p.accent)).on_hover_text(t!("Salva l'impronta nella connessione: d'ora in poi accetta solo questo certificato")).clicked() {
                         choice = Choice::Pin;
                     }
-                    if ui.button("Usa un file CA…").on_hover_text("Il certificato (PEM) dell'autorità che ha emesso quello del server").clicked() {
+                    if ui.button(t!("Usa un file CA…")).on_hover_text(t!("Il certificato (PEM) dell'autorità che ha emesso quello del server")).clicked() {
                         choice = Choice::CaFile;
                     }
-                    let any = if d.confirm_any { "Sì, accetta qualsiasi certificato" } else { "Accetta qualsiasi certificato (non sicuro)" };
+                    let any = if d.confirm_any { t!("Sì, accetta qualsiasi certificato") } else { t!("Accetta qualsiasi certificato (non sicuro)") };
                     if ui.button(RichText::new(any).color(p.err)).clicked() {
                         choice = Choice::Any;
                     }
@@ -306,7 +306,7 @@ impl App {
                     let name = d.name.clone();
                     self.cert_dlg = None;
                     crate::applog::write(&format!("«{name}»: accetta qualsiasi certificato (scelta dell'utente)"));
-                    self.toast(ctx, format!("«{name}» accetta qualsiasi certificato: connessione non verificata"), false);
+                    self.toast(ctx, tf!("«{nome}» accetta qualsiasi certificato: connessione non verificata", nome = name), false);
                     self.apply_cert_choice(ctx, target, |c| {
                         c.trust_server_cert = true;
                         c.cert_sha256 = None;
@@ -323,7 +323,7 @@ impl App {
                     });
                 }
                 Choice::CaFile => {
-                    if let Some(path) = rfd::FileDialog::new().set_title("File CA (PEM)").add_filter("Certificati", &["pem", "crt", "cer"]).pick_file() {
+                    if let Some(path) = rfd::FileDialog::new().set_title(t!("File CA (PEM)")).add_filter(t!("Certificati"), &["pem", "crt", "cer"]).pick_file() {
                         let path = path.to_string_lossy().to_string();
                         self.cert_dlg = None;
                         self.apply_cert_choice(ctx, target, move |c| {
@@ -344,26 +344,14 @@ impl App {
                     ui.set_width(560.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("⚠").size(18.0).color(p.folder));
-                        let title = if ids.len() == 1 { "Connessione che accetta qualsiasi certificato" } else { "Connessioni che accettano qualsiasi certificato" };
+                        let title = if ids.len() == 1 { t!("Connessione che accetta qualsiasi certificato") } else { t!("Connessioni che accettano qualsiasi certificato") };
                         ui.label(RichText::new(title).font(semibold(16.0)));
                     });
                     let text = match (imported, ids.len()) {
-                        (true, 1) => {
-                            "Questa connessione appena importata accetta qualsiasi certificato: funziona, ma chi intercetta la rete potrebbe fingersi il server. \
-                             Rivedila quando puoi (scheda Avanzate)."
-                        }
-                        (true, _) => {
-                            "Queste connessioni appena importate accettano qualsiasi certificato: funzionano, ma chi intercetta la rete potrebbe fingersi il server. \
-                             Rivedile quando puoi (scheda Avanzate)."
-                        }
-                        (false, 1) => {
-                            "Da questa versione le nuove connessioni verificano il certificato del server. Questa, creata prima, accetta ancora qualsiasi certificato: \
-                             continua a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedila quando puoi (scheda Avanzate)."
-                        }
-                        (false, _) => {
-                            "Da questa versione le nuove connessioni verificano il certificato del server. Queste, create prima, accettano ancora qualsiasi certificato: \
-                             continuano a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedile quando puoi (scheda Avanzate)."
-                        }
+                        (true, 1) => t!("Questa connessione appena importata accetta qualsiasi certificato: funziona, ma chi intercetta la rete potrebbe fingersi il server. Rivedila quando puoi (scheda Avanzate)."),
+                        (true, _) => t!("Queste connessioni appena importate accettano qualsiasi certificato: funzionano, ma chi intercetta la rete potrebbe fingersi il server. Rivedile quando puoi (scheda Avanzate)."),
+                        (false, 1) => t!("Da questa versione le nuove connessioni verificano il certificato del server. Questa, creata prima, accetta ancora qualsiasi certificato: continua a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedila quando puoi (scheda Avanzate)."),
+                        (false, _) => t!("Da questa versione le nuove connessioni verificano il certificato del server. Queste, create prima, accettano ancora qualsiasi certificato: continuano a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedile quando puoi (scheda Avanzate)."),
                     };
                     ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
                     ui.add_space(6.0);
@@ -376,7 +364,7 @@ impl App {
                                 ui.label(RichText::new(&c.name).font(semibold(13.0)).color(p.text));
                                 ui.label(RichText::new(c.display_detail()).small().color(p.weak));
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui.small_button("Apri e rivedi").clicked() {
+                                    if ui.small_button(t!("Apri e rivedi")).clicked() {
                                         open = Some(*id);
                                     }
                                 });
@@ -385,7 +373,7 @@ impl App {
                     });
                     ui.add_space(8.0);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(egui::Button::new(RichText::new("Ho capito").color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        if ui.add(egui::Button::new(RichText::new(t!("Ho capito")).color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                             close = true;
                         }
                     });
