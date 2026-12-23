@@ -27,8 +27,8 @@ impl ImportFormat {
     pub fn label(self) -> &'static str {
         match self {
             ImportFormat::Csv => "CSV",
-            ImportFormat::Json => "JSON (array di oggetti)",
-            ImportFormat::JsonLines => "JSON, un oggetto per riga (mongoexport)",
+            ImportFormat::Json => tn!("JSON (array di oggetti)"),
+            ImportFormat::JsonLines => tn!("JSON, un oggetto per riga (mongoexport)"),
         }
     }
 }

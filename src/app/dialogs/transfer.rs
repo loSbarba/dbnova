@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::tr;
 
 impl App {
     pub(super) fn dialog_dbeaver_import(&mut self, ctx: &egui::Context, p: Palette) {
@@ -9,22 +10,22 @@ impl App {
             egui::Modal::new(egui::Id::new("dbeaver-import")).show(ctx, |ui| {
                 ui.set_width(700.0);
                 modal_body(ui, 50.0, |ui| {
-                    ui.label(RichText::new("Importa da DBeaver").font(semibold(17.0)));
+                    ui.label(RichText::new(t!("Importa da DBeaver")).font(semibold(17.0)));
                     if total == 0 && dlg.errors.is_empty() {
-                        ui.label(RichText::new("Nessuna connessione di DBeaver trovata. Ho cercato in:").color(p.text));
+                        ui.label(RichText::new(t!("Nessuna connessione di DBeaver trovata. Ho cercato in:")).color(p.text));
                         for s in &dlg.searched {
                             ui.label(RichText::new(s.display().to_string()).small().monospace().color(p.weak));
                         }
-                        ui.label(RichText::new("Se DBeaver tiene il workspace altrove, scegli a mano il file data-sources.json (nella cartella .dbeaver del progetto).").color(p.weak));
+                        ui.label(RichText::new(t!("Se DBeaver tiene il workspace altrove, scegli a mano il file data-sources.json (nella cartella .dbeaver del progetto).")).color(p.weak));
                     } else {
                         let files = dlg.files.len();
                         ui.label(
-                            RichText::new(format!("{total} connessioni in {files} file di DBeaver. Scegli quali importare."))
+                            RichText::new(tf!("{n} connessioni in {file} file di DBeaver. Scegli quali importare.", n = total, file = files))
                                 .color(p.weak),
                         );
                         ui.add(
                             egui::Label::new(
-                                RichText::new("Le password non vengono importate (DBeaver le tiene cifrate e non vengono lette): ti saranno chieste al primo collegamento, insieme al nome utente se manca, e potrai salvarle cifrate.")
+                                RichText::new(t!("Le password non vengono importate (DBeaver le tiene cifrate e non vengono lette): ti saranno chieste al primo collegamento, insieme al nome utente se manca, e potrai salvarle cifrate."))
                                     .small()
                                     .color(p.weak),
                             )
@@ -38,19 +39,19 @@ impl App {
                     let mut sel_all: Option<bool> = None;
                     ui.horizontal(|ui| {
                         if total > 0 {
-                            if ui.small_button("Tutte").clicked() {
+                            if ui.small_button(t!("Tutte")).clicked() {
                                 sel_all = Some(true);
                             }
-                            if ui.small_button("Nessuna").clicked() {
+                            if ui.small_button(t!("Nessuna")).clicked() {
                                 sel_all = Some(false);
                             }
                         }
-                        if ui.small_button("Scegli un file…").on_hover_text("Un data-sources.json di DBeaver scelto a mano").clicked() {
+                        if ui.small_button(t!("Scegli un file…")).on_hover_text(t!("Un data-sources.json di DBeaver scelto a mano")).clicked() {
                             pick = true;
                         }
                         let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
                         if total > 0 {
-                            ui.label(RichText::new(format!("{n} selezionate")).color(p.weak));
+                            ui.label(RichText::new(tf!("{n} selezionate", n = n)).color(p.weak));
                         }
                     });
                     if let Some(v) = sel_all {
@@ -73,7 +74,7 @@ impl App {
                                     let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| &x.project == proj).count();
                                     ui.horizontal(|ui| {
                                         icons::icon(ui, Icon::Folder, &p, 14.0);
-                                        ui.label(RichText::new(format!("Progetto {proj}")).font(semibold(13.5)).color(p.text));
+                                        ui.label(RichText::new(tf!("Progetto {nome}", nome = proj)).font(semibold(13.5)).color(p.text));
                                         ui.label(RichText::new(format!("{n}")).small().color(p.weak));
                                     });
                                     for x in dlg.files.iter_mut().flat_map(|f| f.1.found.iter_mut()).filter(|x| &x.project == proj) {
@@ -90,7 +91,7 @@ impl App {
                                                 badge(ui, col, &text);
                                             }
                                             if !ok {
-                                                ui.label(RichText::new("non supportata").small().color(p.err)).on_hover_text("Dbnova non apre ancora questo tipo di database: verrà saltata");
+                                                ui.label(RichText::new(t!("non supportata")).small().color(p.err)).on_hover_text(t!("Dbnova non apre ancora questo tipo di database: verrà saltata"));
                                             }
                                             ui.label(RichText::new(&x.type_label).small().color(p.weak));
                                             if !x.place.is_empty() {
@@ -101,13 +102,13 @@ impl App {
                                         if let (true, Some(d)) = (x.conn.is_some(), &x.duplicate_of) {
                                             ui.horizontal(|ui| {
                                                 ui.add_space(62.0);
-                                                ui.label(RichText::new(format!("Già presente come «{d}»:")).small().color(p.folder));
+                                                ui.label(RichText::new(tf!("Già presente come «{nome}»:", nome = d)).small().color(p.folder));
                                                 egui::ComboBox::from_id_salt(("dbv-dup", &x.project, &x.name))
-                                                    .selected_text(if x.import_anyway { "Importa comunque" } else { "Salta" })
+                                                    .selected_text(if x.import_anyway { t!("Importa comunque") } else { t!("Salta") })
                                                     .width(140.0)
                                                     .show_ui(ui, |ui| {
-                                                        ui.selectable_value(&mut x.import_anyway, false, "Salta");
-                                                        ui.selectable_value(&mut x.import_anyway, true, "Importa comunque");
+                                                        ui.selectable_value(&mut x.import_anyway, false, t!("Salta"));
+                                                        ui.selectable_value(&mut x.import_anyway, true, t!("Importa comunque"));
                                                     });
                                             });
                                         }
@@ -121,10 +122,10 @@ impl App {
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
-                    if ui.add_enabled(n > 0, egui::Button::new(RichText::new("Importa").color(Color32::WHITE)).fill(p.accent).min_size(vec2(100.0, 30.0))).clicked() {
+                    if ui.add_enabled(n > 0, egui::Button::new(RichText::new(t!("Importa")).color(Color32::WHITE)).fill(p.accent).min_size(vec2(100.0, 30.0))).clicked() {
                         go = true;
                     }
-                    if ui.add(egui::Button::new("Annulla").min_size(vec2(90.0, 30.0))).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.add(egui::Button::new(t!("Annulla")).min_size(vec2(90.0, 30.0))).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -141,7 +142,7 @@ impl App {
                     for n in &sum.notes {
                         crate::applog::write(&format!("Importa da DBeaver, da controllare: {n}"));
                     }
-                    self.toast(ctx, format!("Da DBeaver: {text}"), sum.imported > 0);
+                    self.toast(ctx, tf!("Da DBeaver: {riepilogo}", riepilogo = text), sum.imported > 0);
                     if let Some(first) = ids.first() {
                         self.selected = Some((*first, vec![]));
                     }
@@ -158,15 +159,15 @@ impl App {
             let mut close = false;
             egui::Modal::new(egui::Id::new("dbeaver-summary")).show(ctx, |ui| {
                 ui.set_width(if notes.is_empty() { 420.0 } else { 560.0 });
-                ui.label(RichText::new("Importazione da DBeaver completata").font(semibold(16.0)));
+                ui.label(RichText::new(t!("Importazione da DBeaver completata")).font(semibold(16.0)));
                 ui.add_space(4.0);
                 ui.label(RichText::new(&text).font(semibold(14.0)).color(p.text));
-                ui.label(RichText::new("Al primo collegamento ti verrà chiesta la password (e il nome utente, se DBeaver non lo aveva in chiaro).").small().color(p.weak));
+                ui.label(RichText::new(t!("Al primo collegamento ti verrà chiesta la password (e il nome utente, se DBeaver non lo aveva in chiaro).")).small().color(p.weak));
                 if !notes.is_empty() {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("⚠").color(p.folder));
-                        ui.label(RichText::new("Da controllare").font(semibold(13.0)).color(p.text));
+                        ui.label(RichText::new(t!("Da controllare")).font(semibold(13.0)).color(p.text));
                     });
                     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                         for n in &notes {
@@ -200,9 +201,9 @@ impl App {
                 modal_body(ui, 50.0, |ui| {
                     let mongo = im.kind == DriverKind::MongoDb;
                     let title = match (&im.new_coll, mongo) {
-                        (Some(_), true) => format!("Importa in una nuova raccolta di {}", im.target),
-                        (Some(_), false) => format!("Importa in una nuova tabella di {}", im.target),
-                        (None, _) => format!("Importa dati in {}", im.target),
+                        (Some(_), true) => tf!("Importa in una nuova raccolta di {nome}", nome = im.target),
+                        (Some(_), false) => tf!("Importa in una nuova tabella di {nome}", nome = im.target),
+                        (None, _) => tf!("Importa dati in {nome}", nome = im.target),
                     };
                     ui.label(RichText::new(title).font(semibold(17.0)));
                     ui.add_space(8.0);
@@ -210,22 +211,22 @@ impl App {
                         ui.label(RichText::new("File:").color(p.weak));
                         ui.add(egui::Label::new(im.file.display().to_string()).truncate());
                         ui.end_row();
-                        ui.label(RichText::new("Formato:").color(p.weak));
+                        ui.label(RichText::new(t!("Formato:")).color(p.weak));
                         ui.horizontal(|ui| {
-                            egui::ComboBox::from_id_salt("import-format").selected_text(im.format.label()).width(280.0).show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt("import-format").selected_text(tr(im.format.label())).width(280.0).show_ui(ui, |ui| {
                                 for f in [db::import::ImportFormat::Csv, db::import::ImportFormat::Json, db::import::ImportFormat::JsonLines] {
-                                    if ui.selectable_value(&mut im.format, f, f.label()).changed() {
+                                    if ui.selectable_value(&mut im.format, f, tr(f.label())).changed() {
                                         reload = true;
                                     }
                                 }
                             });
-                            if im.format == db::import::ImportFormat::Csv && ui.checkbox(&mut im.empty_null, "Celle vuote = NULL").changed() {
+                            if im.format == db::import::ImportFormat::Csv && ui.checkbox(&mut im.empty_null, t!("Celle vuote = NULL")).changed() {
                                 reload = true;
                             }
                         });
                         ui.end_row();
                         if let Some(name) = &mut im.new_coll {
-                            ui.label(RichText::new(if mongo { "Nuova raccolta:" } else { "Nuova tabella:" }).color(p.weak));
+                            ui.label(RichText::new(if mongo { t!("Nuova raccolta:") } else { t!("Nuova tabella:") }).color(p.weak));
                             ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
                             ui.end_row();
                         }
@@ -236,7 +237,7 @@ impl App {
                             ui.label(RichText::new(format!("⚠ {e}")).color(p.err));
                         }
                         Ok(d) => {
-                            ui.label(RichText::new(format!("{} righe · {} colonne: {}", d.rows.len(), d.columns.len(), d.columns.join(", "))).color(p.text));
+                            ui.label(RichText::new(tf!("{righe} righe · {n} colonne: {colonne}", righe = d.rows.len(), n = d.columns.len(), colonne = d.columns.join(", "))).color(p.text));
                             ui.add_space(4.0);
                             // the first rows, as they will be written
                             egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
@@ -261,16 +262,16 @@ impl App {
                             });
                             let types;
                             let note = if im.kind == DriverKind::MongoDb {
-                                "Ogni riga diventa un documento. I file JSON mantengono tipi e oggetti annidati."
+                                t!("Ogni riga diventa un documento. I file JSON mantengono tipi e oggetti annidati.")
                             } else if im.new_coll.is_some() {
                                 let t = db::import::guess_types(im.kind, d);
-                                types = format!(
-                                    "Verrà creata la tabella con queste colonne: {}. Se una riga non va bene non viene creato niente.",
-                                    d.columns.iter().zip(&t).map(|(c, t)| format!("{c} ({t})")).collect::<Vec<_>>().join(", ")
+                                types = tf!(
+                                    "Verrà creata la tabella con queste colonne: {colonne}. Se una riga non va bene non viene creato niente.",
+                                    colonne = d.columns.iter().zip(&t).map(|(c, t)| format!("{c} ({t})")).collect::<Vec<_>>().join(", ")
                                 );
                                 types.as_str()
                             } else {
-                                "Le colonne si abbinano per nome (maiuscole e minuscole non contano); quelle che la tabella non ha vengono ignorate. Se una riga non va bene non viene importato niente."
+                                t!("Le colonne si abbinano per nome (maiuscole e minuscole non contano); quelle che la tabella non ha vengono ignorate. Se una riga non va bene non viene importato niente.")
                             };
                             ui.add_space(4.0);
                             ui.add(egui::Label::new(RichText::new(note).small().color(p.weak)).wrap());
@@ -281,11 +282,15 @@ impl App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let ok = im.data.as_ref().map(|d| !d.rows.is_empty()).unwrap_or(false) && im.new_coll.as_ref().map(|n| !n.trim().is_empty()).unwrap_or(true);
                     let n = im.data.as_ref().map(|d| d.rows.len()).unwrap_or(0);
-                    let b = egui::Button::new(RichText::new(format!("Importa {n} righe")).color(Color32::WHITE)).fill(p.accent).min_size(vec2(120.0, 28.0));
+                    let label = match n {
+                        1 => tcf!("uno", "Importa {n} righe", n = n),
+                        _ => tf!("Importa {n} righe", n = n),
+                    };
+                    let b = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.accent).min_size(vec2(120.0, 28.0));
                     if ui.add_enabled(ok, b).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -307,7 +312,11 @@ impl App {
                             None => (im.path.clone(), vec![]),
                         };
                         let create = im.new_coll.is_some();
-                        self.toast(ctx, format!("Importazione di {} righe in corso…", data.rows.len()), true);
+                        let started = match data.rows.len() {
+                            1 => tcf!("uno", "Importazione di {n} righe in corso…", n = 1),
+                            n => tf!("Importazione di {n} righe in corso…", n = n),
+                        };
+                        self.toast(ctx, started, true);
                         self.send(ctx, im.conn, Job::Import { path, data, refresh, create });
                     }
                 }
@@ -341,23 +350,23 @@ impl App {
             egui::Modal::new(egui::Id::new("conn-export")).show(ctx, |ui| {
                 ui.set_width(480.0);
                 modal_body(ui, 50.0, |ui| {
-                    ui.label(RichText::new("Esporta connessioni").font(semibold(16.0)));
-                    ui.label(RichText::new("Scegli quali connessioni mettere nel file .dbnova.").color(p.weak));
+                    ui.label(RichText::new(t!("Esporta connessioni")).font(semibold(16.0)));
+                    ui.label(RichText::new(t!("Scegli quali connessioni mettere nel file .dbnova.")).color(p.weak));
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.small_button("Tutte").clicked() {
+                        if ui.small_button(t!("Tutte")).clicked() {
                             selected.extend(rows.iter().map(|r| r.0));
                         }
-                        if ui.small_button("Nessuna").clicked() {
+                        if ui.small_button(t!("Nessuna")).clicked() {
                             selected.clear();
                         }
                         let what = match (n, nf) {
-                            (1, 0) => "1 connessione selezionata".to_string(),
-                            (n, 0) => format!("{n} connessioni selezionate"),
-                            (1, 1) => "1 connessione selezionata, con la sua cartella".to_string(),
-                            (1, nf) => format!("1 connessione selezionata, con le sue {nf} cartelle"),
-                            (n, 1) => format!("{n} connessioni selezionate, con la loro cartella"),
-                            (n, nf) => format!("{n} connessioni selezionate, con le loro {nf} cartelle"),
+                            (1, 0) => t!("1 connessione selezionata").to_string(),
+                            (n, 0) => tf!("{n} connessioni selezionate", n = n),
+                            (1, 1) => t!("1 connessione selezionata, con la sua cartella").to_string(),
+                            (1, nf) => tf!("1 connessione selezionata, con le sue {cartelle} cartelle", cartelle = nf),
+                            (n, 1) => tf!("{n} connessioni selezionate, con la loro cartella", n = n),
+                            (n, nf) => tf!("{n} connessioni selezionate, con le loro {cartelle} cartelle", n = n, cartelle = nf),
                         };
                         ui.add(egui::Label::new(RichText::new(what).color(p.weak)).truncate());
                     });
@@ -389,33 +398,33 @@ impl App {
                                 });
                             }
                             if rows.is_empty() {
-                                ui.label(RichText::new("Non ci sono connessioni da esportare.").color(p.weak));
+                                ui.label(RichText::new(t!("Non ci sono connessioni da esportare.")).color(p.weak));
                             }
                         });
                     });
                     ui.add_space(8.0);
                     if !custom.is_empty() {
-                        ui.checkbox(with_snips, format!("Includi gli snippet ({} creati o modificati)", custom.len()))
-                            .on_hover_text("Gli snippet predefiniti non servono: ci sono già in ogni Dbnova");
+                        ui.checkbox(with_snips, tf!("Includi gli snippet ({n} creati o modificati)", n = custom.len()))
+                            .on_hover_text(t!("Gli snippet predefiniti non servono: ci sono già in ogni Dbnova"));
                     }
-                    ui.checkbox(include, "Includi le password");
+                    ui.checkbox(include, t!("Includi le password"));
                     if *include {
                         ui.add_space(4.0);
-                        ui.add(egui::Label::new(RichText::new("Il file intero sarà cifrato con una password che scegli adesso: senza quella password non si apre.").color(p.text)).wrap());
-                        ui.add(egui::TextEdit::singleline(pw1).password(true).hint_text("password del file (almeno 8 caratteri)").desired_width(f32::INFINITY));
-                        ui.add(egui::TextEdit::singleline(pw2).password(true).hint_text("ripetila").desired_width(f32::INFINITY));
+                        ui.add(egui::Label::new(RichText::new(t!("Il file intero sarà cifrato con una password che scegli adesso: senza quella password non si apre.")).color(p.text)).wrap());
+                        ui.add(egui::TextEdit::singleline(pw1).password(true).hint_text(t!("password del file (almeno 8 caratteri)")).desired_width(f32::INFINITY));
+                        ui.add(egui::TextEdit::singleline(pw2).password(true).hint_text(t!("ripetila")).desired_width(f32::INFINITY));
                         egui::Frame::new().fill(p.folder.gamma_multiply(0.12)).corner_radius(CornerRadius::same(6)).inner_margin(8).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new("Comunica la password a parte, non insieme al file (per esempio a voce o con un altro mezzo): chi ha il file e la password vede le password dei database.")
+                                    RichText::new(t!("Comunica la password a parte, non insieme al file (per esempio a voce o con un altro mezzo): chi ha il file e la password vede le password dei database."))
                                         .color(p.text),
                                 )
                                 .wrap(),
                             );
                         });
                     } else {
-                        ui.add(egui::Label::new(RichText::new("Le password non vengono esportate: chi importa il file le inserirà al primo collegamento.").color(p.weak)).wrap());
+                        ui.add(egui::Label::new(RichText::new(t!("Le password non vengono esportate: chi importa il file le inserirà al primo collegamento.")).color(p.weak)).wrap());
                     }
                     if let Some(e) = error.as_ref() {
                         ui.label(RichText::new(e).color(p.err));
@@ -423,10 +432,10 @@ impl App {
                 });
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Esporta…").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Esporta…")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -435,9 +444,9 @@ impl App {
                 let check = if !*include {
                     Ok(None)
                 } else if pw1.chars().count() < 8 {
-                    Err("La password del file deve avere almeno 8 caratteri".to_string())
+                    Err(t!("La password del file deve avere almeno 8 caratteri").to_string())
                 } else if pw1 != pw2 {
-                    Err("Le due password non coincidono".to_string())
+                    Err(t!("Le due password non coincidono").to_string())
                 } else {
                     Ok(Some(pw1.clone()))
                 };
@@ -463,8 +472,8 @@ impl App {
             let (mut go, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("conn-import-pw")).show(ctx, |ui| {
                 ui.set_width(420.0);
-                ui.label(RichText::new("File protetto da password").font(semibold(16.0)));
-                ui.label(RichText::new(format!("«{name}» contiene anche le password: scrivi la password del file.")).color(p.weak));
+                ui.label(RichText::new(t!("File protetto da password")).font(semibold(16.0)));
+                ui.label(RichText::new(tf!("«{nome}» contiene anche le password: scrivi la password del file.", nome = name)).color(p.weak));
                 ui.add_space(6.0);
                 let r = ui.add(egui::TextEdit::singleline(pw).password(true).desired_width(f32::INFINITY));
                 if !r.has_focus() && pw.is_empty() {
@@ -478,10 +487,10 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Apri").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Apri")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -514,23 +523,23 @@ impl App {
             egui::Modal::new(egui::Id::new("conn-import")).show(ctx, |ui| {
                 ui.set_width(640.0);
                 modal_body(ui, 50.0, |ui| {
-                    ui.label(RichText::new("Importa connessioni").font(semibold(16.0)));
-                    let pw_note = if bundle.with_passwords {
-                        "Il file contiene le password: verranno salvate cifrate."
+                    ui.label(RichText::new(t!("Importa connessioni")).font(semibold(16.0)));
+                    let what = if bundle.with_passwords {
+                        tf!("{nome} · {n} connessioni. Il file contiene le password: verranno salvate cifrate.", nome = name, n = rows.len())
                     } else {
-                        "Il file non contiene password: verranno chieste al primo collegamento."
+                        tf!("{nome} · {n} connessioni. Il file non contiene password: verranno chieste al primo collegamento.", nome = name, n = rows.len())
                     };
-                    ui.label(RichText::new(format!("{name} · {} connessioni. {pw_note}", rows.len())).color(p.weak));
+                    ui.label(RichText::new(what).color(p.weak));
                     if !bundle.snippets.is_empty() {
-                        ui.checkbox(&mut self.conn_import_snippets, format!("Importa anche gli snippet ({})", bundle.snippets.len()))
-                            .on_hover_text("Quelli uguali a uno già presente vengono saltati; se l'abbreviazione è già usata ne ricevono un'altra (es. sel2)");
+                        ui.checkbox(&mut self.conn_import_snippets, tf!("Importa anche gli snippet ({n})", n = bundle.snippets.len()))
+                            .on_hover_text(t!("Quelli uguali a uno già presente vengono saltati; se l'abbreviazione è già usata ne ricevono un'altra (es. sel2)"));
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.small_button("Seleziona tutte").clicked() {
+                        if ui.small_button(t!("Seleziona tutte")).clicked() {
                             rows.iter_mut().for_each(|r| r.selected = true);
                         }
-                        if ui.small_button("Nessuna").clicked() {
+                        if ui.small_button(t!("Nessuna")).clicked() {
                             rows.iter_mut().for_each(|r| r.selected = false);
                         }
                     });
@@ -551,16 +560,16 @@ impl App {
                                     if r.existing.is_some() {
                                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                             let label = match r.action {
-                                                crate::transfer::Conflict::Skip => "Salta",
-                                                crate::transfer::Conflict::Replace => "Sostituisci",
-                                                crate::transfer::Conflict::Rename => "Importa con un altro nome",
+                                                crate::transfer::Conflict::Skip => t!("Salta"),
+                                                crate::transfer::Conflict::Replace => t!("Sostituisci"),
+                                                crate::transfer::Conflict::Rename => t!("Importa con un altro nome"),
                                             };
                                             egui::ComboBox::from_id_salt(("conflict", i)).selected_text(label).width(190.0).show_ui(ui, |ui| {
-                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Skip, "Salta");
-                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Replace, "Sostituisci");
-                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Rename, "Importa con un altro nome");
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Skip, t!("Salta"));
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Replace, t!("Sostituisci"));
+                                                ui.selectable_value(&mut r.action, crate::transfer::Conflict::Rename, t!("Importa con un altro nome"));
                                             });
-                                            ui.label(RichText::new("esiste già").small().color(p.folder));
+                                            ui.label(RichText::new(t!("esiste già")).small().color(p.folder));
                                         });
                                     }
                                 });
@@ -572,12 +581,12 @@ impl App {
                 ui.add_space(8.0);
                 let n = rows.iter().filter(|r| r.selected && !(r.existing.is_some() && r.action == crate::transfer::Conflict::Skip)).count();
                 let snips = self.conn_import_snippets && !bundle.snippets.is_empty();
-                let label = if n == 0 && snips { "Importa gli snippet".to_string() } else { format!("Importa {n}") };
+                let label = if n == 0 && snips { t!("Importa gli snippet").to_string() } else { tf!("Importa {n}", n = n) };
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add_enabled(n > 0 || snips, egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -595,12 +604,19 @@ impl App {
                     }
                     self.store.save();
                     crate::applog::write(&format!("Importate connessioni: {} nuove, {} sostituite, {} saltate", s.added, s.replaced, s.skipped));
-                    let mut msg = format!("Importate {} connessioni ({} sostituite, {} saltate)", s.added + s.replaced, s.replaced, s.skipped);
+                    let mut msg = tf!("Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate)", n = s.added + s.replaced, sostituite = s.replaced, saltate = s.skipped);
                     if self.conn_import_snippets && !bundle.snippets.is_empty() {
                         let (added, same) = self.snippets.merge(&bundle.snippets);
                         self.snippets.save();
                         crate::applog::write(&format!("Importati snippet: {added} nuovi, {same} saltati"));
-                        msg.push_str(&format!(" e {added} snippet ({same} già presenti)"));
+                        msg = tf!(
+                            "Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate) e {snippet} snippet ({presenti} già presenti)",
+                            n = s.added + s.replaced,
+                            sostituite = s.replaced,
+                            saltate = s.skipped,
+                            snippet = added,
+                            presenti = same
+                        );
                     }
                     self.toast(ctx, msg, true);
                     // the same notice as after the update: imported connections that accept any certificate

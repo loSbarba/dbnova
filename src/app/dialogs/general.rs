@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::tr;
 
 impl App {
     /// "Licenze di terze parti": a search, the components found, and the chosen text (selectable).
@@ -7,15 +8,16 @@ impl App {
         let Some(dlg) = &mut self.licenses else { return };
         let mut open = true;
         let all = crate::licenses::sections();
-        egui::Window::new("Licenze di terze parti").open(&mut open).default_size([980.0, 620.0]).collapsible(false).show(ctx, |ui| {
+        let id = egui::Id::unique("Licenze di terze parti"); // i18n:ok, an id
+        egui::Window::new(t!("Licenze di terze parti")).id(id).open(&mut open).default_size([980.0, 620.0]).collapsible(false).show(ctx, |ui| {
             ui.label(
-                RichText::new("Dbnova include componenti di altri autori. Le loro licenze chiedono di distribuirne il testo insieme al programma: eccolo.")
+                RichText::new(t!("Dbnova include componenti di altri autori. Le loro licenze chiedono di distribuirne il testo insieme al programma: eccolo."))
                     .color(p.weak),
             );
             ui.horizontal(|ui| {
                 icons::icon(ui, Icon::Search, &p, 16.0);
-                ui.add(egui::TextEdit::singleline(&mut dlg.search).hint_text("Cerca un componente o una parola (es. ring, MIT, Apache)").desired_width(380.0));
-                ui.label(RichText::new(format!("{} di {}", dlg.found.len(), all.len())).small().color(p.weak));
+                ui.add(egui::TextEdit::singleline(&mut dlg.search).hint_text(t!("Cerca un componente o una parola (es. ring, MIT, Apache)")).desired_width(380.0));
+                ui.label(RichText::new(tf!("{n} di {totale}", n = dlg.found.len(), totale = all.len())).small().color(p.weak));
             });
             if dlg.search != dlg.last {
                 dlg.found = crate::licenses::find(&dlg.search);
@@ -41,7 +43,7 @@ impl App {
                                 }
                             }
                             if dlg.found.is_empty() {
-                                ui.label(RichText::new("Nessun componente trovato").color(p.weak));
+                                ui.label(RichText::new(t!("Nessun componente trovato")).color(p.weak));
                             }
                         });
                     });
@@ -51,7 +53,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.add(egui::Label::new(RichText::new(&s.title).font(semibold(13.5)).color(p.text)).truncate());
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.small_button("Copia").clicked() {
+                                if ui.small_button(t!("Copia")).clicked() {
                                     ui.ctx().copy_text(s.text.to_string());
                                 }
                             });
@@ -87,12 +89,12 @@ impl App {
     pub(super) fn dialog_diagnostics(&mut self, ctx: &egui::Context, p: Palette) {
         let Some(dlg) = &mut self.diag else { return };
         let mut open = true;
-        egui::Window::new("Copia diagnostica").open(&mut open).default_size([760.0, 560.0]).collapsible(false).show(ctx, |ui| {
+        let id = egui::Id::unique("Copia diagnostica"); // i18n:ok, an id
+        egui::Window::new(t!("Copia diagnostica")).id(id).open(&mut open).default_size([760.0, 560.0]).collapsible(false).show(ctx, |ui| {
             ui.add(
                 egui::Label::new(
                     RichText::new(
-                        "Informazioni sul programma, sul sistema e le ultime righe del log, da inviare a chi ti aiuta. \
-                         Non contengono password, chiavi né query; nomi di connessioni, utenti, host e cartelle personali sono sostituiti (<utente>, <host-1>…).",
+                        t!("Informazioni sul programma, sul sistema e le ultime righe del log, da inviare a chi ti aiuta. Non contengono password, chiavi né query; nomi di connessioni, utenti, host e cartelle personali sono sostituiti (<utente>, <host-1>…)."),
                     )
                     .color(p.weak),
                 )
@@ -100,22 +102,22 @@ impl App {
             );
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new(RichText::new("Copia negli appunti").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t!("Copia negli appunti")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                     ui.ctx().copy_text(dlg.text.clone());
-                    dlg.note = Some(("Copiata negli appunti".into(), true));
+                    dlg.note = Some((t!("Copiata negli appunti").into(), true));
                 }
-                if ui.button("Salva su file…").clicked() {
+                if ui.button(t!("Salva su file…")).clicked() {
                     let dir = dirs::document_dir().or_else(dirs::home_dir).unwrap_or_default();
                     let chosen = rfd::FileDialog::new()
-                        .set_title("Salva diagnostica")
-                        .add_filter("Testo", &["txt"])
+                        .set_title(t!("Salva diagnostica"))
+                        .add_filter(t!("Testo"), &["txt"])
                         .set_directory(dir)
                         .set_file_name(crate::diagnostics::file_name())
                         .save_file();
                     if let Some(path) = chosen {
                         dlg.note = Some(match std::fs::write(&path, &dlg.text) {
-                            Ok(()) => (format!("Salvata in {}", path.display()), true),
-                            Err(e) => (format!("Non salvata: {e}"), false),
+                            Ok(()) => (tf!("Salvata in {file}", file = path.display()), true),
+                            Err(e) => (tf!("Non salvata: {errore}", errore = e), false),
                         });
                     }
                 }
@@ -137,12 +139,13 @@ impl App {
     pub(super) fn dialog_value(&mut self, ctx: &egui::Context, p: Palette) {
         if let Some((col, val)) = self.value_view.clone() {
             let mut open = true;
-            egui::Window::new(format!("Valore — {col}")).open(&mut open).default_size([520.0, 360.0]).show(ctx, |ui| {
+            let id = egui::Id::unique(format!("Valore — {col}")); // i18n:ok, an id
+            egui::Window::new(tf!("Valore — {colonna}", colonna = col)).id(id).open(&mut open).default_size([520.0, 360.0]).show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Copia").clicked() {
+                    if ui.button(t!("Copia")).clicked() {
                         ui.ctx().copy_text(val.clone());
                     }
-                    ui.label(RichText::new(format!("{} caratteri", val.chars().count())).color(p.weak));
+                    ui.label(RichText::new(tf!("{n} caratteri", n = val.chars().count())).color(p.weak));
                 });
                 egui::ScrollArea::both().show(ui, |ui| {
                     let mut v = val.clone();
@@ -161,19 +164,20 @@ impl App {
         if self.about_open {
             let mut open = true;
             let mut check = false;
-            egui::Window::new("Informazioni").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0)).show(ctx, |ui| {
+            let id = egui::Id::unique("Informazioni"); // i18n:ok, an id
+            egui::Window::new(t!("Informazioni")).id(id).open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0)).show(ctx, |ui| {
                 ui.set_width(470.0);
                 ui.label(RichText::new(&self.title).font(semibold(18.0)));
-                ui.label("Un solo client per tutti i tuoi database, SQL e NoSQL.");
+                ui.label(t!("Un solo client per tutti i tuoi database, SQL e NoSQL."));
                 ui.add_space(12.0);
                 // the supported databases: small logos in a row, the name under each
                 const SUPPORTED: &[(&str, &str, &str)] = &[
-                    ("sqlite", "SQLite", "SQLite (file locale)"),
-                    ("postgres", "PostgreSQL", "PostgreSQL e database compatibili"),
+                    ("sqlite", "SQLite", tn!("SQLite (file locale)")),
+                    ("postgres", "PostgreSQL", tn!("PostgreSQL e database compatibili")),
                     ("mysql", "MySQL", "MySQL"),
                     ("mariadb", "MariaDB", "MariaDB"),
                     ("sqlserver", "SQL Server", "Microsoft SQL Server"),
-                    ("mongodb", "MongoDB", "MongoDB 2.6 e successivi"),
+                    ("mongodb", "MongoDB", tn!("MongoDB 2.6 e successivi")),
                 ];
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -182,17 +186,17 @@ impl App {
                         let icon = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 18.0), Vec2::splat(32.0));
                         crate::logos::db_icon(ui.painter(), icon, model::driver(id), &p, false);
                         ui.painter().text(egui::pos2(rect.center().x, rect.bottom() - 9.0), egui::Align2::CENTER_CENTER, *name, FontId::proportional(11.5), p.text);
-                        resp.on_hover_text(*tip);
+                        resp.on_hover_text(tr(tip));
                     }
                 });
                 ui.add_space(10.0);
                 ui.add(
-                    egui::Label::new(RichText::new("I loghi dei database appartengono ai rispettivi proprietari e sono usati solo per indicare i database supportati.").color(p.weak).small())
+                    egui::Label::new(RichText::new(t!("I loghi dei database appartengono ai rispettivi proprietari e sono usati solo per indicare i database supportati.")).color(p.weak).small())
                         .wrap(),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Apri cartella impostazioni").on_hover_text(model::app_dir().display().to_string()).clicked() {
+                    if ui.button(t!("Apri cartella impostazioni")).on_hover_text(model::app_dir().display().to_string()).clicked() {
                         let d = model::app_dir();
                         let _ = std::fs::create_dir_all(&d);
                         if let Err(e) = crate::platform::open(&d.to_string_lossy()) {
@@ -200,7 +204,7 @@ impl App {
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.link("Code signing policy").on_hover_text("Come vengono firmati i file di Dbnova, chi li approva e quali dati escono dal computer").clicked() {
+                        if ui.link("Code signing policy").on_hover_text(t!("Come vengono firmati i file di Dbnova, chi li approva e quali dati escono dal computer")).clicked() {
                             if let Err(e) = crate::platform::open(CODE_SIGNING_URL) {
                                 crate::applog::write(&format!("Pagina Code signing policy non aperta: {e}"));
                             }
@@ -210,14 +214,14 @@ impl App {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("Cerca aggiornamenti").clicked() {
+                    if ui.button(t!("Cerca aggiornamenti")).clicked() {
                         check = true;
                     }
-                    if ui.button("Licenze di terze parti").on_hover_text("I testi delle licenze dei componenti inclusi nel programma").clicked() {
+                    if ui.button(t!("Licenze di terze parti")).on_hover_text(t!("I testi delle licenze dei componenti inclusi nel programma")).clicked() {
                         self.licenses = Some(LicensesDlg { search: String::new(), found: crate::licenses::find(""), last: String::new(), selected: 0 });
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new(format!("versione {}", update::CURRENT)).small().color(p.weak));
+                        ui.label(RichText::new(tf!("versione {versione}", versione = update::CURRENT)).small().color(p.weak));
                     });
                 });
             });
@@ -476,21 +480,22 @@ impl App {
                 *m.entry(c.driver_id.clone()).or_insert(0) += 1;
                 m
             });
-            egui::Window::new("Gestore driver").open(&mut open).default_size([640.0, 520.0]).show(ctx, |ui| {
+            let id = egui::Id::unique("Gestore driver"); // i18n:ok, an id
+            egui::Window::new(t!("Gestore driver")).id(id).open(&mut open).default_size([640.0, 520.0]).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     icons::icon(ui, Icon::Search, &p, 16.0);
-                    ui.add(egui::TextEdit::singleline(&mut self.drivers_filter).hint_text("Scrivi parte del nome del database / driver da filtrare").desired_width(f32::INFINITY));
+                    ui.add(egui::TextEdit::singleline(&mut self.drivers_filter).hint_text(t!("Scrivi parte del nome del database / driver da filtrare")).desired_width(f32::INFINITY));
                 });
                 ui.add_space(4.0);
                 let q = self.drivers_filter.to_lowercase();
-                let mut list: Vec<&model::DriverInfo> = model::drivers().iter().filter(|d| q.is_empty() || d.name.to_lowercase().contains(&q) || d.subtitle.to_lowercase().contains(&q)).collect();
+                let mut list: Vec<&model::DriverInfo> = model::drivers().iter().filter(|d| q.is_empty() || d.title().to_lowercase().contains(&q) || d.detail().to_lowercase().contains(&q)).collect();
                 // the ones in use first, then by name
-                list.sort_by(|a, b| counts.get(b.id).cmp(&counts.get(a.id)).then(a.name.cmp(b.name)));
+                list.sort_by(|a, b| counts.get(b.id).cmp(&counts.get(a.id)).then(a.title().cmp(b.title())));
                 egui::ScrollArea::vertical().max_height(400.0).auto_shrink(false).show(ui, |ui| {
                     egui::Grid::new("drivers").num_columns(4).striped(true).spacing([12.0, 6.0]).show(ui, |ui| {
                         ui.label("");
-                        ui.label(RichText::new("Nome").font(semibold(13.0)));
-                        ui.label(RichText::new("#").font(semibold(13.0))).on_hover_text("Connessioni che lo usano");
+                        ui.label(RichText::new(t!("Nome")).font(semibold(13.0)));
+                        ui.label(RichText::new("#").font(semibold(13.0))).on_hover_text(t!("Connessioni che lo usano"));
                         ui.label("");
                         ui.end_row();
                         for d in list {
@@ -499,26 +504,26 @@ impl App {
                             ui.vertical(|ui| {
                                 ui.set_min_width(330.0);
                                 ui.label(RichText::new(d.label()).font(semibold(13.5)));
-                                let mut detail = d.subtitle.to_string();
-                                if d.default_port != 0 {
-                                    detail.push_str(&format!(" · porta {}", d.default_port));
-                                }
+                                let detail = match d.default_port {
+                                    0 => d.detail().to_string(),
+                                    port => tf!("{descrizione} · porta {porta}", descrizione = d.detail(), porta = port),
+                                };
                                 ui.add(egui::Label::new(RichText::new(detail).small().color(p.weak)).extend());
                             });
                             ui.label(counts.get(d.id).map(|n| n.to_string()).unwrap_or_default());
                             if d.kind.is_some() {
-                                if ui.small_button("Nuova connessione").clicked() {
+                                if ui.small_button(t!("Nuova connessione")).clicked() {
                                     new_with = Some(d.id);
                                 }
                             } else {
-                                ui.label(RichText::new("in arrivo").small().color(p.weak));
+                                ui.label(RichText::new(t!("in arrivo")).small().color(p.weak));
                             }
                             ui.end_row();
                         }
                     });
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("I driver sono integrati nel programma: non servono file da scaricare.").small().color(p.weak));
+                ui.label(RichText::new(t!("I driver sono integrati nel programma: non servono file da scaricare.")).small().color(p.weak));
             });
             if let Some(id) = new_with {
                 let mut w = Wizard::new();

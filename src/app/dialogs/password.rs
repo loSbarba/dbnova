@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::tr;
 
 impl App {
     pub(super) fn dialog_password(&mut self, ctx: &egui::Context, p: Palette) {
@@ -9,12 +10,12 @@ impl App {
             let (mut go, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("password-prompt")).show(ctx, |ui| {
                 ui.set_width(420.0);
-                let title = if user.is_some() { format!("Accesso a «{name}»") } else { format!("Password per «{name}»") };
+                let title = if user.is_some() { tf!("Accesso a «{nome}»", nome = name) } else { tf!("Password per «{nome}»", nome = name) };
                 ui.label(RichText::new(title).font(semibold(16.0)));
                 ui.add_space(6.0);
                 if let Some(u) = user.as_mut() {
-                    ui.label(RichText::new("Importata da DBeaver senza nome utente: indicalo una volta, poi resta salvato.").small().color(p.weak));
-                    let r = ui.add(egui::TextEdit::singleline(u).hint_text("nome utente").desired_width(f32::INFINITY));
+                    ui.label(RichText::new(t!("Importata da DBeaver senza nome utente: indicalo una volta, poi resta salvato.")).small().color(p.weak));
+                    let r = ui.add(egui::TextEdit::singleline(u).hint_text(t!("nome utente")).desired_width(f32::INFINITY));
                     if u.is_empty() && !r.has_focus() && ui.memory(|m| m.focused().is_none()) {
                         r.request_focus();
                     }
@@ -26,13 +27,13 @@ impl App {
                 if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     go = true;
                 }
-                ui.checkbox(remember, format!("Ricorda la password (in {})", crate::secrets::backend_label()));
+                ui.checkbox(remember, tf!("Ricorda la password (in {dove})", dove = tr(crate::secrets::backend_label())));
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Connetti").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Connetti")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -79,24 +80,24 @@ impl App {
         let (mut go, mut close) = (false, false);
         egui::Modal::new(egui::Id::new("ssh-password-prompt")).show(ctx, |ui| {
             ui.set_width(440.0);
-            let title = if key { format!("Passphrase della chiave SSH per «{name}»") } else { format!("Password SSH per «{name}»") };
+            let title = if key { tf!("Passphrase della chiave SSH per «{nome}»", nome = name) } else { tf!("Password SSH per «{nome}»", nome = name) };
             ui.label(RichText::new(title).font(semibold(16.0)));
-            ui.label(RichText::new(format!("Tunnel SSH: {label}")).small().color(p.weak));
+            ui.label(RichText::new(tf!("Tunnel SSH: {indirizzo}", indirizzo = label)).small().color(p.weak));
             ui.add_space(6.0);
-            let r = ui.add(egui::TextEdit::singleline(text).password(true).hint_text(if key { "passphrase" } else { "password SSH" }).desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(text).password(true).hint_text(if key { "passphrase" } else { t!("password SSH") }).desired_width(f32::INFINITY));
             if !r.has_focus() && text.is_empty() && ui.memory(|m| m.focused().is_none()) {
                 r.request_focus();
             }
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;
             }
-            ui.checkbox(remember, format!("Ricorda (in {})", crate::secrets::backend_label()));
+            ui.checkbox(remember, tf!("Ricorda (in {dove})", dove = tr(crate::secrets::backend_label())));
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("Connetti").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t!("Connetti")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                     go = true;
                 }
-                if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     close = true;
                 }
             });
@@ -128,11 +129,11 @@ impl App {
             let (mut go, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("unlock")).show(ctx, |ui| {
                 ui.set_width(420.0);
-                ui.label(RichText::new("Password principale").font(semibold(16.0)));
-                ui.label(RichText::new("Le password delle connessioni sono protette: scrivi la password principale per usarle in questa sessione.").color(p.weak));
+                ui.label(RichText::new(t!("Password principale")).font(semibold(16.0)));
+                ui.label(RichText::new(t!("Le password delle connessioni sono protette: scrivi la password principale per usarle in questa sessione.")).color(p.weak));
                 if !self.store.unsaved_pw.is_empty() || !self.store.unsaved_ssh.is_empty() {
                     ui.label(
-                        RichText::new("Ci sono password da salvare: finché non la scrivi restano solo in memoria e, se chiudi Dbnova, vanno reinserite.")
+                        RichText::new(t!("Ci sono password da salvare: finché non la scrivi restano solo in memoria e, se chiudi Dbnova, vanno reinserite."))
                             .small()
                             .color(p.weak),
                     );
@@ -150,10 +151,10 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Sblocca").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Sblocca")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         go = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -195,18 +196,18 @@ impl App {
         let mut close = false;
         egui::Modal::new(egui::Id::new("unsaved-passwords")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.label(RichText::new(if list.len() == 1 { "Password non salvata" } else { "Password non salvate" }).font(semibold(16.0)));
+            ui.label(RichText::new(if list.len() == 1 { t!("Password non salvata") } else { t!("Password non salvate") }).font(semibold(16.0)));
             ui.add_space(4.0);
-            ui.label(format!(
-                "Non è stato possibile salvarle in {}. Restano solo finché Dbnova è aperto: al prossimo avvio andranno scritte di nuovo. Per sicurezza non vengono mai salvate in chiaro nel file delle impostazioni.",
-                crate::secrets::backend_label()
+            ui.label(tf!(
+                "Non è stato possibile salvarle in {dove}. Restano solo finché Dbnova è aperto: al prossimo avvio andranno scritte di nuovo. Per sicurezza non vengono mai salvate in chiaro nel file delle impostazioni.",
+                dove = tr(crate::secrets::backend_label())
             ));
             ui.add_space(6.0);
             for f in list.iter().take(8) {
                 ui.label(RichText::new(f).small().color(p.weak));
             }
             if list.len() > 8 {
-                ui.label(RichText::new(format!("e altre {}", list.len() - 8)).small().color(p.weak));
+                ui.label(RichText::new(tf!("e altre {n}", n = list.len() - 8)).small().color(p.weak));
             }
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -227,35 +228,35 @@ impl App {
             let has = crate::secrets::file_store().has_master();
             egui::Modal::new(egui::Id::new("master")).show(ctx, |ui| {
                 ui.set_width(440.0);
-                ui.label(RichText::new(if has { "Cambia la password principale" } else { "Imposta una password principale" }).font(semibold(16.0)));
+                ui.label(RichText::new(if has { t!("Cambia la password principale") } else { t!("Imposta una password principale") }).font(semibold(16.0)));
                 ui.label(
-                    RichText::new("Proteggerà il file delle password: verrà chiesta una volta a ogni avvio, la prima volta che serve. Se la dimentichi, le password salvate vanno reinserite.")
+                    RichText::new(t!("Proteggerà il file delle password: verrà chiesta una volta a ogni avvio, la prima volta che serve. Se la dimentichi, le password salvate vanno reinserite."))
                         .color(p.weak),
                 );
                 ui.add_space(6.0);
-                ui.add(egui::TextEdit::singleline(a).password(true).hint_text("nuova password principale").desired_width(f32::INFINITY));
-                ui.add(egui::TextEdit::singleline(b).password(true).hint_text("ripetila").desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(a).password(true).hint_text(t!("nuova password principale")).desired_width(f32::INFINITY));
+                ui.add(egui::TextEdit::singleline(b).password(true).hint_text(t!("ripetila")).desired_width(f32::INFINITY));
                 if let Some(e) = error.as_ref() {
                     ui.label(RichText::new(e).color(p.err));
                 }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Salva").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Salva")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         set = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
-                    if has && ui.button(RichText::new("Togli la password principale").color(p.err)).clicked() {
+                    if has && ui.button(RichText::new(t!("Togli la password principale")).color(p.err)).clicked() {
                         remove = true;
                     }
                 });
             });
             let result = if set {
                 if a.chars().count() < 8 {
-                    Some(Err("Almeno 8 caratteri".to_string()))
+                    Some(Err(t!("Almeno 8 caratteri").to_string()))
                 } else if a != b {
-                    Some(Err("Le due password non coincidono".to_string()))
+                    Some(Err(t!("Le due password non coincidono").to_string()))
                 } else {
                     Some(crate::secrets::file_store().set_master(Some(a)).map_err(|e| e.to_string()))
                 }
@@ -267,7 +268,7 @@ impl App {
             match result {
                 Some(Ok(())) => {
                     self.master_dlg = None;
-                    self.toast(ctx, if remove { "Password principale tolta" } else { "Password principale salvata" }, true);
+                    self.toast(ctx, if remove { t!("Password principale tolta") } else { t!("Password principale salvata") }, true);
                 }
                 Some(Err(e)) => {
                     if let Some(m) = &mut self.master_dlg {

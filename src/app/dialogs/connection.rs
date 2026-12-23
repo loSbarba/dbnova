@@ -14,7 +14,7 @@ impl App {
                     // the same address a real connection would use (URL mode: password put back)
                     let mut cfg = w.cfg.for_connecting();
                     if cfg.kind.is_file() && cfg.file_path.is_empty() {
-                        w.test = Some((false, "Indica il file del database".into()));
+                        w.test = Some((false, t!("Indica il file del database").into()));
                         w.test_new = true;
                     } else {
                         cfg.id = u64::MAX;
@@ -28,7 +28,7 @@ impl App {
                 let Some(w) = self.wizard.as_mut() else { return false };
                 let mut cfg = w.cfg.clone();
                 if cfg.kind.is_file() && cfg.file_path.trim().is_empty() {
-                    w.test = Some((false, "Indica il file del database SQLite (Sfoglia… o Crea nuovo…)".into()));
+                    w.test = Some((false, t!("Indica il file del database SQLite (Sfoglia… o Crea nuovo…)").into()));
                     w.tab = 0;
                 } else {
                     if cfg.name.trim().is_empty() {
@@ -83,14 +83,14 @@ impl App {
             let mut del = false;
             egui::Modal::new(egui::Id::new("confirm-delete")).show(ctx, |ui| {
                 ui.set_width(380.0);
-                ui.label(RichText::new("Eliminare la connessione?").font(semibold(16.0)));
-                ui.label(RichText::new(format!("“{name}” verrà rimossa dall'elenco. I dati nel database non vengono toccati.")).color(p.weak));
+                ui.label(RichText::new(t!("Eliminare la connessione?")).font(semibold(16.0)));
+                ui.label(RichText::new(tf!("“{nome}” verrà rimossa dall'elenco. I dati nel database non vengono toccati.", nome = name)).color(p.weak));
                 ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Elimina").color(Color32::WHITE)).fill(p.err)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Elimina")).color(Color32::WHITE)).fill(p.err)).clicked() {
                         del = true;
                     }
-                    if ui.button("Annulla").clicked() {
+                    if ui.button(t!("Annulla")).clicked() {
                         close = true;
                     }
                 });
@@ -111,15 +111,15 @@ impl App {
             let (mut ok, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("folder-edit")).show(ctx, |ui| {
                 ui.set_width(380.0);
-                let title = if editing.is_some() { "Rinomina cartella" } else { "Nuova cartella" };
+                let title = if editing.is_some() { t!("Rinomina cartella") } else { t!("Nuova cartella") };
                 ui.label(RichText::new(title).font(semibold(16.0)));
                 if editing.is_none() {
                     if let Some(pf) = parent {
-                        ui.label(RichText::new(format!("dentro «{}»", self.store.folder_path(pf))).color(p.weak));
+                        ui.label(RichText::new(tf!("dentro «{nome}»", nome = self.store.folder_path(pf))).color(p.weak));
                     }
                 }
                 ui.add_space(6.0);
-                let r = ui.add(egui::TextEdit::singleline(name).hint_text("nome della cartella").desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(name).hint_text(t!("nome della cartella")).desired_width(f32::INFINITY));
                 if !r.has_focus() && name.is_empty() {
                     r.request_focus();
                 }
@@ -128,11 +128,11 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = if editing.is_some() { "Rinomina" } else { "Crea" };
+                    let label = if editing.is_some() { t!("Rinomina") } else { t!("Crea") };
                     if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.accent)).clicked() {
                         ok = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -168,20 +168,20 @@ impl App {
             let (mut del, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("folder-delete")).show(ctx, |ui| {
                 ui.set_width(400.0);
-                ui.label(RichText::new(format!("Eliminare la cartella «{name}»?")).font(semibold(16.0)));
+                ui.label(RichText::new(tf!("Eliminare la cartella «{nome}»?", nome = name)).font(semibold(16.0)));
                 ui.add_space(4.0);
                 let what = if inside == 0 {
-                    "La cartella è vuota.".to_string()
+                    t!("La cartella è vuota.").to_string()
                 } else {
-                    format!("Le connessioni e le cartelle che contiene ({inside}) tornano al livello principale: nessuna connessione viene eliminata.")
+                    tf!("Le connessioni e le cartelle che contiene ({n}) tornano al livello principale: nessuna connessione viene eliminata.", n = inside)
                 };
                 ui.add(egui::Label::new(RichText::new(what).color(p.weak)).wrap());
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Elimina cartella").color(Color32::WHITE)).fill(p.err)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Elimina cartella")).color(Color32::WHITE)).fill(p.err)).clicked() {
                         del = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -204,7 +204,7 @@ impl App {
             let mut save = false;
             egui::Modal::new(egui::Id::new("rename-conn")).show(ctx, |ui| {
                 ui.set_width(380.0);
-                ui.label(RichText::new("Rinomina connessione").font(semibold(16.0)));
+                ui.label(RichText::new(t!("Rinomina connessione")).font(semibold(16.0)));
                 ui.add_space(6.0);
                 let r = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
                 r.request_focus();
@@ -213,7 +213,7 @@ impl App {
                     if ui.add(egui::Button::new(RichText::new("OK").color(Color32::WHITE)).fill(p.accent)).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                         save = true;
                     }
-                    if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
