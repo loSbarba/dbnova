@@ -1324,5 +1324,7 @@
   "In questo aggiornamento non c'è ancora un pacchetto per il tuo sistema: si apre la pagina con tutte le versioni.": "This update doesn't have a package for your system yet: the page with all the versions opens.",
   "Più tardi": "Later",
 
-  "colonna_{n}": "column_{n}"
+  "colonna_{n}": "column_{n}",
+
+  "nuovo.sqlite": "new.sqlite"
 }

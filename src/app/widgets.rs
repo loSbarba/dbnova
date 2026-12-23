@@ -11,6 +11,18 @@ pub(super) fn elapsed_label(secs: f64) -> String {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::elapsed_label;
+    use crate::i18n::{Lang, with_lang};
+
+    #[test]
+    fn seconds_use_the_decimal_sign_of_the_language() {
+        assert_eq!([Lang::It, Lang::En].map(|l| with_lang(l, || elapsed_label(12.34))), ["12,3 s", "12.3 s"]);
+        assert_eq!([Lang::It, Lang::En].map(|l| with_lang(l, || elapsed_label(125.0))), ["2 min 05 s", "2 min 05 s"]);
+    }
+}
+
 /// The part of a tall modal window above its buttons: it scrolls when the app window is too
 /// short for it, so the window stays inside and the buttons (`footer` points) stay visible.
 pub(super) fn modal_body<R>(ui: &mut Ui, footer: f32, add: impl FnOnce(&mut Ui) -> R) -> R {

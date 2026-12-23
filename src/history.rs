@@ -696,6 +696,18 @@ fn apply_cuts(text: &str, cut: Vec<(usize, usize)>) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn dates_are_written_in_the_language_on_screen() {
+        use crate::i18n::{Lang, with_lang};
+        use chrono::{Local, TimeZone};
+        let at = |y, m, d| Local.with_ymd_and_hms(y, m, d, 15, 6, 7).unwrap().timestamp_millis();
+        let old = at(2020, 12, 9);
+        assert_eq!([Lang::It, Lang::En].map(|l| with_lang(l, || when(old))), ["09/12/2020 15:06:07", "2020-12-09 15:06:07"]);
+        let now = Local::now().timestamp_millis();
+        assert!(with_lang(Lang::It, || when(now)).starts_with("oggi "));
+        assert!(with_lang(Lang::En, || when(now)).starts_with("today "));
+    }
+
     /// Password-setting statements beyond the usual ones: the passwords never reach history.db.
     #[test]
     fn redacts_other_password_syntaxes() {

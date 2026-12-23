@@ -694,7 +694,7 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             }
                         }
                         if ui.button(t!("Crea nuovo…")).clicked() {
-                            if let Some(f) = rfd::FileDialog::new().add_filter("SQLite", &["sqlite", "db"]).set_file_name("nuovo.sqlite").save_file() {
+                            if let Some(f) = rfd::FileDialog::new().add_filter("SQLite", &["sqlite", "db"]).set_file_name(t!("nuovo.sqlite")).save_file() {
                                 w.cfg.file_path = f.to_string_lossy().to_string();
                             }
                         }

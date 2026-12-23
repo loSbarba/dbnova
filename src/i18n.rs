@@ -58,6 +58,7 @@ macro_rules! tc {
 }
 
 /// The two together: `tcf!("contesto", "{n} righe", n = n)`.
+#[allow(unused_macros)]
 macro_rules! tcf {
     ($context:literal, $text:literal $(, $name:ident = $value:expr)+ $(,)?) => {
         match ($(&$value,)+) {
