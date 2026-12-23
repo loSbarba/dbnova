@@ -64,8 +64,8 @@ pub enum ReadError {
 impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ReadError::NeedsPassword => write!(f, "Il file è protetto da una password"),
-            ReadError::WrongPassword => write!(f, "Password errata, oppure il file è stato rovinato"),
+            ReadError::NeedsPassword => f.write_str(t!("Il file è protetto da una password")),
+            ReadError::WrongPassword => f.write_str(t!("Password errata, oppure il file è stato rovinato")),
             ReadError::Invalid(m) => write!(f, "{m}"),
         }
     }
@@ -117,38 +117,41 @@ pub fn export(folders: &[Folder], conns: &[ConnectionConfig], snippets: &[Snippe
     serde_json::to_string_pretty(&sealed).map_err(|e| e.to_string())
 }
 
-const NOT_OURS: &str = "Questo file non è un elenco di connessioni di Dbnova (oppure è rovinato).";
+fn not_ours() -> ReadError {
+    ReadError::Invalid(t!("Questo file non è un elenco di connessioni di Dbnova (oppure è rovinato).").into())
+}
 
 /// Reads a file's content. Encrypted files need `password`.
 pub fn read(text: &str, password: Option<&str>) -> Result<Bundle, ReadError> {
     let text = text.trim_start_matches('\u{feff}');
-    let head: serde_json::Value = serde_json::from_str(text).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?;
+    let head: serde_json::Value = serde_json::from_str(text).map_err(|_| not_ours())?;
     if head.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
-        return Err(ReadError::Invalid(NOT_OURS.into()));
+        return Err(not_ours());
     }
     let version = head.get("version").and_then(|v| v.as_u64()).unwrap_or(0);
     if version == 0 || version > VERSION as u64 {
-        return Err(ReadError::Invalid(format!("Il file è stato creato da una versione più nuova di Dbnova ({}): aggiorna l'app per aprirlo.", head.get("app").and_then(|a| a.as_str()).unwrap_or("?"))));
+        let app = head.get("app").and_then(|a| a.as_str()).unwrap_or("?");
+        return Err(ReadError::Invalid(tf!("Il file è stato creato da una versione più nuova di Dbnova ({versione}): aggiorna l'app per aprirlo.", versione = app)));
     }
     let plain_text = if head.get("encrypted").and_then(|e| e.as_bool()) == Some(true) {
         let Some(pw) = password else { return Err(ReadError::NeedsPassword) };
-        let s: Sealed = serde_json::from_value(head).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?;
+        let s: Sealed = serde_json::from_value(head).map_err(|_| not_ours())?;
         if s.kdf != "pbkdf2-sha256" || s.rounds == 0 || s.rounds > 10_000_000 {
-            return Err(ReadError::Invalid(NOT_OURS.into()));
+            return Err(not_ours());
         }
-        let salt = crypt::unb64(&s.salt).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?;
-        let data = crypt::unb64(&s.data).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?;
+        let salt = crypt::unb64(&s.salt).map_err(|_| not_ours())?;
+        let data = crypt::unb64(&s.data).map_err(|_| not_ours())?;
         let key = crypt::derive(pw, &salt, s.rounds);
         let plain = crypt::open(&key, &data).map_err(|_| ReadError::WrongPassword)?;
-        String::from_utf8(plain).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?
+        String::from_utf8(plain).map_err(|_| not_ours())?
     } else {
         text.to_string()
     };
-    let p: Plain = serde_json::from_str(&plain_text).map_err(|_| ReadError::Invalid(NOT_OURS.into()))?;
+    let p: Plain = serde_json::from_str(&plain_text).map_err(|_| not_ours())?;
     let mut connections = p.connections;
     for c in connections.iter_mut() {
         if c.name.trim().is_empty() {
-            c.name = "Connessione senza nome".into();
+            c.name = t!("Connessione senza nome").into();
         }
         c.sample = false;
         if !p.with_passwords {
@@ -223,7 +226,7 @@ fn map_folder(store: &mut Store, b: &Bundle, fid: u64, done: &mut HashMap<u64, O
         Some(pid) if depth < 64 && pid != fid => map_folder(store, b, pid, done, depth + 1),
         _ => None,
     };
-    let name = if f.name.trim().is_empty() { "Cartella importata".to_string() } else { f.name.trim().to_string() };
+    let name = if f.name.trim().is_empty() { t!("Cartella importata").to_string() } else { f.name.trim().to_string() };
     let found = store.folders.iter().find(|x| x.parent == parent && x.name.eq_ignore_ascii_case(&name)).map(|x| x.id);
     let id = found.unwrap_or_else(|| store.new_folder(&name, parent));
     done.insert(fid, Some(id));
@@ -232,10 +235,10 @@ fn map_folder(store: &mut Store, b: &Bundle, fid: u64, done: &mut HashMap<u64, O
 
 fn free_name(store: &Store, name: &str) -> String {
     let taken = |n: &str| store.connections.iter().any(|c| c.name.eq_ignore_ascii_case(n));
-    let mut candidate = format!("{name} (importata)");
+    let mut candidate = tf!("{nome} (importata)", nome = name);
     let mut i = 2;
     while taken(&candidate) {
-        candidate = format!("{name} (importata {i})");
+        candidate = tf!("{nome} (importata {n})", nome = name, n = i);
         i += 1;
     }
     candidate

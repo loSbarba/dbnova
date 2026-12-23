@@ -224,20 +224,20 @@ fn fetch_manifest(url: &str) -> Result<Release, String> {
     let out = curl()
         .args(["-fsSL", "--max-time", "10", "-H", "Cache-Control: no-cache", url])
         .output()
-        .map_err(|e| format!("curl non disponibile: {e}"))?;
+        .map_err(|e| tf!("curl non disponibile: {errore}", errore = e))?;
     if !out.status.success() {
-        return Err(format!("download non riuscito ({})", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(tf!("download non riuscito ({errore})", errore = String::from_utf8_lossy(&out.stderr).trim()));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let text = text.trim_start_matches('\u{feff}'); // PowerShell may write a BOM
-    serde_json::from_str::<Release>(text).map_err(|e| format!("latest.json non valido: {e}"))
+    serde_json::from_str::<Release>(text).map_err(|e| tf!("latest.json non valido: {errore}", errore = e))
 }
 
 /// Background check at start (`manual` = also report "up to date" and errors).
 pub fn check(tx: Sender<Event>, ctx: egui::Context, manual: bool) {
     let Some(url) = manifest_url() else {
         if manual {
-            let _ = tx.send(Event::CheckFailed("Indirizzo degli aggiornamenti non configurato".into()));
+            let _ = tx.send(Event::CheckFailed(t!("Indirizzo degli aggiornamenti non configurato").into()));
             ctx.request_repaint();
         }
         return;
@@ -284,7 +284,7 @@ pub fn download(rel: Release, tx: Sender<Event>, ctx: egui::Context) {
     std::thread::spawn(move || {
         let res = (|| -> Result<PathBuf, String> {
             if !rel.url.starts_with("https://") {
-                return Err("l'indirizzo dell'installer non è HTTPS".into());
+                return Err(t!("l'indirizzo dell'installer non è HTTPS").into());
             }
             let dest = std::env::temp_dir().join(format!("Dbnova-Setup-{}.exe", rel.version));
             let part = dest.with_extension("exe.part");
@@ -294,16 +294,16 @@ pub fn download(rel: Release, tx: Sender<Event>, ctx: egui::Context) {
                 .arg(&part)
                 .arg(&rel.url)
                 .output()
-                .map_err(|e| format!("curl non disponibile: {e}"))?;
+                .map_err(|e| tf!("curl non disponibile: {errore}", errore = e))?;
             if !st.status.success() {
                 let _ = std::fs::remove_file(&part);
-                return Err(format!("download non riuscito ({})", String::from_utf8_lossy(&st.stderr).trim()));
+                return Err(tf!("download non riuscito ({errore})", errore = String::from_utf8_lossy(&st.stderr).trim()));
             }
             if let Some(want) = rel.sha256.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()) {
                 let got = sha256_hex(&part)?;
                 if got != want {
                     let _ = std::fs::remove_file(&part);
-                    return Err("il file scaricato non corrisponde al checksum atteso".into());
+                    return Err(t!("il file scaricato non corrisponde al checksum atteso").into());
                 }
             }
             let _ = std::fs::remove_file(&dest);
@@ -323,7 +323,7 @@ pub fn run_installer(path: &std::path::Path) -> Result<(), String> {
         .args(["/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/NORESTART"])
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("impossibile avviare l'installer: {e}"))
+        .map_err(|e| tf!("impossibile avviare l'installer: {errore}", errore = e))
 }
 
 #[cfg(test)]

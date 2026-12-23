@@ -4,6 +4,7 @@
 //! that file is left alone. A user name written in clear is taken; the rest is asked at the
 //! first connection. Every field may be missing: what isn't there gets the driver's default.
 
+use crate::i18n::{tr_in, Lang};
 use crate::model::{self, ConnectionConfig, DriverKind, Store};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -81,7 +82,35 @@ pub struct Found {
     /// for a duplicate: import it anyway (otherwise skipped)
     pub import_anyway: bool,
     /// what to check after importing it (SSH chain cut to one server, missing SSH user…)
-    pub notes: Vec<String>,
+    pub notes: Vec<Note>,
+}
+
+/// What to check in a connection after importing it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Note {
+    /// a chain of SSH servers: only the first was taken, in place of the last
+    SshChain { servers: usize, first: String, main: String },
+    SshUser,
+    /// the key file DBeaver names (it can be empty)
+    SshKeyFile(String),
+}
+
+impl Note {
+    /// In the language on screen, or in Italian for the log.
+    pub fn text(&self, l: Lang) -> String {
+        match self {
+            Note::SshChain { servers, first, main } => tf_in!(
+                l,
+                "tunnel SSH con {n} server in catena: le catene di più server SSH non sono supportate, è stato importato solo il primo ({primo}) al posto di {server}. Controlla la connessione.",
+                n = servers,
+                primo = first,
+                server = main,
+            ),
+            Note::SshUser => tr_in(l, tn!("utente SSH da indicare nella scheda SSH (DBeaver lo tiene tra le credenziali cifrate).")).into(),
+            Note::SshKeyFile(f) if f.is_empty() => tr_in(l, tn!("file della chiave SSH da scegliere nella scheda SSH.")).into(),
+            Note::SshKeyFile(f) => tf_in!(l, "file della chiave SSH da scegliere nella scheda SSH ({file}).", file = f),
+        }
+    }
 }
 
 /// What a file holds: its folders (path, parent path) and connections.
@@ -173,7 +202,7 @@ fn number(v: Option<&Value>) -> u64 {
 /// `configuration`): server, port, user (when written in clear: usually DBeaver keeps it in its
 /// encrypted credentials) and how it logs in. No password, no key content. A chain of jump
 /// servers can't be done here: the first server of the chain is taken, with a note.
-fn ssh_tunnel(c: &Value, cfgv: &Value) -> Option<(model::SshTunnel, Vec<String>)> {
+fn ssh_tunnel(c: &Value, cfgv: &Value) -> Option<(model::SshTunnel, Vec<Note>)> {
     let h = cfgv.get("handlers").and_then(|h| h.get("ssh_tunnel")).or_else(|| c.get("handlers").and_then(|h| h.get("ssh_tunnel")))?;
     if flag(h.get("enabled")) != Some(true) {
         return None;
@@ -211,29 +240,25 @@ fn ssh_tunnel(c: &Value, cfgv: &Value) -> Option<(model::SshTunnel, Vec<String>)
         t.user = j("name");
         t.auth = auth(&j("authType"));
         t.key_path = j("keyPath");
-        notes.push(format!(
-            "tunnel SSH con {} server in catena: le catene di più server SSH non sono supportate, è stato importato solo il primo ({}) al posto di {main}. Controlla la connessione.",
-            jumps.len() + 1,
-            t.label()
-        ));
+        notes.push(Note::SshChain { servers: jumps.len() + 1, first: t.label(), main });
     }
     if t.port == 0 {
         t.port = 22;
     }
     if t.user.is_empty() {
-        notes.push("utente SSH da indicare nella scheda SSH (DBeaver lo tiene tra le credenziali cifrate).".into());
+        notes.push(Note::SshUser);
     }
     if t.auth == model::SshAuth::Key && (t.key_path.is_empty() || t.key_path.contains("${")) {
-        notes.push(format!("file della chiave SSH da scegliere nella scheda SSH{}.", if t.key_path.is_empty() { String::new() } else { format!(" ({})", t.key_path) }));
+        notes.push(Note::SshKeyFile(t.key_path.clone()));
     }
     Some((t, notes))
 }
 
 /// Reads one data-sources file. Damaged or foreign files give a message, never a crash.
 pub fn parse(text: &str, project: &str) -> Result<Parsed, String> {
-    let root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "Il file non è un elenco di connessioni di DBeaver (data-sources.json) oppure è rovinato.".to_string())?;
+    let root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| t!("Il file non è un elenco di connessioni di DBeaver (data-sources.json) oppure è rovinato.").to_string())?;
     let Some(conns) = root.get("connections").and_then(|c| c.as_object()) else {
-        return Err("Il file non contiene connessioni di DBeaver.".into());
+        return Err(t!("Il file non contiene connessioni di DBeaver.").into());
     };
     let mut out = Parsed::default();
     if let Some(f) = root.get("folders").and_then(|f| f.as_object()) {
@@ -356,20 +381,24 @@ pub struct Summary {
     pub imported: usize,
     pub skipped: usize,
     pub unsupported: usize,
-    /// "«name»: what to check", for the imported connections that need a look
-    pub notes: Vec<String>,
+    /// the imported connections that need a look, with what to check
+    pub notes: Vec<(String, Note)>,
 }
 
 impl Summary {
     /// "12 importate, 2 saltate, 1 non supportata"
-    pub fn text(&self) -> String {
-        let one = |n: usize, s: &str, p: &str| format!("{n} {}", if n == 1 { s } else { p });
-        format!(
-            "{}, {}, {}",
-            one(self.imported, "importata", "importate"),
-            one(self.skipped, "saltata", "saltate"),
-            one(self.unsupported, "non supportata", "non supportate")
-        )
+    pub fn text(&self, l: Lang) -> String {
+        [
+            if self.imported == 1 { tf_in!(l, "{n} importata", n = 1) } else { tf_in!(l, "{n} importate", n = self.imported) },
+            if self.skipped == 1 { tf_in!(l, "{n} saltata", n = 1) } else { tf_in!(l, "{n} saltate", n = self.skipped) },
+            if self.unsupported == 1 { tf_in!(l, "{n} non supportata", n = 1) } else { tf_in!(l, "{n} non supportate", n = self.unsupported) },
+        ]
+        .join(", ")
+    }
+
+    /// "«name»: what to check", one line each.
+    pub fn note_lines(&self, l: Lang) -> Vec<String> {
+        self.notes.iter().map(|(name, n)| tf_in!(l, "«{nome}»: {nota}", nome = name, nota = n.text(l))).collect()
     }
 }
 
@@ -386,7 +415,7 @@ fn folder_for(store: &mut Store, folders: &[(String, Option<String>)], path: &st
         .or_else(|| path.rsplit_once('/').map(|(p, _)| p.to_string()));
     let parent = parent_path.filter(|p| p != path).and_then(|p| folder_for(store, folders, &p, depth + 1));
     let name = path.rsplit('/').next().unwrap_or(path).trim();
-    let name = if name.is_empty() { "Cartella importata" } else { name };
+    let name = if name.is_empty() { t!("Cartella importata") } else { name };
     let found = store.folders.iter().find(|x| x.parent == parent && x.name.eq_ignore_ascii_case(name)).map(|x| x.id);
     Some(found.unwrap_or_else(|| store.new_folder(name, parent)))
 }
@@ -411,7 +440,7 @@ pub fn apply(store: &mut Store, parsed: &[(String, Parsed)]) -> (Summary, Vec<u6
             c.folder = f.folder.as_deref().and_then(|path| folder_for(store, &p.folders, path, 0));
             ids.push(c.id);
             for n in &f.notes {
-                sum.notes.push(format!("«{}»: {n}", c.name));
+                sum.notes.push((c.name.clone(), n.clone()));
             }
             store.connections.push(c);
             sum.imported += 1;
@@ -492,7 +521,8 @@ mod tests {
         assert_eq!(by_name(&p, "Clienti").duplicate_of.as_deref(), Some("clienti"));
         let (s, ids) = apply(&mut store, &[("f".into(), p.clone())]);
         assert_eq!(s, Summary { imported: 3, skipped: 1, unsupported: 2, notes: vec![] });
-        assert_eq!(s.text(), "3 importate, 1 saltata, 2 non supportate");
+        assert_eq!(s.text(Lang::It), "3 importate, 1 saltata, 2 non supportate");
+        assert_eq!(s.text(Lang::En), "3 imported, 1 skipped, 2 not supported");
         assert_eq!(ids.len(), 3);
         let pg = store.connections.iter().find(|c| c.name == "Ordini EU").unwrap();
         assert_eq!(store.folder_path(pg.folder.unwrap()), "Produzione / Europa");
@@ -534,7 +564,7 @@ mod tests {
         assert_eq!((c.ssh.host.as_str(), c.ssh.port, c.ssh.auth), ("bastion.example", 2222, crate::model::SshAuth::Key));
         assert_eq!(c.ssh.key_path, "C:/Users/utente/.ssh/id_ed25519");
         assert!(c.ssh.secret.is_empty() && c.ssh.host_key.is_none(), "no secrets, the key is confirmed at the first connection");
-        assert!(by_name(&p, "Via bastion").notes.iter().any(|n| n.contains("utente SSH")), "user missing: noted");
+        assert!(by_name(&p, "Via bastion").notes.contains(&Note::SshUser), "user missing: noted");
         let c = by_name(&p, "Con utente").conn.clone().unwrap();
         assert_eq!((c.ssh.host.as_str(), c.ssh.port, c.ssh.user.as_str(), c.ssh.auth), ("gw.example", 22, "ops", crate::model::SshAuth::Agent));
         assert!(by_name(&p, "Con utente").notes.is_empty());
@@ -543,11 +573,11 @@ mod tests {
         let f = by_name(&p, "Catena");
         let c = f.conn.clone().unwrap();
         assert_eq!((c.ssh.host.as_str(), c.ssh.user.as_str(), c.ssh.auth), ("jump.example.com", "jumpuser", crate::model::SshAuth::Password));
-        assert!(f.notes.iter().any(|n| n.contains("catene di più server SSH non sono supportate") && n.contains("db.internal.example.com")), "{:?}", f.notes);
+        assert!(f.notes.iter().map(|n| n.text(Lang::It)).any(|n| n.contains("catene di più server SSH non sono supportate") && n.contains("db.internal.example.com")), "{:?}", f.notes);
         let mut store = Store { no_save: true, ..Default::default() };
         let parsed = vec![("data-sources.json".to_string(), p)];
         let (sum, _) = apply(&mut store, &parsed);
-        assert!(sum.notes.iter().any(|n| n.starts_with("«Catena»: ") && n.contains("Controlla la connessione")), "{:?}", sum.notes);
+        assert!(sum.note_lines(Lang::It).iter().any(|n| n.starts_with("«Catena»: ") && n.contains("Controlla la connessione")), "{:?}", sum.notes);
         // the same server through different SSH servers isn't a duplicate
         let mut a = store.connections[0].clone();
         a.ssh.host = "altro-bastion.example".into();

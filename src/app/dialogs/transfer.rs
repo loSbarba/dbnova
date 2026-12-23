@@ -138,16 +138,16 @@ impl App {
                     let parsed: Vec<(String, crate::dbeaver::Parsed)> = dlg.files.into_iter().map(|(f, x)| (f.display().to_string(), x)).collect();
                     let (sum, ids) = crate::dbeaver::apply(&mut self.store, &parsed);
                     self.store.save();
-                    let text = sum.text();
-                    crate::applog::write(&format!("Importa da DBeaver: {text}"));
-                    for n in &sum.notes {
+                    let (text, notes) = (sum.text(crate::i18n::lang()), sum.note_lines(crate::i18n::lang()));
+                    crate::applog::write(&format!("Importa da DBeaver: {}", sum.text(crate::i18n::Lang::It)));
+                    for n in sum.note_lines(crate::i18n::Lang::It) {
                         crate::applog::write(&format!("Importa da DBeaver, da controllare: {n}"));
                     }
                     self.toast(ctx, tf!("Da DBeaver: {riepilogo}", riepilogo = text), sum.imported > 0);
                     if let Some(first) = ids.first() {
                         self.selected = Some((*first, vec![]));
                     }
-                    self.dbv_summary = Some((text, sum.notes));
+                    self.dbv_summary = Some((text, notes));
                 }
             } else if close {
                 self.dbv_import = None;

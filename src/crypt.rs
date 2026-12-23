@@ -11,7 +11,7 @@ pub const PBKDF2_ROUNDS: u32 = 600_000;
 
 pub fn random<const N: usize>() -> Result<[u8; N], String> {
     let mut b = [0u8; N];
-    getrandom::getrandom(&mut b).map_err(|e| format!("generatore casuale non disponibile: {e}"))?;
+    getrandom::getrandom(&mut b).map_err(|e| tf!("generatore casuale non disponibile: {errore}", errore = e))?;
     Ok(b)
 }
 
@@ -32,7 +32,7 @@ pub fn seal(key: &[u8; KEY_LEN], plain: &[u8]) -> Result<Vec<u8>, String> {
     let mut data = plain.to_vec();
     cipher(key)
         .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut data)
-        .map_err(|_| "cifratura non riuscita".to_string())?;
+        .map_err(|_| t!("cifratura non riuscita").to_string())?;
     let mut out = nonce.to_vec();
     out.extend_from_slice(&data);
     Ok(out)
@@ -57,7 +57,7 @@ pub fn b64(data: &[u8]) -> String {
 
 pub fn unb64(text: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
-    base64::engine::general_purpose::STANDARD.decode(text.trim()).map_err(|_| "dati non validi".to_string())
+    base64::engine::general_purpose::STANDARD.decode(text.trim()).map_err(|_| t!("dati non validi").to_string())
 }
 
 #[cfg(test)]

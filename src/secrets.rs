@@ -22,7 +22,7 @@ pub enum SecretError {
 impl std::fmt::Display for SecretError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SecretError::Locked => write!(f, "le password sono protette dalla password principale"),
+            SecretError::Locked => f.write_str(t!("le password sono protette dalla password principale")),
             SecretError::Failed(e) => write!(f, "{e}"),
         }
     }
@@ -186,7 +186,7 @@ impl FileStore {
     }
     fn read_key_file(&self) -> Result<Option<KeyFile>, SecretError> {
         match std::fs::read_to_string(self.key_path()) {
-            Ok(t) => serde_json::from_str(&t).map(Some).map_err(|_| SecretError::Failed("passwords.key non valido".into())),
+            Ok(t) => serde_json::from_str(&t).map(Some).map_err(|_| SecretError::Failed(tf!("{file} non valido", file = "passwords.key"))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(SecretError::Failed(format!("passwords.key: {e}"))),
         }
@@ -230,7 +230,7 @@ impl FileStore {
         let salt = crypt::unb64(&f.salt).map_err(SecretError::Failed)?;
         let kek = crypt::derive(master, &salt, f.rounds.max(1));
         let wrapped = crypt::unb64(&f.wrapped).map_err(SecretError::Failed)?;
-        let key = crypt::open(&kek, &wrapped).map_err(|_| SecretError::Failed("Password principale errata".into()))?;
+        let key = crypt::open(&kek, &wrapped).map_err(|_| SecretError::Failed(t!("Password principale errata").into()))?;
         *self.key.lock().unwrap_or_else(|e| e.into_inner()) = Some(to_key(&key)?);
         Ok(())
     }
@@ -256,10 +256,10 @@ impl FileStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
             Err(e) => return Err(SecretError::Failed(format!("passwords.vault: {e}"))),
         };
-        let file: DataFile = serde_json::from_str(&text).map_err(|_| SecretError::Failed("passwords.vault non valido".into()))?;
+        let file: DataFile = serde_json::from_str(&text).map_err(|_| SecretError::Failed(tf!("{file} non valido", file = "passwords.vault")))?;
         let sealed = crypt::unb64(&file.data).map_err(SecretError::Failed)?;
-        let plain = crypt::open(key, &sealed).map_err(|_| SecretError::Failed("passwords.vault non si apre con la chiave di questa installazione".into()))?;
-        serde_json::from_slice(&plain).map_err(|_| SecretError::Failed("passwords.vault non valido".into()))
+        let plain = crypt::open(key, &sealed).map_err(|_| SecretError::Failed(t!("passwords.vault non si apre con la chiave di questa installazione").into()))?;
+        serde_json::from_slice(&plain).map_err(|_| SecretError::Failed(tf!("{file} non valido", file = "passwords.vault")))
     }
     fn write_map(&self, key: &[u8; crypt::KEY_LEN], map: &HashMap<String, String>) -> Result<(), SecretError> {
         let plain = serde_json::to_vec(map).map_err(|e| SecretError::Failed(e.to_string()))?;
@@ -299,7 +299,7 @@ impl FileStore {
 
 #[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
 fn to_key(bytes: &[u8]) -> Result<[u8; crypt::KEY_LEN], SecretError> {
-    bytes.try_into().map_err(|_| SecretError::Failed("chiave non valida".into()))
+    bytes.try_into().map_err(|_| SecretError::Failed(t!("chiave non valida").into()))
 }
 
 /// Writes a file only the user can read (0600 on macOS/Linux), replacing it in one step: first
