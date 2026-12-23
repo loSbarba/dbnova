@@ -192,7 +192,7 @@ enum CancelWhy {
 /// The theme choices: (setting, label).
 const THEMES: &[(&str, &str)] = &[("chiaro", tn!("Chiaro")), ("scuro", tn!("Scuro")), ("auto", tn!("Automatico (segui il sistema)"))];
 /// The sections of Preferenze, in the list on the left.
-const PREF_SECTIONS: [&str; 6] = ["Generale", "Formattazione", "Schede", "Cronologia", "Protezioni", "Password"];
+const PREF_SECTIONS: [&str; 6] = [tn!("Generale"), tn!("Formattazione"), tn!("Schede"), tn!("Cronologia"), tn!("Protezioni"), tn!("Password")];
 
 /// An idle open connection is checked this often.
 const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(45);

@@ -241,7 +241,7 @@ impl App {
             let size = vec2(room.x.min(760.0), (room.y - 94.0).clamp(160.0, 460.0));
             egui::Window::new(t!("Preferenze"))
                 // the same window in every language: it stays where it is when the language changes
-                .id(egui::Id::unique("Preferenze"))
+                .id(egui::Id::unique("Preferenze")) // i18n:ok, an id
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -263,7 +263,7 @@ impl App {
                                 ui.painter().text(
                                     rect.left_center() + vec2(10.0, 0.0),
                                     egui::Align2::LEFT_CENTER,
-                                    *name,
+                                    crate::i18n::tr(name),
                                     if sel { semibold(13.5) } else { FontId::proportional(13.5) },
                                     if sel { p.accent } else { p.text },
                                 );
@@ -277,20 +277,20 @@ impl App {
                         ui.vertical(|ui| {
                             egui::ScrollArea::vertical().id_salt(("prefs", self.prefs_section)).max_height(size.y).auto_shrink([false, false]).show(ui, |ui| match self.prefs_section {
                                 0 => {
-                                    ui.label(RichText::new("Generale").font(semibold(13.5)));
+                                    ui.label(RichText::new(t!("Generale")).font(semibold(13.5)));
                                     ui.horizontal(|ui| {
-                                        ui.label("Righe caricate per tabella / query:");
+                                        ui.label(t!("Righe caricate per tabella / query:"));
                                         if ui.add(egui::DragValue::new(&mut self.store.max_rows).range(10..=100_000)).changed() {
                                             self.store.save();
                                         }
-                                        if ui.small_button("Predefinito (200)").clicked() {
+                                        if ui.small_button(t!("Predefinito (200)")).clicked() {
                                             self.store.max_rows = model::DEFAULT_MAX_ROWS;
                                             self.store.save();
                                         }
                                     });
                                     ui.horizontal(|ui| {
                                         // in both languages: who can't read this one finds it anyway
-                                        ui.label("Lingua / Language:");
+                                        ui.label("Lingua / Language:"); // i18n:ok
                                         for (value, label) in crate::i18n::SETTINGS {
                                             if ui.radio(self.store.language == *value, crate::i18n::tr(label)).clicked() {
                                                 language_change = Some(value);
@@ -298,48 +298,48 @@ impl App {
                                         }
                                     });
                                     ui.horizontal(|ui| {
-                                        ui.label("Tema:");
+                                        ui.label(t!("Tema:"));
                                         for (mode, label) in THEMES {
-                                            if ui.radio(self.store.theme == *mode, *label).clicked() {
+                                            if ui.radio(self.store.theme == *mode, crate::i18n::tr(label)).clicked() {
                                                 theme_change = Some(mode);
                                             }
                                         }
                                     });
                                     if self.store.theme == "auto" {
                                         let now = match ctx.system_theme() {
-                                            Some(egui::Theme::Dark) => "il sistema ora usa il tema scuro".to_string(),
-                                            Some(egui::Theme::Light) => "il sistema ora usa il tema chiaro".to_string(),
-                                            None => "il sistema non indica il suo tema: viene usato lo scuro".to_string(),
+                                            Some(egui::Theme::Dark) => t!("Cambia da solo quando cambia il tema del sistema (il sistema ora usa il tema scuro)."),
+                                            Some(egui::Theme::Light) => t!("Cambia da solo quando cambia il tema del sistema (il sistema ora usa il tema chiaro)."),
+                                            None => t!("Cambia da solo quando cambia il tema del sistema (il sistema non indica il suo tema: viene usato lo scuro)."),
                                         };
-                                        ui.label(RichText::new(format!("Cambia da solo quando cambia il tema del sistema ({now}).")).small().color(p.weak));
+                                        ui.label(RichText::new(now).small().color(p.weak));
                                     }
                                     ui.horizontal(|ui| {
-                                        ui.label("Limite di tempo per le query:");
+                                        ui.label(t!("Limite di tempo per le query:"));
                                         if ui.add(egui::DragValue::new(&mut self.store.query_timeout_secs).range(0..=86_400).suffix(" s")).changed() {
                                             self.store.save();
                                         }
-                                        ui.label(RichText::new("0 = nessun limite · ogni connessione può averne uno suo").small().color(p.weak));
+                                        ui.label(RichText::new(t!("0 = nessun limite · ogni connessione può averne uno suo")).small().color(p.weak));
                                     });
                                     if ui
-                                        .checkbox(&mut self.store.keepalive, "Controlla le connessioni aperte ogni 45 secondi")
-                                        .on_hover_text("Una piccola richiesta alle connessioni inattive: se il database si è spento te ne accorgi subito, e alla prossima azione Dbnova si ricollega da solo")
+                                        .checkbox(&mut self.store.keepalive, t!("Controlla le connessioni aperte ogni 45 secondi"))
+                                        .on_hover_text(t!("Una piccola richiesta alle connessioni inattive: se il database si è spento te ne accorgi subito, e alla prossima azione Dbnova si ricollega da solo"))
                                         .changed()
                                     {
                                         self.store.save();
                                     }
                                     if ui
-                                        .checkbox(&mut self.store.check_updates, "Controlla gli aggiornamenti all'avvio")
-                                        .on_hover_text("A ogni avvio Dbnova legge da github.com se c'è una versione nuova, senza inviare dati sulle connessioni. Se è spento non fa nessuna richiesta; Aiuto > Cerca aggiornamenti funziona sempre")
+                                        .checkbox(&mut self.store.check_updates, t!("Controlla gli aggiornamenti all'avvio"))
+                                        .on_hover_text(t!("A ogni avvio Dbnova legge da github.com se c'è una versione nuova, senza inviare dati sulle connessioni. Se è spento non fa nessuna richiesta; Aiuto > Cerca aggiornamenti funziona sempre"))
                                         .changed()
                                     {
                                         self.store.save();
                                     }
                                 }
                                 1 => {
-                                    ui.label(RichText::new("Formattazione (Editor SQL > Formatta)").font(semibold(13.5)));
+                                    ui.label(RichText::new(t!("Formattazione (Editor SQL > Formatta)")).font(semibold(13.5)));
                                     ui.horizontal(|ui| {
-                                        ui.label("Parole chiave:");
-                                        for (v, label) in [("maiuscole", "MAIUSCOLE"), ("minuscole", "minuscole"), ("invariate", "come sono scritte")] {
+                                        ui.label(t!("Parole chiave:"));
+                                        for (v, label) in [("maiuscole", t!("MAIUSCOLE")), ("minuscole", t!("minuscole")), ("invariate", t!("come sono scritte"))] {
                                             if ui.radio(self.store.format_keywords == v, label).clicked() {
                                                 self.store.format_keywords = v.into();
                                                 self.store.save();
@@ -347,19 +347,19 @@ impl App {
                                         }
                                     });
                                     ui.horizontal(|ui| {
-                                        ui.label("Rientro:");
+                                        ui.label(t!("Rientro:"));
                                         for n in [2usize, 4] {
-                                            if ui.radio(self.store.format_indent == n, format!("{n} spazi")).clicked() {
+                                            if ui.radio(self.store.format_indent == n, tf!("{n} spazi", n = n)).clicked() {
                                                 self.store.format_indent = n;
                                                 self.store.save();
                                             }
                                         }
                                     });
-                                    ui.label(RichText::new("Nomi tra virgolette, backtick o parentesi quadre, stringhe e commenti non vengono mai cambiati.").small().color(p.weak));
+                                    ui.label(RichText::new(t!("Nomi tra virgolette, backtick o parentesi quadre, stringhe e commenti non vengono mai cambiati.")).small().color(p.weak));
                                 }
                                 2 => {
-                                    ui.label(RichText::new("Schede").font(semibold(13.5)));
-                                    if ui.checkbox(&mut self.store.restore_tabs, "Ripristina le schede all'avvio").changed() {
+                                    ui.label(RichText::new(t!("Schede")).font(semibold(13.5)));
+                                    if ui.checkbox(&mut self.store.restore_tabs, t!("Ripristina le schede all'avvio")).changed() {
                                         self.store.save();
                                         if self.store.restore_tabs {
                                             self.session_last.clear();
@@ -369,9 +369,9 @@ impl App {
                                     }
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(format!(
-                                                "L'SQL scritto nelle schede viene salvato sul disco in chiaro, in {} (mai password né risultati delle query).",
-                                                crate::session::path().display()
+                                            RichText::new(tf!(
+                                                "L'SQL scritto nelle schede viene salvato sul disco in chiaro, in {file} (mai password né risultati delle query).",
+                                                file = crate::session::path().display()
                                             ))
                                             .small()
                                             .color(p.weak),
@@ -380,34 +380,39 @@ impl App {
                                     );
                                 }
                                 3 => {
-                                    ui.label(RichText::new("Cronologia delle query").font(semibold(13.5)));
+                                    ui.label(RichText::new(t!("Cronologia delle query")).font(semibold(13.5)));
                                     let mut keep_changed = false;
-                                    if ui.checkbox(&mut self.store.history_enabled, "Registra le query eseguite").on_hover_text(theme::kbd("Finestra > Cronologia (Ctrl+Maiusc+H)")).changed() {
+                                    if ui.checkbox(&mut self.store.history_enabled, t!("Registra le query eseguite")).on_hover_text(theme::kbd(t!("Finestra > Cronologia (Ctrl+Maiusc+H)"))).changed() {
                                         self.store.save();
                                     }
                                     ui.horizontal(|ui| {
-                                        ui.label("Conserva al massimo");
-                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(" giorni")).changed();
-                                        ui.label("e");
-                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(" query")).changed();
-                                        if ui.small_button("Predefinito").on_hover_text("90 giorni e 20.000 query").clicked() {
+                                        ui.label(t!("Conserva al massimo"));
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(t!(" giorni"))).changed();
+                                        ui.label(t!("e"));
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(t!(" query"))).changed();
+                                        if ui.small_button(t!("Predefinito")).on_hover_text(t!("90 giorni e 20.000 query")).clicked() {
                                             self.store.history_days = model::HISTORY_DAYS;
                                             self.store.history_max = model::HISTORY_MAX_ENTRIES;
                                             keep_changed = true;
                                         }
                                     });
-                                    ui.label(RichText::new("0 = nessun limite. Le query più vecchie vengono eliminate da sole.").small().color(p.weak));
-                                    if ui.checkbox(&mut self.store.history_skip_production, "Non registrare le query delle connessioni Produzione").changed() {
+                                    ui.label(RichText::new(t!("0 = nessun limite. Le query più vecchie vengono eliminate da sole.")).small().color(p.weak));
+                                    if ui.checkbox(&mut self.store.history_skip_production, t!("Non registrare le query delle connessioni Produzione")).changed() {
                                         self.store.save();
                                     }
-                                    let where_ = self.history.path.as_ref().map(|f| format!("in {}", f.display())).unwrap_or_else(|| "(questa sessione la tiene solo in memoria)".into());
+                                    let saved = match &self.history.path {
+                                        Some(f) => tf!(
+                                            "Il testo delle query viene salvato sul disco in chiaro, in {file}. Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***.",
+                                            file = f.display()
+                                        ),
+                                        None => t!(
+                                            "Il testo delle query viene salvato sul disco in chiaro, (questa sessione la tiene solo in memoria). Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
+                                        )
+                                        .into(),
+                                    };
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(format!(
-                                                "Il testo delle query viene salvato sul disco in chiaro, {where_}. Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
-                                            ))
-                                            .small()
-                                            .color(p.weak),
+                                            RichText::new(saved).small().color(p.weak),
                                         )
                                         .wrap(),
                                     );
@@ -418,24 +423,24 @@ impl App {
                                     }
                                 }
                                 4 => {
-                                    ui.label(RichText::new("Protezioni").font(semibold(13.5)));
+                                    ui.label(RichText::new(t!("Protezioni")).font(semibold(13.5)));
                                     if ui
-                                        .checkbox(&mut self.store.confirm_risky, "Chiedi conferma prima delle istruzioni rischiose")
-                                        .on_hover_text("UPDATE o DELETE senza WHERE, DROP e TRUNCATE; sulle connessioni Produzione ogni istruzione che modifica i dati")
+                                        .checkbox(&mut self.store.confirm_risky, t!("Chiedi conferma prima delle istruzioni rischiose"))
+                                        .on_hover_text(t!("UPDATE o DELETE senza WHERE, DROP e TRUNCATE; sulle connessioni Produzione ogni istruzione che modifica i dati"))
                                         .changed()
                                     {
                                         self.store.save();
                                     }
-                                    ui.label(RichText::new("Le connessioni in sola lettura bloccano sempre le modifiche, anche con le conferme disattivate.").small().color(p.weak));
+                                    ui.label(RichText::new(t!("Le connessioni in sola lettura bloccano sempre le modifiche, anche con le conferme disattivate.")).small().color(p.weak));
                                 }
                                 5 => {
-                                    ui.label(RichText::new("Password delle connessioni").font(semibold(13.5)));
-                                    ui.label(RichText::new(format!("Salvate cifrate in: {}. Il file delle impostazioni non contiene password.", crate::secrets::backend_label())).color(p.weak));
+                                    ui.label(RichText::new(t!("Password delle connessioni")).font(semibold(13.5)));
+                                    ui.label(RichText::new(tf!("Salvate cifrate in: {dove}. Il file delle impostazioni non contiene password.", dove = crate::i18n::tr(crate::secrets::backend_label()))).color(p.weak));
                                     if crate::secrets::uses_file() {
                                         let has = crate::secrets::file_store().has_master();
                                         ui.horizontal(|ui| {
-                                            ui.label(if has { "Protette da una password principale." } else { "Nessuna password principale." });
-                                            let label = if has { "Cambia o togli…" } else { "Imposta una password principale…" };
+                                            ui.label(if has { t!("Protette da una password principale.") } else { t!("Nessuna password principale.") });
+                                            let label = if has { t!("Cambia o togli…") } else { t!("Imposta una password principale…") };
                                             if ui.button(label).clicked() {
                                                 if crate::secrets::file_store().is_locked() {
                                                     self.unlock = Some((None, String::new(), None));

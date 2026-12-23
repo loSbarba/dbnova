@@ -29,13 +29,14 @@ impl std::fmt::Display for SecretError {
 }
 
 /// Where the passwords are, in words.
+/// (in Italian, for the log; where it's shown it goes through `i18n::tr`)
 pub fn backend_label() -> &'static str {
     if cfg!(target_os = "windows") {
-        "Gestione credenziali di Windows"
+        tn!("Gestione credenziali di Windows")
     } else if cfg!(target_os = "macos") {
-        "Portachiavi di macOS"
+        tn!("Portachiavi di macOS")
     } else {
-        "file cifrato nella cartella dell'app"
+        tn!("file cifrato nella cartella dell'app")
     }
 }
 
