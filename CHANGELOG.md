@@ -22,6 +22,13 @@ Le versioni pubblicate si scaricano da
 - Il tasto Canc con una connessione selezionata nell'albero chiede "Eliminare la connessione?",
   come indicato nel menu Modifica: prima non faceva niente.
 
+### Sicurezza
+- Aiuto > Copia diagnostica: nelle ultime righe del log anche il server e l'utente del tunnel SSH e i
+  percorsi della chiave SSH, del certificato CA e della chiave pubblica del server sono sostituiti
+  (`<host-1>`, `<utente>`, `<file-1>`), come già succedeva per host, utenti e database. Se hai
+  inviato una diagnostica con una connessione in tunnel SSH, quei nomi si potevano leggere: le
+  password no.
+
 ## [0.8.5] - 2026-12-09
 
 ### Miglioramenti

@@ -441,6 +441,63 @@ fn errors_mean_the_same_in_both_languages() {
     assert!(wrong.is_empty(), "\n{} messaggi letti in modo diverso:\n{}", wrong.len(), wrong.into_iter().collect::<Vec<_>>().join("\n"));
 }
 
+/// An error goes to the log in the language on screen, and the log goes in the diagnostics: no
+/// message of the program lets a server, a user, a path or a name through, in either language.
+#[test]
+fn errors_in_the_diagnostics_name_nobody() {
+    use crate::model::{ConnectionConfig, SshTunnel, Store};
+    let mut store = Store::default();
+    store.connections = vec![ConnectionConfig {
+        name: "Clienti ACME".into(),
+        host: "db1.acme.example.com".into(),
+        user: "mrossi".into(),
+        database: "vendite".into(),
+        ssh: SshTunnel { enabled: true, host: "bastion.acme.example.com".into(), user: "deploy_acme".into(), key_path: "D:\\chiavi\\acme_ed25519".into(), ..Default::default() },
+        ..Default::default()
+    }];
+    let secrets = ["acme", "mrossi", "vendite", "buste_paga", "192.0.2."];
+    let value = |name: &str| match name {
+        "host" => "db1.acme.example.com",
+        "server" | "primo" => "deploy_acme@bastion.acme.example.com:22",
+        "indirizzo" => "bastion.acme.example.com:22",
+        "nodi" => "192.0.2.7:27017",
+        "utente" => "deploy_acme",
+        "file" => "D:\\chiavi\\acme_ed25519",
+        "tabella" | "altra" | "colonna" | "nome" => "buste_paga",
+        _ => "1",
+    };
+    let en: BTreeMap<String, String> = entries().into_iter().collect();
+    let mut wrong = BTreeSet::new();
+    let mut tried = 0;
+    for (file, t) in sources().iter().filter(|(f, _)| f.starts_with("src/db/") || ["src/secrets.rs", "src/crypt.rs", "src/transfer.rs", "src/dbeaver.rs", "src/update.rs"].contains(&f.as_str())) {
+        for (_, key, ..) in marked(t) {
+            let Some(english) = en.get(&key) else { continue };
+            for (template, open) in [(key.as_str(), '«'), (english.as_str(), '“')] {
+                let used = names(template);
+                // a table's or an object's name is hidden between “”; without them, and between «»
+                // in Italian, only the "Struttura:" lines name one
+                let objects = ["tabella", "altra", "colonna", "nome"];
+                if used.is_empty() || used.iter().any(|n| objects.contains(&n.as_str()) && (open == '«' || !template.contains(&format!("“{{{n}}}”")))) {
+                    continue;
+                }
+                let values: Vec<(&str, &str)> = used.iter().map(|n| (n.as_str(), value(n))).collect();
+                let values: Vec<(&str, &dyn std::fmt::Display)> = values.iter().map(|(n, v)| (*n, v as &dyn std::fmt::Display)).collect();
+                let error = fill(template, &values);
+                for before in ["Errore «Clienti ACME»: ", "Connessione a «Clienti ACME» non riuscita: ", "Test di connessione non riuscito: "] {
+                    let line = format!("2026-11-20 10:00:00 {before}{error}");
+                    let clean = crate::diagnostics::Anon::new(&store).apply(&crate::applog::redact(&line));
+                    tried += 1;
+                    if secrets.iter().any(|s| clean.to_lowercase().contains(s)) {
+                        wrong.insert(format!("{file}: {clean}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(tried > 300, "only {tried} lines tried");
+    assert!(wrong.is_empty(), "\n{} righe con un nome:\n{}", wrong.len(), wrong.into_iter().collect::<Vec<_>>().join("\n"));
+}
+
 #[test]
 fn no_text_twice_in_the_file() {
     let mut seen = BTreeSet::new();

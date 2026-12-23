@@ -6,7 +6,7 @@
 //! log line goes through `applog::redact` (credentials) and then through `Anon`, which puts
 //! placeholders in place of what says who and where: the computer's user (`<utente>`, also
 //! inside paths: `C:\Users\<utente>\…`), the connections' users, hosts (`<host-1>`…), names
-//! (`<connessione-1>`…), databases and SQLite files; in the log's "Struttura:" lines also the
+//! (`<connessione-1>`…), databases, SSH servers and files (SQLite, keys, certificates); in the log's "Struttura:" lines also the
 //! names of tables and the other objects (`<tabella-1>`, `<vista-1>`, `<raccolta-1>`…).
 
 use crate::model::{ConnectionConfig, Store};
@@ -248,13 +248,13 @@ impl Anon {
         let mut dbs = 0;
         for (i, c) in conns.iter().enumerate() {
             let (url_user, url_hosts, url_db) = if c.use_url { url_parts(&c.url) } else { (None, Vec::new(), None) };
-            for h in std::iter::once(c.host.clone()).chain(url_hosts) {
+            for h in [c.host.clone(), c.ssh.host.trim().to_string()].into_iter().chain(url_hosts) {
                 if !public_host(&h) {
                     let n = a.host_number(&h);
                     a.add(&h, format!("<host-{n}>"));
                 }
             }
-            for u in [Some(c.user.clone()), url_user].into_iter().flatten() {
+            for u in [Some(c.user.clone()), Some(c.ssh.user.clone()), url_user].into_iter().flatten() {
                 a.add(&u, "<utente>".into());
             }
             for d in [Some(c.database.clone()), url_db, Some(c.auth_db.clone()), Some(c.replica_set.clone())].into_iter().flatten() {
@@ -263,7 +263,8 @@ impl Anon {
                     a.add(&d, format!("<database-{dbs}>"));
                 }
             }
-            for path in [&c.file_path].map(|p| p.trim()) {
+            // the database's file, the SSH key's, the certificate's and the server's public key's
+            for path in [&c.file_path, &c.ssh.key_path, &c.ca_file, &c.server_key_file].map(|p| p.trim()) {
                 a.add(path, format!("<file-{}>", i + 1));
                 // the file's name alone; '\' and '/' both count (a Windows path read on Linux too)
                 a.add(path.rsplit(['/', '\\']).next().unwrap_or(""), format!("<file-{}>", i + 1));
