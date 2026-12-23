@@ -163,7 +163,7 @@ impl History {
                 return History { tx: None, rx, version: 0, generation: 0, path: file, error: Some(msg) };
             }
         };
-        let _ = std::thread::Builder::new().name("cronologia".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("cronologia".into()).spawn(move || { // i18n:ok, a thread's name
             let mut db = db;
             let mut added = 0usize;
             let _ = prune(&db, keep);

@@ -156,7 +156,7 @@ pub fn kbd(text: &str) -> String {
 
 /// The names of the keys as the texts write them (in en.json too) and in English: translated
 /// only here.
-pub const KEYS: &[(&str, &str)] = &[("Maiusc", "Shift"), ("Invio", "Enter"), ("Canc", "Del"), ("Spazio", "Space")];
+pub const KEYS: &[(&str, &str)] = &[("Maiusc", "Shift"), ("Invio", "Enter"), ("Canc", "Del"), ("Spazio", "Space")]; // i18n:ok, English
 
 fn keys_in(l: crate::i18n::Lang, text: &str) -> String {
     if l != crate::i18n::Lang::En {

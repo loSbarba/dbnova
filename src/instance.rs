@@ -195,14 +195,14 @@ enum Listen {
 /// The client's side of one exchange, on an already open and checked connection.
 fn exchange(mut conn: impl Read + Write, line: &[u8]) -> Sent {
     if let Err(e) = conn.write_all(line).and_then(|_| conn.flush()) {
-        return Sent::Refused(format!("scrittura: {e}"));
+        return Sent::Refused(format!("scrittura: {e}")); // i18n:ok (log)
     }
     let mut answer = String::new();
     match BufReader::new(conn.take(64)).read_line(&mut answer) {
         Ok(_) if answer.trim() == "ok" => Sent::Done,
         Ok(_) if answer.trim() == "closing" => Sent::Closing,
         Ok(_) => Sent::Refused(format!("risposta inattesa {:?}", answer.trim())),
-        Err(e) => Sent::Refused(format!("lettura: {e}")),
+        Err(e) => Sent::Refused(format!("lettura: {e}")), // i18n:ok (log)
     }
 }
 
@@ -327,10 +327,10 @@ mod sys {
         };
         let mut pid = 0u32;
         if unsafe { GetNamedPipeServerProcessId(conn.as_raw_handle() as HANDLE, &mut pid) } == 0 {
-            return Sent::Refused("processo del canale non leggibile".into());
+            return Sent::Refused("processo del canale non leggibile".into()); // i18n:ok (log)
         }
         if sid_of_pid(pid).is_some_and(|s| s != user) {
-            return Sent::Refused("il canale è di un altro utente".into());
+            return Sent::Refused("il canale è di un altro utente".into()); // i18n:ok (log)
         }
         // the open instance may bring its window to the front (this process got the click)
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid) };
@@ -342,7 +342,7 @@ mod sys {
         let sddl = wide(&format!("D:P(A;;GA;;;{user})"));
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) } == 0 {
-            return Err(format!("descrittore di sicurezza non creato ({})", std::io::Error::last_os_error()));
+            return Err(format!("descrittore di sicurezza non creato ({})", std::io::Error::last_os_error())); // i18n:ok (log)
         }
         Ok(sd)
     }
@@ -485,7 +485,7 @@ mod sys {
             Err(e) => return Sent::Refused(e.to_string()),
         };
         if peer_uid(&conn) != Some(me()) {
-            return Sent::Refused("il canale è di un altro utente".into());
+            return Sent::Refused("il canale è di un altro utente".into()); // i18n:ok (log)
         }
         let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
         let _ = conn.set_write_timeout(Some(Duration::from_secs(5)));
@@ -501,7 +501,7 @@ mod sys {
     pub fn listen(key: &str, _user: &str) -> Result<Server, Listen> {
         let (sock, lock) = paths(key);
         if sock.as_os_str().len() > 100 {
-            return Err(Listen::Failed(format!("percorso del socket troppo lungo ({})", sock.display())));
+            return Err(Listen::Failed(format!("percorso del socket troppo lungo ({})", sock.display()))); // i18n:ok (log)
         }
         let file = std::fs::OpenOptions::new()
             .read(true)
@@ -513,7 +513,7 @@ mod sys {
             .open(&lock)
             .map_err(|e| Listen::Failed(format!("{}: {e}", lock.display())))?;
         if file.metadata().map(|m| m.uid()).ok() != Some(me()) {
-            return Err(Listen::Failed(format!("{} è di un altro utente", lock.display())));
+            return Err(Listen::Failed(format!("{} è di un altro utente", lock.display()))); // i18n:ok (log)
         }
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             let e = std::io::Error::last_os_error();
@@ -522,7 +522,7 @@ mod sys {
         // with the lock, a socket file still there belongs to an instance that has ended
         if let Ok(m) = std::fs::symlink_metadata(&sock) {
             if !(m.file_type().is_socket() && m.uid() == me()) {
-                return Err(Listen::Failed(format!("{} non è un socket di Dbnova", sock.display())));
+                return Err(Listen::Failed(format!("{} non è un socket di Dbnova", sock.display()))); // i18n:ok (log)
             }
             std::fs::remove_file(&sock).map_err(|e| Listen::Failed(format!("{}: {e}", sock.display())))?;
         }
@@ -560,7 +560,7 @@ mod sys {
     }
     pub struct Server;
     pub fn listen(_: &str, _: &str) -> Result<Server, Listen> {
-        Err(Listen::Failed("sistema non supportato".into()))
+        Err(Listen::Failed("sistema non supportato".into())) // i18n:ok (log)
     }
     impl Server {
         pub fn serve(self, _: Arc<Shared>) {}

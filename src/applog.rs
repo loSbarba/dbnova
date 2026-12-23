@@ -249,11 +249,11 @@ pub fn init() {
             .downcast_ref::<&str>()
             .map(|s| s.to_string())
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "(messaggio non testuale)".into());
+            .unwrap_or_else(|| "(messaggio non testuale)".into()); // i18n:ok (log)
         let short: String = hide_quoted(&msg).chars().take(500).collect();
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_else(|| "?".into());
-        let thread = std::thread::current().name().unwrap_or("senza nome").to_string();
-        write(&format!("PANIC nel thread «{thread}» in {place}: {short}"));
+        let thread = std::thread::current().name().unwrap_or("senza nome").to_string(); // i18n:ok (log)
+        write(&format!("PANIC nel thread «{thread}» in {place}: {short}")); // i18n:ok (log)
         previous(info);
     }));
 }

@@ -113,7 +113,7 @@ impl App {
             Ok(()) => self.session_last = json,
             Err(e) => {
                 // logged once per failure kind, not every 2 seconds
-                let msg = format!("Sessione: schede non salvate ({e})");
+                let msg = format!("Sessione: schede non salvate ({e})"); // i18n:ok (log)
                 if self.session_error.as_deref() != Some(msg.as_str()) {
                     crate::applog::write(&msg);
                     self.session_error = Some(msg);

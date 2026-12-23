@@ -1709,5 +1709,10 @@
   "In sola lettura": "Read-only",
   "Con indirizzo (URL)": "With an address (URL)",
   "Con TLS / SSL": "With TLS / SSL",
-  "Cartelle": "Folders"
+  "Cartelle": "Folders",
+  "Formattazione non applicata: avrebbe cambiato il significato del testo, che è rimasto com'è.": "Formatting not applied: it would have changed the meaning of the text, which stays as it was.",
+  "Formattazione non applicata: le parentesi non sono bilanciate.": "Formatting not applied: the parentheses aren't balanced.",
+  "La finestra non si è potuta aprire: {errore}": "The window couldn't be opened: {errore}",
+  "Eseguito": "Done",
+  "Impossibile aprire {indirizzo}: {errore}": "Can't open {indirizzo}: {errore}"
 }

@@ -1501,7 +1501,7 @@ impl App {
                 ("Vendite Europa", "prod", None, ""),
                 ("Vendite – collaudo", "staging", None, ""),
                 ("Prove locali", "dev", None, ""),
-                ("Prove di Luca", "dev", None, ""),
+                ("Prove di Luca", "dev", None, ""), // i18n:ok, demo
                 ("Analisi marketing", "", Some([124, 58, 237]), "QA"),
                 ("Demo clienti", "", Some([250, 204, 21]), ""),
             ] {
@@ -1863,7 +1863,7 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                         }
                         name_list(ui, ("fkr", i), &mut f.ref_columns, &refs, editable, p);
                         ui.end_row();
-                        for (label, rule, salt) in [("ON DELETE", &mut f.on_delete, "del"), ("ON UPDATE", &mut f.on_update, "upd")] {
+                        for (label, rule, salt) in [("ON DELETE", &mut f.on_delete, "del"), ("ON UPDATE", &mut f.on_update, "upd")] { // i18n:ok, an id
                             ui.label(label);
                             ui.add_enabled_ui(editable, |ui| {
                                 let shown = FK_RULES.iter().find(|r| r.0 == rule.as_str()).map(|r| tr(r.1)).unwrap_or(rule.as_str()).to_string();

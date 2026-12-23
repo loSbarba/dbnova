@@ -144,7 +144,7 @@ pub fn safe_file_name(name: &str) -> String {
         return "_".into();
     }
     let base = s.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let device = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+    let device = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL") // i18n:ok, Windows' names
         || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")) && base.as_bytes()[3].is_ascii_digit());
     if device { format!("_{s}") } else { s }
 }

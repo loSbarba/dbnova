@@ -170,14 +170,15 @@ fn is_sign(t: &[(usize, Tok)], i: usize, c: char) -> bool {
     matches!(t.get(i), Some((_, Tok::Sign(x))) if *x == c)
 }
 
-/// Without the test modules (`#[cfg(test)] mod … { … }`).
+/// Without the test modules (`#[cfg(test)] mod … { … }`, also `pub(crate) mod`).
 fn without_tests(t: Vec<(usize, Tok)>) -> Vec<(usize, Tok)> {
     let mut out = Vec::with_capacity(t.len());
     let mut i = 0;
     while i < t.len() {
         let cfg_test = is_sign(&t, i, '#') && is_word(&t, i + 2, "cfg") && is_word(&t, i + 4, "test") && is_sign(&t, i + 6, ']');
-        if cfg_test && is_word(&t, i + 7, "mod") {
-            i = if is_sign(&t, i + 9, '{') { closing(&t, i + 9) + 1 } else { i + 10 };
+        let m = if is_word(&t, i + 7, "pub") && is_sign(&t, i + 8, '(') { i + 11 } else { i + 7 };
+        if cfg_test && is_word(&t, m, "mod") {
+            i = if is_sign(&t, m + 2, '{') { closing(&t, m + 2) + 1 } else { m + 3 };
             continue;
         }
         out.push(t[i].clone());
@@ -345,6 +346,11 @@ const ITALIAN: &str = "il lo gli del della dei delle dello degli dell dal dalla 
 /// Whether a text looks like Italian for who uses the app. A help to find what was left out, not
 /// a rule: names with `_`, `-`, `:`… and no spaces (ids, settings, files) aren't texts.
 fn looks_italian(s: &str) -> bool {
+    // "…" alone, or a query
+    let letters = pieces(s).iter().any(|p| matches!(p, Piece::Text(t) if t.contains(char::is_alphabetic)));
+    if !letters || s.starts_with("SELECT ") || s.starts_with("CREATE TABLE ") {
+        return false;
+    }
     let name = !s.contains(' ') && s.contains(['_', '-', ':', '/', '\\', '.', '#']);
     if !name && s.contains(['à', 'è', 'é', 'ì', 'ò', 'ù', 'È', '«', '…']) {
         return true;
@@ -367,10 +373,12 @@ fn texts_left_to_translate() {
     for (file, t) in sources() {
         let skip: Vec<(usize, usize)> = marked(&t).into_iter().map(|m| (m.2, m.3)).chain(left_in_italian(&t)).collect();
         let lines: Vec<String> = std::fs::read_to_string(root.join(&file)).unwrap().lines().map(String::from).collect();
+        // a text of several lines is marked in the comment above it
+        let above = |l: &str| l.trim_start().starts_with("//") && l.contains("i18n:ok");
         let mut n = 0;
         for (i, (line, tok)) in t.iter().enumerate() {
             let Tok::Str(s) = tok else { continue };
-            if skip.iter().any(|(from, to)| (*from..=*to).contains(&i)) || !looks_italian(s) || lines[line - 1].contains("i18n:ok") {
+            if skip.iter().any(|(from, to)| (*from..=*to).contains(&i)) || !looks_italian(s) || lines[line - 1].contains("i18n:ok") || (*line > 1 && above(&lines[line - 2])) {
                 continue;
             }
             n += 1;
@@ -392,7 +400,7 @@ fn italian_is_told_from_the_rest() {
     for s in ["Salva", "Nessuna scheda aperta", "Città", "Eliminare «{n}»?", "{n} righe · {ms} ms", "tabella", "Preferenze > Generale"] {
         assert!(looks_italian(s), "{s}");
     }
-    for s in ["SELECT * FROM {} WHERE 1 = 1", "connections.json", "cmd:NewTable", "value_panel", "tabella-dati", "Database", "Script", "%Y-%m-%d", "{nome}", ""] {
+    for s in ["SELECT * FROM {} WHERE 1 = 1", "connections.json", "cmd:NewTable", "value_panel", "tabella-dati", "Database", "Script", "%Y-%m-%d", "{nome}", "", "…", "{nome} …", "SELECT a FROM t con JOIN u"] {
         assert!(!looks_italian(s), "{s}");
     }
     let t = tokens("crate::applog::write(&format!(\"Tema: {x} salva\")); ui.label(\"Salva\");");

@@ -56,8 +56,13 @@ pub struct Options {
     pub indent: usize,
 }
 
-pub const CHANGED: &str = "Formattazione non applicata: avrebbe cambiato il significato del testo, che è rimasto com'è.";
-const UNBALANCED: &str = "Formattazione non applicata: le parentesi non sono bilanciate.";
+fn changed() -> String {
+    t!("Formattazione non applicata: avrebbe cambiato il significato del testo, che è rimasto com'è.").into()
+}
+
+fn unbalanced() -> String {
+    t!("Formattazione non applicata: le parentesi non sono bilanciate.").into()
+}
 
 // ------------------------------------------------------------------------------------- tokens
 
@@ -698,7 +703,7 @@ pub fn format_sql(text: &str, d: Dialect, o: &Options) -> Result<String, String>
     let pre = &text[..text.len() - text.trim_start().len()];
     let post = &text[text.trim_end().len()..];
     let out = format!("{pre}{body}{post}");
-    if equivalent_sql(text, &out, d) { Ok(out) } else { Err(CHANGED.into()) }
+    if equivalent_sql(text, &out, d) { Ok(out) } else { Err(changed()) }
 }
 
 // ----------------------------------------------------------------------------------- MongoDB
@@ -798,7 +803,7 @@ fn tree(toks: &[Tok]) -> Result<Vec<Node>, String> {
             "(" | "[" | "{" => stack.push((i, Vec::new())),
             ")" | "]" | "}" => {
                 if stack.len() < 2 {
-                    return Err(UNBALANCED.into());
+                    return Err(unbalanced());
                 }
                 let (open, kids) = stack.pop().unwrap_or_else(|| unreachable!());
                 let pair = match toks[open].text.as_str() {
@@ -807,7 +812,7 @@ fn tree(toks: &[Tok]) -> Result<Vec<Node>, String> {
                     _ => "}",
                 };
                 if t.text != pair {
-                    return Err(UNBALANCED.into());
+                    return Err(unbalanced());
                 }
                 stack.last_mut().unwrap_or_else(|| unreachable!()).1.push(Node::G(open, kids, i));
             }
@@ -815,7 +820,7 @@ fn tree(toks: &[Tok]) -> Result<Vec<Node>, String> {
         }
     }
     if stack.len() != 1 {
-        return Err(UNBALANCED.into());
+        return Err(unbalanced());
     }
     Ok(stack.pop().map(|s| s.1).unwrap_or_default())
 }
@@ -990,7 +995,7 @@ pub fn format_mongo(text: &str, indent: usize) -> Result<String, String> {
     let pre = &text[..text.len() - text.trim_start().len()];
     let post = &text[text.trim_end().len()..];
     let out = format!("{pre}{}{post}", js.w.s);
-    if equivalent_mongo(text, &out) { Ok(out) } else { Err(CHANGED.into()) }
+    if equivalent_mongo(text, &out) { Ok(out) } else { Err(changed()) }
 }
 
 fn same_exact(a: &[Tok], b: &[Tok]) -> bool {
@@ -1206,7 +1211,7 @@ mod tests {
         let q = "db.a.updateMany({ a: 1, // filtro\n b: 2 }, { $set: { c: 3 } })";
         let out = format_mongo(q, 2).unwrap();
         assert_eq!(out, "db.a.updateMany({\n  a: 1, // filtro\n  b: 2\n}, { $set: { c: 3 } })");
-        assert_eq!(format_mongo("db.a.find({a: 1)", 2), Err(UNBALANCED.to_string()));
+        assert_eq!(format_mongo("db.a.find({a: 1)", 2), Err(unbalanced()));
     }
 
     #[test]

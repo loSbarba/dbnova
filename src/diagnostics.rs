@@ -175,6 +175,9 @@ pub struct Anon {
     counts: Vec<(&'static str, usize)>,
 }
 
+/// Stands for a person, in every language.
+const USER: &str = "<utente>"; // i18n:ok
+
 /// The kind of object a name in «» or “” is, from the words in front of it
 /// ("Eliminare la vista «v»", "Delete the view “v”" → "vista"); tables when the words don't say.
 fn object_kind(before: &str) -> &'static str {
@@ -240,7 +243,7 @@ impl Anon {
     fn from_parts(conns: &[ConnectionConfig], pc_users: Vec<String>, pc_names: Vec<String>) -> Self {
         let mut a = Anon { words: Vec::new(), hosts: Vec::new(), objects: Vec::new(), counts: Vec::new() };
         for u in pc_users {
-            a.add(&u, "<utente>".into());
+            a.add(&u, USER.into());
         }
         for n in pc_names {
             a.add(&n, "<computer>".into());
@@ -255,7 +258,7 @@ impl Anon {
                 }
             }
             for u in [Some(c.user.clone()), Some(c.ssh.user.clone()), url_user].into_iter().flatten() {
-                a.add(&u, "<utente>".into());
+                a.add(&u, USER.into());
             }
             for d in [Some(c.database.clone()), url_db, Some(c.auth_db.clone()), Some(c.replica_set.clone())].into_iter().flatten() {
                 if !d.is_empty() && !common_database(&d) && !a.words.iter().any(|(w, _)| *w == d.to_ascii_lowercase()) {
@@ -310,7 +313,7 @@ impl Anon {
     /// line: the log's own words are in Italian and never use them, so they come from an error
     /// in English quoted there.
     fn quoted_names(&mut self, text: &str) -> String {
-        let structure = text.find("Struttura: ").unwrap_or(usize::MAX);
+        let structure = text.find("Struttura: ").unwrap_or(usize::MAX); // i18n:ok, written in the log
         let mut out = String::with_capacity(text.len());
         let mut from = 0;
         while let Some((n, open)) = text[from..].char_indices().find(|&(n, c)| c == '“' || (c == '«' && from + n > structure)) {
@@ -450,9 +453,9 @@ fn home_segments(text: &str) -> String {
             let name = &out[start..end];
             let keep = name.is_empty() || name.starts_with('<') || ["public", "default", "all users", "shared"].contains(&name.to_ascii_lowercase().as_str());
             if !keep {
-                out.replace_range(start..end, "<utente>");
+                out.replace_range(start..end, USER);
             }
-            from = if keep { end } else { start + "<utente>".len() };
+            from = if keep { end } else { start + USER.len() };
             if from >= out.len() {
                 break;
             }

@@ -279,7 +279,7 @@ impl ServerCertVerifier for PinVerify {
         if same_fingerprint(&fingerprint(end.as_ref()), &self.sha256) {
             Ok(ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General(own::fill(own::CERT_CHANGED, &[("nuova", &fingerprint(end.as_ref())), ("fidata", &self.sha256)])))
+            Err(rustls::Error::General(own::fill(own::CERT_CHANGED, &[("nuova", &fingerprint(end.as_ref())), ("fidata", &self.sha256)]))) // i18n:ok, a value's name
         }
     }
     signatures!();

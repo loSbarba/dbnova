@@ -909,7 +909,7 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
     if tls::is_cert_error(raw) {
         return Some(t!("Il certificato del server non è verificato: nella finestra del certificato puoi controllarlo e scegliere cosa fare.").into());
     }
-    if has(&["password authentication failed", "access denied for user", "login failed for user", "authentication failed", "auth failed", "accesso non riuscito", "invalid password", "password is incorrect", "28p01", "18456"]) || ours(&[own::LOGIN_FAILED]) {
+    if has(&["password authentication failed", "access denied for user", "login failed for user", "authentication failed", "auth failed", "accesso non riuscito", "invalid password", "password is incorrect", "28p01", "18456"]) || ours(&[own::LOGIN_FAILED]) { // i18n:ok, what servers say
         let user = cfg.user.trim();
         return Some(if user.is_empty() { t!("Utente o password non validi per questo utente.").into() } else { tf!("Utente o password non validi per {utente}.", utente = user) });
     }
@@ -933,7 +933,7 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
             ));
         }
     }
-    if has(&["no such host", "failed to lookup address", "name or service not known", "nodename nor servname", "11001", "no address associated", "indirizzo non trovato", "host sconosciuto", "unknown host", "dns error"]) || ours(&[own::NOT_FOUND]) {
+    if has(&["no such host", "failed to lookup address", "name or service not known", "nodename nor servname", "11001", "no address associated", "indirizzo non trovato", "host sconosciuto", "unknown host", "dns error"]) || ours(&[own::NOT_FOUND]) { // i18n:ok, what systems say
         return Some(tf!("Il nome {host} non è stato trovato. Controlla di averlo scritto correttamente.", host = host));
     }
     if has(&["connection refused", "actively refused", "os error 10061", "os error 111)", "os error 61)", "rifiutata"]) || ours(&[own::NO_LOCALHOST]) {
@@ -1336,7 +1336,7 @@ pub fn is_conn_lost(e: &str) -> bool {
         "connection aborted",
         "connection closed",
         "connection was closed",
-        "connessione interrotta",
+        "connessione interrotta", // i18n:ok, what Windows says
         "connection refused",
         "broken pipe",
         "unexpected eof",

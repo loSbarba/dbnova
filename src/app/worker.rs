@@ -509,7 +509,7 @@ impl App {
                                             // "data": a title changed, as someone would; "value":
                                             // a long text to scroll in the value panel
                                             let text = if self.demo_long {
-                                                (1..=60).map(|i| format!("Riga {i} di un testo molto lungo da scorrere nel pannello valore.\n")).collect()
+                                                (1..=60).map(|i| format!("Riga {i} di un testo molto lungo da scorrere nel pannello valore.\n")).collect() // i18n:ok, demo
                                             } else {
                                                 format!("{} (Remastered)", rs.rows[3][1].as_deref().unwrap_or("Winter Harbor"))
                                             };

@@ -28,7 +28,7 @@ pub enum DocView {
 impl DocView {
     pub fn key(self) -> &'static str {
         match self {
-            DocView::Table => "tabella",
+            DocView::Table => "tabella", // i18n:ok, the saved value
             DocView::List => "elenco",
             DocView::Json => "json",
         }
@@ -36,7 +36,7 @@ impl DocView {
     /// The saved choice; MongoDB collections open as a list until the person picks another view.
     pub fn from_key(s: &str) -> DocView {
         match s {
-            "tabella" => DocView::Table,
+            "tabella" => DocView::Table, // i18n:ok, the saved value
             "json" => DocView::Json,
             _ => DocView::List,
         }

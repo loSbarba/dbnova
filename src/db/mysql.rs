@@ -225,7 +225,7 @@ impl MySession {
             out.push(rs);
         }
         if out.is_empty() {
-            out.push(ResultSet::message(&short_title(sql), "Eseguito"));
+            out.push(ResultSet::message(&short_title(sql), t!("Eseguito")));
         }
         Ok(out)
     }

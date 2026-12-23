@@ -261,7 +261,7 @@ pub enum WireError {
 
 impl WireError {
     fn lost(e: std::io::Error) -> Self {
-        WireError::Lost(own::fill(own::LOST, &[("errore", &e)]))
+        WireError::Lost(own::fill(own::LOST, &[("errore", &e)])) // i18n:ok, a value's name
     }
 }
 

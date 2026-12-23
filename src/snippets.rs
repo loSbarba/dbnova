@@ -91,7 +91,7 @@ fn defaults_in(l: Lang) -> Vec<Snippet> {
         snip(tn!("Conta righe"), "selc", tn!("SELECT COUNT(*) con condizione"), "sql", tn!("SELECT COUNT(*)\nFROM ${tabella}\nWHERE ${condizione}${cursore};")),
         snip(tn!("Inserisci riga"), "ins", tn!("INSERT INTO … VALUES"), "sql", tn!("INSERT INTO ${tabella} (${colonne})\nVALUES (${valori})${cursore};")),
         snip(tn!("Aggiorna righe"), "upd", tn!("UPDATE con WHERE"), "sql", tn!("UPDATE ${tabella}\nSET ${colonna} = ${valore}\nWHERE ${condizione}${cursore};")),
-        snip(tn!("Elimina righe"), "del", tn!("DELETE con WHERE"), "sql", tn!("DELETE FROM ${tabella}\nWHERE ${condizione}${cursore};")),
+        snip(tn!("Elimina righe"), "del", tn!("DELETE con WHERE"), "sql", tn!("DELETE FROM ${tabella}\nWHERE ${condizione}${cursore};")), // i18n:ok, an abbreviation to type
         snip(tn!("Prime righe"), "top", tn!("Le prime 100 righe (LIMIT)"), "sql", tn!("SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};")),
         snip(tn!("Prime righe"), "top", tn!("Le prime 100 righe (TOP)"), "sqlserver", tn!("SELECT TOP 100 *\nFROM ${tabella}${cursore};")),
         snip(tn!("Prime righe"), "limit", tn!("Le prime 100 righe (LIMIT)"), "sql", tn!("SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};")),

@@ -25,7 +25,7 @@ impl App {
         let (tab, run) = (t.id, t.run_id);
         let control = t.conn.and_then(|c| self.live.get(&c)).and_then(|l| l.worker.as_ref()).map(|w| w.control.clone());
         let Some(control) = control else {
-            self.abandon_run(ctx, idx, t!("la connessione non risponde"), "la connessione non risponde");
+            self.abandon_run(ctx, idx, t!("la connessione non risponde"), "la connessione non risponde"); // i18n:ok (log)
             return;
         };
         let out = self.tx.clone();

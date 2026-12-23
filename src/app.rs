@@ -199,11 +199,11 @@ const THEMES: &[(&str, &str)] = &[("chiaro", tn!("Chiaro")), ("scuro", tn!("Scur
 /// The sections of Preferenze, in the list on the left: the name for `--demo prefs-…` and the
 /// one shown.
 const PREF_SECTIONS: [(&str, fn() -> &'static str); 6] = [
-    ("generale", || t!("Generale")),
-    ("formattazione", || t!("Formattazione")),
-    ("schede", || t!("Schede")),
-    ("cronologia", || t!("Cronologia")),
-    ("protezioni", || t!("Protezioni")),
+    ("generale", || t!("Generale")), // i18n:ok, the saved value
+    ("formattazione", || t!("Formattazione")), // i18n:ok, the saved value
+    ("schede", || t!("Schede")), // i18n:ok, the saved value
+    ("cronologia", || t!("Cronologia")), // i18n:ok, the saved value
+    ("protezioni", || t!("Protezioni")), // i18n:ok, the saved value
     ("password", || tc!("più di uno", "Password")),
 ];
 

@@ -1109,7 +1109,7 @@ impl Store {
 
     /// Writes the file readable only by the user (0600 on macOS/Linux), replaced in one step.
     fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let text = self.disk_text().ok_or_else(|| std::io::Error::other("impostazioni non serializzabili"))?;
+        let text = self.disk_text().ok_or_else(|| std::io::Error::other("impostazioni non serializzabili"))?; // i18n:ok (log)
         crate::secrets::write_private(path, text.as_bytes())
     }
 

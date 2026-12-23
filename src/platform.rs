@@ -33,9 +33,8 @@ pub fn open(target: &str) -> Result<(), String> {
         c
     };
     cmd.spawn().map(|_| ()).map_err(|e| {
-        let msg = format!("Impossibile aprire {target}: {e}");
-        crate::applog::write(&msg);
-        msg
+        crate::applog::write(&format!("Impossibile aprire {target}: {e}"));
+        tf!("Impossibile aprire {indirizzo}: {errore}", indirizzo = target, errore = e)
     })
 }
 

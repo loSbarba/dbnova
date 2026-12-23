@@ -44,7 +44,7 @@ pub fn ensure_sample() -> Result<std::path::PathBuf, String> {
     .map_err(|e| e.to_string())?;
 
     let artists = [
-        ("Northern Lights", "Norvegia"), ("Blue Harbour", "Italia"), ("Copper Sky", "USA"), ("Velvet Static", "UK"),
+        ("Northern Lights", "Norvegia"), ("Blue Harbour", "Italia"), ("Copper Sky", "USA"), ("Velvet Static", "UK"), // i18n:ok, data
         ("Lunar Choir", "Germania"), ("Saffron Road", "India"), ("Paper Tigers", "Canada"), ("Quiet Engines", "Svezia"),
     ];
     let genres = ["Rock", "Jazz", "Elettronica", "Pop", "Classica", "Folk"];

@@ -275,7 +275,7 @@ impl App {
             // test aid: a few queries run on the sample database, then Finestra > Cronologia
             Some("history") => {
                 let Some(id) = self.store.connections.iter().find(|c| c.sample).map(|c| c.id) else { return };
-                for text in ["SELECT COUNT(*) AS n FROM album_summary;\nSELECT 1 AS uno;", "SELECT * FROM tabella_che_non_esiste", "CREATE USER mario IDENTIFIED BY 'segreta'"] {
+                for text in ["SELECT COUNT(*) AS n FROM album_summary;\nSELECT 1 AS uno;", "SELECT * FROM tabella_che_non_esiste", "CREATE USER mario IDENTIFIED BY 'segreta'"] { // i18n:ok, demo
                     let i = self.new_tab("Demo".into(), Some(id), TabKind::Script, text.into());
                     self.run_text(ctx, i, text.into(), true);
                 }
@@ -300,7 +300,7 @@ impl App {
                 if let Some(st) = self.palette.as_mut() {
                     match v {
                         "palette" => st.set_query("alb"),
-                        "palette-ro" => st.set_query("tabella"),
+                        "palette-ro" => st.set_query("tabella"), // i18n:ok, demo
                         _ => {}
                     }
                 }
@@ -364,7 +364,7 @@ impl App {
                     ("Ordini Europa", "postgres", "ordini.eu.example.internal", Some(eu), "prod"),
                     ("Clienti Europa", "mysql", "clienti.eu.example.internal", Some(eu), ""),
                     ("Catalogo prodotti", "mongodb", "catalogo.example.internal", Some(prod), "staging"),
-                    ("Contabilità", "sqlserver", "contabilita.example.internal", Some(prod), ""),
+                    ("Contabilità", "sqlserver", "contabilita.example.internal", Some(prod), ""), // i18n:ok, demo
                     ("Prove locali", "postgres", "localhost", Some(test), "dev"),
                     ("Magazzino", "mysql", "magazzino.example.internal", None, "dev"),
                 ] {
@@ -430,7 +430,7 @@ impl App {
                         self.store.connections.push(c);
                     }
                     self.selected = Some((prod_id, vec![]));
-                    let i = self.new_tab("<Vendite Europa> Script-1".into(), Some(prod_id), TabKind::Script, "-- prezzi aggiornati per il 2025\nUPDATE albums SET year = 2025;\n".into());
+                    let i = self.new_tab("<Vendite Europa> Script-1".into(), Some(prod_id), TabKind::Script, "-- prezzi aggiornati per il 2025\nUPDATE albums SET year = 2025;\n".into()); // i18n:ok, demo
                     if v == "confirm-update" {
                         self.run_tab(ctx, i, true);
                     }
@@ -441,7 +441,7 @@ impl App {
                 if let Some(mut c) = self.store.connections.iter().find(|c| c.sample).cloned() {
                     c.id = self.store.next_id;
                     self.store.next_id += 1;
-                    c.name = "Archivio (sola lettura)".into();
+                    c.name = "Archivio (sola lettura)".into(); // i18n:ok, demo
                     c.read_only = true;
                     c.environment = "staging".into();
                     c.sample = false;
@@ -476,7 +476,7 @@ impl App {
                     if v == "timeout" {
                         self.store.query_timeout_secs = 2;
                     }
-                    let q = "-- conta fino a 500 milioni: ci mette un po'\nWITH RECURSIVE n(x) AS (\n  SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 500000000\n)\nSELECT count(*) FROM n;\n";
+                    let q = "-- conta fino a 500 milioni: ci mette un po'\nWITH RECURSIVE n(x) AS (\n  SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 500000000\n)\nSELECT count(*) FROM n;\n"; // i18n:ok, demo
                     let i = self.new_tab(format!("<{}> Script-1", c.1), Some(c.0), TabKind::Script, q.into());
                     self.selected = Some((c.0, vec![]));
                     self.run_tab(ctx, i, true);
@@ -495,6 +495,7 @@ impl App {
                     "oracle-3": {"provider": "oracle", "driver": "oracle_thin", "name": "Vecchio ERP", "configuration": {"host": "erp.example.internal", "port": "1521"}},
                     "sqlite-4": {"provider": "generic", "driver": "sqlite_jdbc", "name": "Database di esempio (SQLite)", "configuration": {"url": "jdbc:sqlite:C:/dati/esempio.sqlite"}}
                   }}"#;
+                // i18n:ok, demo
                 let analisi = r#"{"connections": {
                     "mssql-1": {"provider": "sqlserver", "driver": "mssql_jdbc_ms_new", "name": "Contabilità", "configuration": {"url": "jdbc:sqlserver://conta.example.internal:1433;databaseName=conti", "type": "test"}},
                     "mongo-2": {"provider": "mongodb", "driver": "mongodb", "name": "Catalogo prodotti", "configuration": {"host": "catalogo.example.internal", "port": "27017"}}
@@ -645,7 +646,7 @@ impl App {
                     version: "9.9.9".into(),
                     url: "https://example.invalid/Dbnova-Setup-9.9.9.exe".into(),
                     sha256: None,
-                    notes: Some("• Finestra di aggiornamento al centro dello schermo\n• Collegamenti cliccabili sulle chiavi esterne\n• Correzioni varie".into()),
+                    notes: Some("• Finestra di aggiornamento al centro dello schermo\n• Collegamenti cliccabili sulle chiavi esterne\n• Correzioni varie".into()), // i18n:ok, demo
                     platforms: deb.then(|| {
                         let asset = |url: &str| update::Asset { url: url.into(), sha256: None };
                         HashMap::from([
@@ -705,8 +706,8 @@ impl App {
                     self.store.connections.iter().find(|c| c.sample).map(|c| c.id)
                 };
                 let text = match v {
-                    "snippets" => "-- abbreviazione + Tab, oppure dai suggerimenti\nsel",
-                    "format" => "select a.title, count(*) as brani, `status`, [Order Details].[Unit Price] from albums a join tracks t on t.album_id = a.id -- brani\nwhere a.year between 1990 and 1999 and a.title not like 'The%' and exists (select 1 from artists r where r.id = a.artist_id) group by a.title order by brani desc limit 10;\nupdate albums set title = 'Nuovo' where id = 3",
+                    "snippets" => "-- abbreviazione + Tab, oppure dai suggerimenti\nsel", // i18n:ok, demo
+                    "format" => "select a.title, count(*) as brani, `status`, [Order Details].[Unit Price] from albums a join tracks t on t.album_id = a.id -- brani\nwhere a.year between 1990 and 1999 and a.title not like 'The%' and exists (select 1 from artists r where r.id = a.artist_id) group by a.title order by brani desc limit 10;\nupdate albums set title = 'Nuovo' where id = 3", // i18n:ok, demo
                     "format-mongo" => "use shop\ndb.orders.aggregate([{$match:{status:'A',total:{$gte:100}}},{$group:{_id:'$cust',sum:{$sum:'$total'}}},{$sort:{sum:-1}}])\ndb.users.find({name:'Anna',age:{$gt:30}}).sort({age:-1}).limit(5)",
                     _ => "",
                 };
@@ -775,7 +776,7 @@ impl App {
             Some("import") => {
                 if let Some(c) = self.store.connections.iter().find(|c| c.sample).map(|c| c.id) {
                     let file = std::env::temp_dir().join("dbnova-demo-album.csv");
-                    let _ = std::fs::write(&file, "album_id;title;artist_id;year;note\n101;Lumi di marzo;1;2021;\n102;Strade d'acqua;2;2019;edizione speciale\n103;Vento basso;3;;\n");
+                    let _ = std::fs::write(&file, "album_id;title;artist_id;year;note\n101;Lumi di marzo;1;2021;\n102;Strade d'acqua;2;2019;edizione speciale\n103;Vento basso;3;;\n"); // i18n:ok, demo
                     let path = vec![Seg::new(NodeKind::Folder, "tables"), Seg::new(NodeKind::Table, "albums")];
                     self.selected = Some((c, vec![]));
                     self.open_import(c, path, DriverKind::Sqlite, "albums", false, file.clone());
@@ -785,9 +786,9 @@ impl App {
             Some("import-new") => {
                 if let Some(c) = self.store.connections.iter().find(|c| c.sample).map(|c| c.id) {
                     let file = std::env::temp_dir().join("dbnova-demo-ristampe.csv");
-                    let _ = std::fs::write(&file, "codice;titolo;prezzo;anno;note\n007;Lumi di marzo;12.5;2021;\n012;Strade d'acqua;9;2019;edizione speciale\n");
+                    let _ = std::fs::write(&file, "codice;titolo;prezzo;anno;note\n007;Lumi di marzo;12.5;2021;\n012;Strade d'acqua;9;2019;edizione speciale\n"); // i18n:ok, demo
                     self.selected = Some((c, vec![]));
-                    self.open_import(c, vec![Seg::new(NodeKind::Folder, "tables")], DriverKind::Sqlite, "Database di esempio", true, file);
+                    self.open_import(c, vec![Seg::new(NodeKind::Folder, "tables")], DriverKind::Sqlite, "Database di esempio", true, file); // i18n:ok, demo
                 }
             }
             // test aid: the live dashboard of the first MongoDB / server connection, sampled fast

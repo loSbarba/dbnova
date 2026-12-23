@@ -90,7 +90,9 @@ fn main() {
     let result = eframe::run_native(&title, native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, t, shot, demo, lang, files, instance)))));
     if let Err(e) = result {
         applog::write(&format!("ERRORE: la finestra non si è potuta aprire (eframe::run_native): {e}"));
-        launch::report_error(&opts, &format!("La finestra non si è potuta aprire: {e}"));
+        // the app may not have got far enough to choose the language
+        i18n::set(opts.lang.unwrap_or_else(|| i18n::of_setting_here(&model::Store::load().unwrap_or_default().language)));
+        launch::report_error(&opts, &tf!("La finestra non si è potuta aprire: {errore}", errore = e));
         std::process::exit(1);
     }
 }
