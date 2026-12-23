@@ -44,64 +44,67 @@ pub fn build(store: &Store, gfx: Option<&Gfx>, screen: &Screen, log: &str) -> St
     let mut t = String::new();
     let mut line = |k: &str, v: String| t.push_str(&format!("{k:<26}{v}\n"));
     line("Dbnova", format!("{} ({})", env!("CARGO_PKG_VERSION"), if cfg!(debug_assertions) { "debug" } else { "release" }));
-    line("Sistema", crate::applog::os_description());
-    line("Pacchetto aggiornamenti", crate::update::platform_key().to_string());
+    line(t!("Sistema"), crate::applog::os_description());
+    line(t!("Pacchetto aggiornamenti"), crate::update::platform_key().to_string());
     match gfx {
         Some(g) => {
-            line("Backend grafico", backend_label(&g.backend));
-            line("Scheda grafica", g.name.clone());
+            line(t!("Backend grafico"), backend_label(&g.backend));
+            line(t!("Scheda grafica"), g.name.clone());
             let driver = [g.driver.trim(), g.driver_info.trim()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
-            line("Driver grafico", if driver.is_empty() { "non indicato".into() } else { driver });
+            line(t!("Driver grafico"), if driver.is_empty() { t!("non indicato").into() } else { driver });
         }
-        None => line("Backend grafico", "wgpu non disponibile".into()),
+        None => line(t!("Backend grafico"), t!("wgpu non disponibile").into()),
     }
-    line("Backend richiesti", requested_backends());
+    line(t!("Backend richiesti"), requested_backends());
     line(
         "WGPU_BACKEND",
         match std::env::var("WGPU_BACKEND") {
             Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
-            _ => "non impostata".into(),
+            _ => t!("non impostata").into(),
         },
     );
-    let native = screen.native_pixels_per_point.map(|n| format!("{:.0}%", n * 100.0)).unwrap_or_else(|| "non indicata".into());
-    line("Scala dello schermo", format!("{native} (sistema) · zoom {:.0}% · {:.2} pixel per punto", screen.zoom * 100.0, screen.pixels_per_point));
-    line("Finestra", format!("{:.0} × {:.0} punti", screen.size[0], screen.size[1]));
+    let native = screen.native_pixels_per_point.map(|n| format!("{:.0}%", n * 100.0)).unwrap_or_else(|| t!("non indicata").into());
+    let (zoom, pixels) = (format!("{:.0}%", screen.zoom * 100.0), format!("{:.2}", screen.pixels_per_point));
+    line(t!("Scala dello schermo"), tf!("{scala} (sistema) · zoom {zoom} · {pixel} pixel per punto", scala = native, zoom = zoom, pixel = pixels));
+    let [w, h] = screen.size.map(|s| format!("{s:.0}"));
+    line(t!("Finestra"), tf!("{larghezza} × {altezza} punti", larghezza = w, altezza = h));
     let theme = match screen.theme.as_str() {
-        "auto" => "automatico (segue il sistema)",
-        "scuro" => "scuro",
-        _ => "chiaro",
+        "auto" => t!("automatico (segue il sistema)"),
+        "scuro" => t!("scuro"),
+        _ => t!("chiaro"),
     };
-    line("Tema", format!("{theme} · ora {}", if screen.dark { "scuro" } else { "chiaro" }));
+    line(t!("Tema"), tf!("{tema} · ora {attuale}", tema = theme, attuale = if screen.dark { t!("scuro") } else { t!("chiaro") }));
 
-    t.push_str("\nConnessioni\n");
+    t.push_str(&format!("\n{}\n", t!("Connessioni")));
     t.push_str(&connections_summary(&store.connections, store.folders.len()));
 
-    t.push_str("\nImpostazioni\n");
-    let mut line = |k: &str, v: String| t.push_str(&format!("  {k:<38}{v}\n"));
-    let yes = |b: bool| (if b { "sì" } else { "no" }).to_string();
-    line("Ripristino delle schede all'avvio", yes(store.restore_tabs));
+    t.push_str(&format!("\n{}\n", t!("Impostazioni")));
+    let mut line = |k: &str, v: String| t.push_str(&format!("  {k:<42}{v}\n"));
+    let yes = |b: bool| (if b { t!("sì") } else { t!("no") }).to_string();
+    line(t!("Ripristino delle schede all'avvio"), yes(store.restore_tabs));
     line(
-        "Limite di tempo per le query",
-        if store.query_timeout_secs == 0 { "nessuno".into() } else { format!("{} s", store.query_timeout_secs) },
+        t!("Limite di tempo per le query"),
+        if store.query_timeout_secs == 0 { t!("nessuno").into() } else { format!("{} s", store.query_timeout_secs) },
     );
     let own = store.connections.iter().filter(|c| c.query_timeout_secs.is_some()).count();
-    line("Connessioni con un limite proprio", own.to_string());
-    line("Controllo periodico delle connessioni", if store.keepalive { "sì, ogni 45 secondi".into() } else { "no".into() });
-    line("Aggiornamenti cercati all'avvio", yes(store.check_updates));
-    line("Conferma istruzioni rischiose", yes(store.confirm_risky));
-    line("Righe caricate per tabella / query", store.max_rows.to_string());
-    line("Password salvate in", crate::secrets::backend_label().to_string());
-    line("Cartella dati separata (DBNOVA_DATA_DIR)", yes(std::env::var_os("DBNOVA_DATA_DIR").is_some_and(|v| !v.is_empty())));
-    line("Indirizzo aggiornamenti cambiato", yes(std::env::var_os("DBNOVA_UPDATE_URL").is_some()));
+    line(t!("Connessioni con un limite proprio"), own.to_string());
+    line(t!("Controllo periodico delle connessioni"), if store.keepalive { t!("sì, ogni 45 secondi").into() } else { yes(false) });
+    line(t!("Aggiornamenti cercati all'avvio"), yes(store.check_updates));
+    line(t!("Conferma istruzioni rischiose"), yes(store.confirm_risky));
+    line(t!("Righe caricate per tabella / query"), store.max_rows.to_string());
+    line(t!("Password salvate in"), crate::i18n::tr(crate::secrets::backend_label()).to_string());
+    line(t!("Cartella dati separata (DBNOVA_DATA_DIR)"), yes(std::env::var_os("DBNOVA_DATA_DIR").is_some_and(|v| !v.is_empty())));
+    line(t!("Indirizzo aggiornamenti cambiato"), yes(std::env::var_os("DBNOVA_UPDATE_URL").is_some()));
 
     let lines: Vec<&str> = log.lines().collect();
     let from = lines.len().saturating_sub(LOG_LINES);
-    t.push_str(&match lines.len() - from {
-        1 => "\nUltima riga di dbnova.log\n".to_string(),
-        n => format!("\nUltime {n} righe di dbnova.log\n"),
-    });
+    let title = match lines.len() - from {
+        1 => t!("Ultima riga di dbnova.log").to_string(),
+        n => tf!("Ultime {n} righe di dbnova.log", n = n),
+    };
+    t.push_str(&format!("\n{title}\n"));
     if lines.is_empty() {
-        t.push_str("  (log vuoto o non leggibile)\n");
+        t.push_str(&format!("  {}\n", t!("(log vuoto o non leggibile)")));
     }
     // only the log is free text: the lines above are written here and hold no names
     let mut anon = Anon::new(store);
@@ -120,7 +123,7 @@ fn backend_label(debug: &str) -> String {
         "vulkan" => "Vulkan".into(),
         "metal" => "Metal".into(),
         "browserwebgpu" => "WebGPU".into(),
-        "noop" | "empty" => "nessuno".into(),
+        "noop" | "empty" => t!("nessuno").into(),
         _ => debug.to_string(),
     }
 }
@@ -129,11 +132,11 @@ fn backend_label(debug: &str) -> String {
 fn requested_backends() -> String {
     let from_env = std::env::var("WGPU_BACKEND").map(|v| !v.trim().is_empty()).unwrap_or(false);
     if from_env {
-        "scelti da WGPU_BACKEND".into()
+        t!("scelti da WGPU_BACKEND").into()
     } else if cfg!(target_os = "windows") {
-        "DX12, GL (predefiniti; Vulkan escluso)".into()
+        t!("DX12, GL (predefiniti; Vulkan escluso)").into()
     } else {
-        "predefiniti del sistema".into()
+        t!("predefiniti del sistema").into()
     }
 }
 
@@ -143,16 +146,17 @@ fn connections_summary(conns: &[ConnectionConfig], folders: usize) -> String {
     for c in conns {
         *by.entry(c.driver().name.to_string()).or_insert(0) += 1;
     }
+    let row = |name: &str, n: usize| format!("  {name:<42}{n}\n");
     let mut t = String::new();
-    t.push_str(&format!("  {:<38}{}\n", "Totale", conns.len()));
+    t.push_str(&row(t!("Totale"), conns.len()));
     for (name, n) in &by {
-        t.push_str(&format!("  {name:<38}{n}\n"));
+        t.push_str(&row(name, *n));
     }
     let count = |f: &dyn Fn(&ConnectionConfig) -> bool| conns.iter().filter(|c| f(c)).count();
-    t.push_str(&format!("  {:<38}{}\n", "In sola lettura", count(&|c| c.read_only)));
-    t.push_str(&format!("  {:<38}{}\n", "Con indirizzo (URL)", count(&|c| c.use_url)));
-    t.push_str(&format!("  {:<38}{}\n", "Con TLS / SSL", count(&|c| c.tls || matches!(c.ssl_mode.as_str(), "prefer" | "require"))));
-    t.push_str(&format!("  {:<38}{}\n", "Cartelle", folders));
+    t.push_str(&row(t!("In sola lettura"), count(&|c| c.read_only)));
+    t.push_str(&row(t!("Con indirizzo (URL)"), count(&|c| c.use_url)));
+    t.push_str(&row(t!("Con TLS / SSL"), count(&|c| c.tls || matches!(c.ssl_mode.as_str(), "prefer" | "require"))));
+    t.push_str(&row(t!("Cartelle"), folders));
     t
 }
 
@@ -176,18 +180,19 @@ pub struct Anon {
 fn object_kind(before: &str) -> &'static str {
     let b = before.trim_end().to_lowercase();
     [
-        ("vista", "vista"),
-        ("view", "vista"),
+        // the placeholders are the same in every language, like the log's own words (i18n:ok)
+        ("vista", "vista"), // i18n:ok
+        ("view", "vista"),  // i18n:ok
         ("schema", "schema"),
         ("database", "database"),
-        ("raccolta", "raccolta"),
-        ("collection", "raccolta"),
-        ("indice", "indice"),
-        ("index", "indice"),
+        ("raccolta", "raccolta"), // i18n:ok
+        ("collection", "raccolta"), // i18n:ok
+        ("indice", "indice"), // i18n:ok
+        ("index", "indice"),  // i18n:ok
     ]
     .into_iter()
     .find(|(word, _)| b.ends_with(word))
-    .map_or("tabella", |k| k.1)
+    .map_or("tabella", |k| k.1) // i18n:ok
 }
 
 /// Hosts that say nothing about anyone.
@@ -258,12 +263,10 @@ impl Anon {
                     a.add(&d, format!("<database-{dbs}>"));
                 }
             }
-            if !c.file_path.trim().is_empty() {
-                a.add(c.file_path.trim(), format!("<file-{}>", i + 1));
+            for path in [&c.file_path].map(|p| p.trim()) {
+                a.add(path, format!("<file-{}>", i + 1));
                 // the file's name alone; '\' and '/' both count (a Windows path read on Linux too)
-                if let Some(f) = c.file_path.trim().rsplit(['/', '\\']).next().filter(|f| !f.is_empty()) {
-                    a.add(f, format!("<file-{}>", i + 1));
-                }
+                a.add(path.rsplit(['/', '\\']).next().unwrap_or(""), format!("<file-{}>", i + 1));
             }
             // a connection called "localhost" says nothing, and the word is everywhere in the log
             if !public_host(&c.name) {
@@ -649,6 +652,15 @@ mod tests {
         assert!(t.contains("DX12") && t.contains("Intel(R) UHD Graphics") && t.contains("31.0.101.5590"), "{t}");
         assert!(t.contains("150%"), "{t}");
         assert!(t.contains("Ultime 2 righe") && t.contains("«<tabella-1>»"), "{t}");
+        // in English: the titles change, the log and its placeholders don't
+        let en = crate::i18n::with_lang(crate::i18n::Lang::En, || build(&store, Some(&gfx), &screen, log));
+        for secret in ["Clienti ACME", "Mongo prod", "mario.rossi", "acme", "Segreta1", "anna", "bilancio", "buste_paga"] {
+            assert!(!en.contains(secret), "«{secret}» nel testo:\n{en}");
+        }
+        assert!(en.contains("Graphics card") && en.contains("Last 2 lines") && !en.contains("Ultime"), "{en}");
+        let lines = |t: &str| t.lines().filter(|l| l.starts_with("2026-")).map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(lines(&en), lines(&t));
+        assert_eq!(en.lines().count(), t.lines().count());
     }
 
     #[test]
