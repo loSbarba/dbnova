@@ -33,7 +33,8 @@ cat > "$pkg/dbnova.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Dbnova
-Comment=Client per database: SQLite, PostgreSQL, MySQL, SQL Server, MongoDB
+Comment=Database client: SQLite, PostgreSQL, MySQL, SQL Server, MongoDB
+Comment[it]=Client per database: SQLite, PostgreSQL, MySQL, SQL Server, MongoDB
 Exec=dbnova
 Icon=dbnova
 Terminal=false
@@ -50,7 +51,10 @@ install -m 755 "$here/dbnova" "$HOME/.local/bin/dbnova"
 install -m 644 "$here/dbnova.png" "$HOME/.local/share/icons/hicolor/1024x1024/apps/dbnova.png"
 sed "s|^Exec=.*|Exec=$HOME/.local/bin/dbnova|" "$here/dbnova.desktop" > "$HOME/.local/share/applications/dbnova.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" || true
-echo "Dbnova installato: lo trovi tra le applicazioni (oppure lancia ~/.local/bin/dbnova)."
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    it*) echo "Dbnova installato: lo trovi tra le applicazioni (oppure lancia ~/.local/bin/dbnova)." ;;
+    *) echo "Dbnova is installed: you'll find it among your applications (or run ~/.local/bin/dbnova)." ;;
+esac
 EOF
 chmod 755 "$pkg/install.sh" "$pkg/dbnova"
 

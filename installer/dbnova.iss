@@ -43,8 +43,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Messages]
 italian.FinishedLabel=Installazione di [name] completata.%n%nL'applicazione può essere eseguita selezionando le relative icone.%n%nAll'avvio Dbnova controlla su github.com se c'è una versione nuova: puoi disattivarlo in Preferenze > Generale.
 italian.FinishedLabelNoIcons=Installazione di [name] completata.%n%nAll'avvio Dbnova controlla su github.com se c'è una versione nuova: puoi disattivarlo in Preferenze > Generale.
-english.FinishedLabel=Setup has finished installing [name] on your computer. The application may be launched by selecting the installed shortcuts.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferenze > Generale.
-english.FinishedLabelNoIcons=Setup has finished installing [name] on your computer.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferenze > Generale.
+english.FinishedLabel=Setup has finished installing [name] on your computer. The application may be launched by selecting the installed shortcuts.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferences > General.
+english.FinishedLabelNoIcons=Setup has finished installing [name] on your computer.%n%nAt every start Dbnova checks github.com for a new version: you can turn this off in Preferences > General.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
