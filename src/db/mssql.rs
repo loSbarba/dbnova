@@ -92,7 +92,7 @@ impl MsSession {
             };
             let tcp = tokio::time::timeout(timeout, TcpStream::connect(target))
                 .await
-                .map_err(|_| super::own::CONNECT_TIMEOUT.to_string())?
+                .map_err(|_| crate::i18n::tr(super::own::CONNECT_TIMEOUT).to_string())?
                 .map_err(|e| e.to_string())?;
             tcp.set_nodelay(true).ok();
             Client::connect(config, tcp.compat_write()).await.map_err(|e| e.to_string())

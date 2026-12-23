@@ -859,7 +859,7 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
     let l = raw.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
     // the lists hold what servers and systems say, in Italian too: they are always the same
-    let ours = |m: &[&str]| m.iter().any(|m| own::says(raw, m));
+    let ours = |m: &[&'static str]| m.iter().any(|m| own::says(raw, m));
     let (host, port) = tls::endpoint(cfg).unwrap_or_else(|_| (cfg.host.clone(), cfg.port));
     let at = if port == 0 { host.clone() } else { format!("{host}:{port}") };
     if tls::is_cert_error(raw) {
@@ -1777,6 +1777,27 @@ mod tests {
         assert!(plain(own::CONNECT_TIMEOUT.into()).starts_with("Il server non risponde su db.example:27017"));
         for m in [own::CERT_CHANGED, own::CA_UNREADABLE, own::CA_EMPTY] {
             assert!(tls::is_cert_error(m) && plain(m.into()).contains("finestra del certificato"), "{m}");
+        }
+        // in English each one means the same as in Italian
+        use crate::i18n::{self, Lang};
+        for (m, values) in [
+            (own::LOST, vec![("errore", "failed to fill whole buffer")]),
+            (own::LOGIN_FAILED, vec![("motivo", "x")]),
+            (own::CONNECT_TIMEOUT, vec![]),
+            (own::TIMED_OUT, vec![]),
+            (own::NO_LOCALHOST, vec![("porta", "1"), ("motivo", "x")]),
+            (own::NOT_FOUND, vec![("host", "db.example")]),
+            (own::CERT_CHANGED, vec![("nuova", "AA"), ("fidata", "BB")]),
+            (own::CA_UNREADABLE, vec![("file", "ca.pem")]),
+            (own::CA_EMPTY, vec![("file", "ca.pem")]),
+        ] {
+            let values: Vec<(&str, &dyn std::fmt::Display)> = values.iter().map(|(n, v)| (*n, v as &dyn std::fmt::Display)).collect();
+            let means = |l: Lang| {
+                let e = i18n::fill(i18n::tr_in(l, m), &values);
+                (is_conn_lost(&e), tls::is_cert_error(&e), plain(e))
+            };
+            assert_ne!(i18n::tr_in(Lang::En, m), m, "not translated");
+            assert_eq!(means(Lang::En), means(Lang::It), "{m}");
         }
         // Windows in Italian, whatever the app's language
         assert!(is_conn_lost("Connessione interrotta dal software del computer host."));

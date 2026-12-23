@@ -915,6 +915,10 @@ pub struct Store {
     /// they keep the light or dark look they had (`dark`); new installations start on "auto".
     #[serde(default)]
     pub theme: String,
+    /// "it", "en" or "auto" (Italian on a system in Italian, English on the others). Files from
+    /// before 0.9.0 don't have it: they stay in Italian; new installations start on "auto".
+    #[serde(default)]
+    pub language: String,
     /// Ask before UPDATE / DELETE without WHERE, DROP, TRUNCATE and every write on production
     /// (files from before 0.6.0 don't have it: on).
     #[serde(default = "yes")]
@@ -1000,6 +1004,7 @@ impl Default for Store {
             folders: Vec::new(),
             dark: false,
             theme: "auto".into(),
+            language: "auto".into(),
             confirm_risky: true,
             restore_tabs: true,
             query_timeout_secs: 0,
@@ -1056,6 +1061,7 @@ impl Store {
         let text = std::fs::read_to_string(Self::path()).ok()?;
         let mut s: Store = serde_json::from_str(&text).ok()?;
         s.fix_theme();
+        s.fix_language();
         s.fix_folders();
         if s.max_rows == 0 {
             s.max_rows = DEFAULT_MAX_ROWS;
@@ -1222,6 +1228,13 @@ impl Store {
     pub fn fix_theme(&mut self) {
         if !matches!(self.theme.as_str(), "chiaro" | "scuro" | "auto") {
             self.theme = if self.dark { "scuro" } else { "chiaro" }.into();
+        }
+    }
+
+    /// A settings file from before 0.9.0: Dbnova was only in Italian.
+    pub fn fix_language(&mut self) {
+        if !crate::i18n::SETTINGS.iter().any(|(v, _)| *v == self.language) {
+            self.language = "it".into();
         }
     }
 
@@ -1421,6 +1434,27 @@ impl Store {
             }
         }
         (folders, conns)
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+
+    /// Settings from before 0.9.0 stay in Italian; new installations follow the system.
+    #[test]
+    fn old_settings_stay_in_italian() {
+        let read = |json: &str| {
+            let mut s: Store = serde_json::from_str(json).unwrap();
+            s.fix_language();
+            s.language
+        };
+        assert_eq!(read(r#"{"theme": "auto", "connections": []}"#), "it");
+        assert_eq!(read(r#"{"language": "en"}"#), "en");
+        assert_eq!(read(r#"{"language": "auto"}"#), "auto");
+        // the language of a newer version, not known here
+        assert_eq!(read(r#"{"language": "fr"}"#), "it");
+        assert_eq!(Store::default().language, "auto");
     }
 }
 

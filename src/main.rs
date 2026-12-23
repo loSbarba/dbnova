@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// first: its macros (`t!`, `tf!`…) are used by all the others
+#[macro_use]
+mod i18n;
+
 mod app;
 mod applog;
 mod complete;
@@ -81,8 +85,9 @@ fn main() {
     }
     let t = title.clone();
     let demo = opts.demo.clone();
+    let lang = opts.lang;
     let files = opts.files.clone();
-    let result = eframe::run_native(&title, native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, t, shot, demo, files, instance)))));
+    let result = eframe::run_native(&title, native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, t, shot, demo, lang, files, instance)))));
     if let Err(e) = result {
         applog::write(&format!("ERRORE: la finestra non si è potuta aprire (eframe::run_native): {e}"));
         launch::report_error(&opts, &format!("La finestra non si è potuta aprire: {e}"));

@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, title: String, screenshot: Option<PathBuf>, demo: Option<String>, files: Vec<PathBuf>, instance: Option<crate::instance::Instance>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, title: String, screenshot: Option<PathBuf>, demo: Option<String>, lang: Option<crate::i18n::Lang>, files: Vec<PathBuf>, instance: Option<crate::instance::Instance>) -> Self {
         // which graphics backend and card the window actually got (helps with driver problems)
         let gfx = match &cc.wgpu_render_state {
             Some(rs) => {
@@ -15,6 +15,7 @@ impl App {
             }
         };
         let mut store = Store::load().unwrap_or_default();
+        crate::i18n::set(lang.unwrap_or_else(|| crate::i18n::of_setting_here(&store.language)));
         // screenshot and demo runs only look: nothing is written in the data folder
         let look_only = model::look_only();
         store.no_save = look_only;

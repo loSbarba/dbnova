@@ -299,6 +299,14 @@ impl App {
         }
     }
 
+    /// "it", "en" or "auto" (follow the system): everything changes at the next frame.
+    pub(super) fn set_language(&mut self, ctx: &egui::Context, language: &str) {
+        self.store.language = language.to_string();
+        crate::i18n::set(crate::i18n::of_setting_here(language));
+        self.store.save();
+        ctx.request_repaint();
+    }
+
     /// "chiaro", "scuro" or "auto" (follow the system).
     pub(super) fn set_theme(&mut self, ctx: &egui::Context, mode: &str) {
         self.store.theme = mode.to_string();
@@ -444,7 +452,7 @@ impl App {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new("it").small().color(p.weak));
+                ui.label(RichText::new(crate::i18n::lang().code()).small().color(p.weak));
                 ui.separator();
                 ui.label(RichText::new(chrono::Local::now().format("UTC%:z").to_string()).small().color(p.weak));
                 ui.separator();

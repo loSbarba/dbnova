@@ -133,7 +133,7 @@ pub fn race_localhost(port: u16, timeout: Duration) -> Result<IpAddr, String> {
         }
     }
     crate::applog::write(&format!("localhost:{port}: né 127.0.0.1 né ::1 rispondono"));
-    let why = failed.first().map(|f| f.1.clone()).unwrap_or_else(|| own::TIMED_OUT.into());
+    let why = failed.first().map(|f| f.1.clone()).unwrap_or_else(|| crate::i18n::tr(own::TIMED_OUT).into());
     Err(own::fill(own::NO_LOCALHOST, &[("porta", &port), ("motivo", &why)]))
 }
 

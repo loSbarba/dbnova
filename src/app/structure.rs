@@ -5,6 +5,7 @@
 use super::*;
 use crate::db::ddl::{self, ColumnDef, DdlPlan, Dialect, FkDef, IndexDef, MongoIndex, TableDef};
 use crate::db::{DdlFail, DefFor};
+use crate::i18n::Lang;
 
 pub(super) const RO_REASON: &str = "Connessione in sola lettura: le modifiche alla struttura sono disattivate";
 
@@ -222,28 +223,39 @@ impl Change {
     /// language, because "Copia diagnostica" finds the names to hide from these words
     /// (`diagnostics::Anon::quoted_names`).
     pub fn log(&self) -> String {
-        let art = |o: &Obj| match o {
-            Obj::Table => "la tabella ",
-            Obj::View => "la vista ",
-            Obj::Schema => "lo schema ",
-            Obj::Database => "il database ",
-            Obj::Collection => "la raccolta ",
-            Obj::Index => "l'indice ",
-        };
-        match self {
-            Change::Drop(o, n) => format!("Eliminare {}«{n}»?", art(o)),
-            Change::Empty(o, n) => format!("Svuotare {}«{n}»?", art(o)),
-            Change::Create(o, n) => format!("Creare {}«{n}»?", art(o)),
-            Change::CreateIndex(n) => format!("Creare un indice su «{n}»?"),
-            Change::Rename(a, b) => format!("Rinominare «{a}» in «{b}»?"),
-            Change::Duplicate(a, b) => format!("Duplicare «{a}» in «{b}»?"),
-            Change::Alter(n) => format!("Applicare le modifiche a «{n}»?"),
-        }
+        self.title_in(Lang::It)
     }
 
     /// The title of the window.
     pub fn title(&self) -> String {
-        self.log()
+        self.title_in(crate::i18n::lang())
+    }
+
+    fn title_in(&self, l: Lang) -> String {
+        match self {
+            Change::Drop(o, n) => match o {
+                Obj::Table => tf_in!(l, "Eliminare la tabella «{nome}»?", nome = n),
+                Obj::View => tf_in!(l, "Eliminare la vista «{nome}»?", nome = n),
+                Obj::Schema => tf_in!(l, "Eliminare lo schema «{nome}»?", nome = n),
+                Obj::Database => tf_in!(l, "Eliminare il database «{nome}»?", nome = n),
+                Obj::Collection => tf_in!(l, "Eliminare la raccolta «{nome}»?", nome = n),
+                Obj::Index => tf_in!(l, "Eliminare l'indice «{nome}»?", nome = n),
+            },
+            Change::Empty(Obj::Collection, n) => tf_in!(l, "Svuotare la raccolta «{nome}»?", nome = n),
+            Change::Empty(_, n) => tf_in!(l, "Svuotare la tabella «{nome}»?", nome = n),
+            Change::Create(o, n) => match o {
+                Obj::Table => tf_in!(l, "Creare la tabella «{nome}»?", nome = n),
+                Obj::View => tf_in!(l, "Creare la vista «{nome}»?", nome = n),
+                Obj::Schema => tf_in!(l, "Creare lo schema «{nome}»?", nome = n),
+                Obj::Database => tf_in!(l, "Creare il database «{nome}»?", nome = n),
+                Obj::Collection => tf_in!(l, "Creare la raccolta «{nome}»?", nome = n),
+                Obj::Index => tf_in!(l, "Creare l'indice «{nome}»?", nome = n),
+            },
+            Change::CreateIndex(n) => tf_in!(l, "Creare un indice su «{nome}»?", nome = n),
+            Change::Rename(a, b) => tf_in!(l, "Rinominare «{da}» in «{a}»?", da = a, a = b),
+            Change::Duplicate(a, b) => tf_in!(l, "Duplicare «{da}» in «{a}»?", da = a, a = b),
+            Change::Alter(n) => tf_in!(l, "Applicare le modifiche a «{nome}»?", nome = n),
+        }
     }
 
     /// Elimina / svuota: red button, and on a production connection this name must be typed.
@@ -2081,12 +2093,12 @@ mod tests {
         let mut drop = preview("prod", Change::Drop(Obj::Table, "clienti".into()));
         // the same window in English
         drop.env = Some("Production");
-        drop.title = "Delete the table “clienti”?".into();
+        drop.title = drop.change.title_in(Lang::En);
         assert_eq!((drop.name_to_type(), drop.warns_lock(), drop.button()), (Some("clienti"), false, "Elimina"));
 
         let mut empty = preview("prod", Change::Empty(Obj::Table, "clienti".into()));
         empty.env = Some("Production");
-        empty.title = "Empty the table “clienti”?".into();
+        empty.title = empty.change.title_in(Lang::En);
         assert_eq!((empty.name_to_type(), empty.warns_lock(), empty.button()), (Some("clienti"), true, "Svuota"));
 
         let mut alter = preview("prod", Change::Alter("clienti".into()));
@@ -2110,8 +2122,12 @@ mod tests {
         all.extend([Change::CreateIndex(n()), Change::Rename(n(), n() + "_old"), Change::Duplicate(n(), n() + "_copia"), Change::Alter(n())]);
         let mut anon = crate::diagnostics::Anon::new(&Store::default());
         for c in &all {
-            let line = anon.apply(&format!("2026-11-20 10:00:00 Struttura: {} (1 istruzioni)", c.log()));
-            assert!(!line.contains("buste_paga"), "{c:?}: {line}");
+            // as it's written; then the title in English, there or in an error quoted elsewhere
+            for text in [format!("Struttura: {}", c.log()), format!("Struttura: {}", c.title_in(Lang::En)), format!("Errore «Vendite»: {}", c.title_in(Lang::En))] {
+                let line = anon.apply(&format!("2026-11-20 10:00:00 {text} (1 istruzioni)"));
+                assert!(!line.contains("buste_paga"), "{c:?}: {line}");
+            }
+            assert_ne!(c.title_in(Lang::En), c.log(), "not translated");
         }
         assert_eq!(Change::Drop(Obj::Index, "ix".into()).log(), "Eliminare l'indice «ix»?");
     }

@@ -234,11 +234,14 @@ impl App {
         if self.prefs_open {
             let mut open = true;
             let mut theme_change: Option<&'static str> = None;
+            let mut language_change: Option<&'static str> = None;
             // as tall as the app window allows (with a margin): the title and its X always show and
             // the section scrolls; the sections are listed on the left
             let room = theme::window_room(ctx);
             let size = vec2(room.x.min(760.0), (room.y - 94.0).clamp(160.0, 460.0));
-            egui::Window::new("Preferenze")
+            egui::Window::new(t!("Preferenze"))
+                // the same window in every language: it stays where it is when the language changes
+                .id(egui::Id::unique("Preferenze"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -283,6 +286,15 @@ impl App {
                                         if ui.small_button("Predefinito (200)").clicked() {
                                             self.store.max_rows = model::DEFAULT_MAX_ROWS;
                                             self.store.save();
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        // in both languages: who can't read this one finds it anyway
+                                        ui.label("Lingua / Language:");
+                                        for (value, label) in crate::i18n::SETTINGS {
+                                            if ui.radio(self.store.language == *value, crate::i18n::tr(label)).clicked() {
+                                                language_change = Some(value);
+                                            }
                                         }
                                     });
                                     ui.horizontal(|ui| {
@@ -441,6 +453,9 @@ impl App {
                 });
             if let Some(m) = theme_change {
                 self.set_theme(ctx, m);
+            }
+            if let Some(l) = language_change {
+                self.set_language(ctx, l);
             }
             if !open {
                 self.prefs_open = false;

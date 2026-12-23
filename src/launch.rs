@@ -20,6 +20,8 @@ pub struct LaunchOptions {
     pub ini_used: Option<PathBuf>,
     /// Test aid: start with a screen open (`wizard`, `data`, `props`, `diagram`).
     pub demo: Option<String>,
+    /// `--lang it|en|pseudo`: the language of this run only, never saved
+    pub lang: Option<crate::i18n::Lang>,
     /// Test aid: the window's starting size in points (`--size 900x560`).
     pub size: Option<[f32; 2]>,
     /// `.sql` / `.dbnova` files to open (absolute paths).
@@ -90,6 +92,9 @@ pub fn parse() -> LaunchOptions {
             opts.suppress_errors = true;
         } else if a == "--demo" && i + 1 < args.len() {
             opts.demo = Some(args[i + 1].clone());
+            i += 1;
+        } else if a == "--lang" && i + 1 < args.len() {
+            opts.lang = crate::i18n::Lang::from_arg(&args[i + 1]);
             i += 1;
         } else if a == "--size" && i + 1 < args.len() {
             opts.size = parse_size(&args[i + 1]);

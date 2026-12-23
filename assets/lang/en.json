@@ -1,0 +1,33 @@
+{
+  "Automatica (segui il sistema)": "Automatic (follow the system)",
+  "Preferenze": "Preferences",
+
+  "Connessione interrotta: {errore}": "Connection lost: {errore}",
+  "Accesso non riuscito ({motivo})": "Login failed ({motivo})",
+  "Tempo scaduto durante la connessione": "No answer in time while connecting",
+  "tempo scaduto": "no answer in time",
+  "Nessuna risposta su localhost:{porta} (provati 127.0.0.1 e ::1): {motivo}": "No answer from localhost:{porta} (tried 127.0.0.1 and ::1): {motivo}",
+  "Indirizzo non trovato: {host}": "Address not found: {host}",
+  "il certificato del server è cambiato: impronta {nuova} invece di quella fidata {fidata}": "the server's certificate has changed: fingerprint {nuova} instead of the trusted one {fidata}",
+  "File CA {file}: certificato non leggibile": "CA file {file}: the certificate can't be read",
+  "File CA {file}: nessun certificato PEM trovato": "CA file {file}: no PEM certificate found",
+
+  "Eliminare la tabella «{nome}»?": "Delete the table “{nome}”?",
+  "Eliminare la vista «{nome}»?": "Delete the view “{nome}”?",
+  "Eliminare lo schema «{nome}»?": "Delete the schema “{nome}”?",
+  "Eliminare il database «{nome}»?": "Delete the database “{nome}”?",
+  "Eliminare la raccolta «{nome}»?": "Delete the collection “{nome}”?",
+  "Eliminare l'indice «{nome}»?": "Delete the index “{nome}”?",
+  "Svuotare la raccolta «{nome}»?": "Empty the collection “{nome}”?",
+  "Svuotare la tabella «{nome}»?": "Empty the table “{nome}”?",
+  "Creare la tabella «{nome}»?": "Create the table “{nome}”?",
+  "Creare la vista «{nome}»?": "Create the view “{nome}”?",
+  "Creare lo schema «{nome}»?": "Create the schema “{nome}”?",
+  "Creare il database «{nome}»?": "Create the database “{nome}”?",
+  "Creare la raccolta «{nome}»?": "Create the collection “{nome}”?",
+  "Creare l'indice «{nome}»?": "Create the index “{nome}”?",
+  "Creare un indice su «{nome}»?": "Create an index on “{nome}”?",
+  "Rinominare «{da}» in «{a}»?": "Rename “{da}” to “{a}”?",
+  "Duplicare «{da}» in «{a}»?": "Duplicate “{da}” as “{a}”?",
+  "Applicare le modifiche a «{nome}»?": "Apply the changes to “{nome}”?"
+}
