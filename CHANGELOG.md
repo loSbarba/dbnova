@@ -10,6 +10,11 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Novità
+- Dbnova è disponibile anche in inglese. La lingua si sceglie in Preferenze > Generale, "Lingua /
+  Language" (Automatica, Italiano, English), e cambia subito, senza riavviare. Chi usa già Dbnova
+  resta in italiano; nelle nuove installazioni si segue la lingua del sistema.
+
 ### Miglioramenti
 - Snippet: il punto in cui finisce il cursore si può scrivere sia `${cursore}` sia `${cursor}`.
 
