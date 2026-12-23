@@ -173,6 +173,13 @@ fn english() -> &'static HashMap<String, String> {
     MAP.get_or_init(|| serde_json::from_str(EN).unwrap_or_default())
 }
 
+/// A day as the language on screen writes it: 09/12/2026 in Italian, 2026-12-09 in English (so
+/// day and month can't be confused).
+pub fn day(d: chrono::NaiveDate) -> String {
+    let format = if lang() == Lang::En { "%Y-%m-%d" } else { "%d/%m/%Y" };
+    d.format(format).to_string()
+}
+
 /// `text` between ⟦ ⟧. Kept forever, once each: only for `--lang pseudo`.
 fn pseudo(text: &'static str) -> &'static str {
     static MADE: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
@@ -293,6 +300,12 @@ mod tests {
         assert_eq!(of_setting("en", Some("it-IT")), Lang::En);
         // --lang
         assert_eq!(["it", "en", "pseudo", "xx"].map(Lang::from_arg), [Some(Lang::It), Some(Lang::En), Some(Lang::Pseudo), None]);
+    }
+
+    #[test]
+    fn days_are_written_as_each_language_does() {
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        assert_eq!([Lang::It, Lang::En].map(|l| with_lang(l, || day(d))), ["09/12/2026", "2026-12-09"]);
     }
 
     #[test]

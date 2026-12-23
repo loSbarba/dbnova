@@ -449,7 +449,7 @@ impl App {
                     if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
                         t.running = false;
                         t.last_ms = elapsed_ms;
-                        t.fetched_at = chrono::Local::now().format("%d/%m/%Y alle %H:%M:%S").to_string();
+                        t.fetched_at = Some(chrono::Local::now());
                         match result {
                             Ok(r) => {
                                 t.results = r;

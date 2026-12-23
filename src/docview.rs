@@ -126,9 +126,9 @@ pub fn view_switch(ui: &mut Ui, p: &Palette, view: &mut DocView, docs_available:
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let mut items = vec![
-                    (DocView::List, "Elenco", "Un documento sotto l'altro, con oggetti e array che si aprono (come MongoDB Compass)"),
-                    (DocView::Json, "JSON", "Ogni documento come testo JSON colorato"),
-                    (DocView::Table, "Tabella", "Un documento per riga, un campo per colonna"),
+                    (DocView::List, t!("Elenco"), t!("Un documento sotto l'altro, con oggetti e array che si aprono (come MongoDB Compass)")),
+                    (DocView::Json, "JSON", t!("Ogni documento come testo JSON colorato")),
+                    (DocView::Table, t!("Tabella"), t!("Un documento per riga, un campo per colonna")),
                 ];
                 // inside a right-to-left toolbar the buttons are placed from the right
                 if ui.layout().prefer_right_to_left() {
@@ -262,7 +262,7 @@ fn special(v: &Value) -> Option<(String, &'static str)> {
 
 fn summary(v: &Value) -> (String, &'static str) {
     match v {
-        Value::Object(m) => (format!("Object · {} {}", m.len(), if m.len() == 1 { "campo" } else { "campi" }), "Object"),
+        Value::Object(m) => (if m.len() == 1 { t!("Object · 1 campo").to_string() } else { tf!("Object · {n} campi", n = m.len()) }, "Object"),
         Value::Array(a) => (format!("Array ({})", a.len()), "Array"),
         _ => (String::new(), ""),
     }
@@ -413,26 +413,26 @@ fn editor(ui: &mut Ui, p: &Palette, c: &Colors, e: &mut DocEdit, id: egui::Id, b
                 ui.label(RichText::new(format!("⚠ {short}")).small().color(p.err));
             }
             None if sql => {
-                ui.label(RichText::new(crate::theme::kbd("Un campo per colonna · null = NULL · poi Salva (Ctrl+S) scrive nel database · Esc annulla")).small().color(p.weak));
+                ui.label(RichText::new(crate::theme::kbd(t!("Un campo per colonna · null = NULL · poi Salva (Ctrl+S) scrive nel database · Esc annulla"))).small().color(p.weak));
             }
             None => {
-                ui.label(RichText::new(crate::theme::kbd("JSON o sintassi della shell: ObjectId(\"…\"), ISODate(\"…\"), chiavi senza virgolette · Ctrl+S salva · Esc annulla")).small().color(p.weak));
+                ui.label(RichText::new(crate::theme::kbd(t!("JSON o sintassi della shell: ObjectId(\"…\"), ISODate(\"…\"), chiavi senza virgolette · Ctrl+S salva · Esc annulla"))).small().color(p.weak));
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let label = match (e.row.is_some(), sql) {
-                (true, false) => "Aggiorna",
-                (false, false) => "Inserisci",
-                (true, true) => "Applica",
-                (false, true) => "Aggiungi riga",
+                (true, false) => tc!("documento", "Aggiorna"),
+                (false, false) => t!("Inserisci"),
+                (true, true) => t!("Applica"),
+                (false, true) => t!("Aggiungi riga"),
             };
-            let tip = crate::theme::kbd(if sql { "Mette la modifica tra quelle da salvare (Salva / Ctrl+S)" } else { "Scrive il documento nel database" });
+            let tip = crate::theme::kbd(if sql { t!("Mette la modifica tra quelle da salvare (Salva / Ctrl+S)") } else { t!("Scrive il documento nel database") });
             let ok = e.error.is_none() && !busy;
             let b = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(if ok { p.ok } else { p.weak });
             if ui.add_enabled(ok, b).on_hover_text(tip).clicked() || (save_key && ok) {
                 submit = Some(e.text.clone());
             }
-            if ui.button("Annulla").clicked() {
+            if ui.button(t!("Annulla")).clicked() {
                 *cancel = true;
             }
         });
@@ -486,7 +486,9 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
     let changed_fill = if p.dark { Color32::from_rgb(60, 50, 20) } else { Color32::from_rgb(255, 251, 235) };
     let save_now = std::mem::take(&mut st.save_now);
     // words: MongoDB documents or SQL rows
-    let (noun, noun_new) = if sql { ("riga", "Nuova riga") } else { ("documento", "Nuovo documento") };
+    let new_title = if sql { t!("Nuova riga") } else { t!("Nuovo documento") };
+    let edit_label = if sql { t!("Modifica riga") } else { t!("Modifica documento") };
+    let delete_label = if sql { t!("Elimina riga") } else { t!("Elimina documento") };
     let clone_text = |v: &Value| -> String {
         match &o.rows {
             Some(r) => {
@@ -515,7 +517,7 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                 .outer_margin(Margin { left: 10, right: 10, top: 4, bottom: 6 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(noun_new).font(crate::theme::semibold(13.5)).color(p.ok));
+                    ui.label(RichText::new(new_title).font(crate::theme::semibold(13.5)).color(p.ok));
                     ui.add_space(4.0);
                     if let Some(e) = st.edit.as_mut() {
                         if let Some(text) = editor(ui, p, &c, e, id.with("new"), busy, save_now, sql, &mut cancel) {
@@ -530,11 +532,11 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
         if docs.is_empty() {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(if sql { "Nessuna riga" } else { "Nessun documento" }).font(crate::theme::semibold(15.0)).color(p.text));
+                ui.label(RichText::new(if sql { t!("Nessuna riga") } else { t!("Nessun documento") }).font(crate::theme::semibold(15.0)).color(p.text));
                 let hint = match (writable, sql) {
-                    (true, true) => "Premi «Aggiungi riga» per aggiungerne una.",
-                    (true, false) => "Premi «Inserisci documento» per aggiungerne uno.",
-                    _ => "Non c'è niente da mostrare.",
+                    (true, true) => t!("Premi «Aggiungi riga» per aggiungerne una."),
+                    (true, false) => t!("Premi «Inserisci documento» per aggiungerne uno."),
+                    _ => t!("Non c'è niente da mostrare."),
                 };
                 ui.label(RichText::new(hint).color(p.weak));
             });
@@ -574,14 +576,14 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("#{}", i + 1)).small().color(p.weak));
                     if editing {
-                        ui.label(RichText::new(format!("modifica della {noun}").replace("della documento", "del documento")).small().color(p.accent));
+                        ui.label(RichText::new(if sql { t!("modifica della riga") } else { t!("modifica del documento") }).small().color(p.accent));
                     } else {
                         match mark {
                             Mark::New => {
-                                ui.label(RichText::new("nuova · da salvare").small().color(p.ok));
+                                ui.label(RichText::new(t!("nuova · da salvare")).small().color(p.ok));
                             }
                             Mark::Changed => {
-                                ui.label(RichText::new("modificata · da salvare").small().color(p.folder));
+                                ui.label(RichText::new(t!("modificata · da salvare")).small().color(p.folder));
                             }
                             _ => {}
                         }
@@ -592,14 +594,13 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                             return;
                         }
                         let tip_no = if !writable {
-                            if sql { "Questa tabella non si può modificare qui" } else { "Questi documenti vengono da un comando: aprili dalla raccolta per modificarli" }
+                            if sql { t!("Questa tabella non si può modificare qui") } else { t!("Questi documenti vengono da un comando: aprili dalla raccolta per modificarli") }
                         } else {
-                            "Il documento non ha _id"
+                            t!("Il documento non ha _id")
                         };
-                        let tip_del = format!("Elimina {noun}");
-                        let tip_clone = if sql { "Clona: nuova riga con gli stessi valori".to_string() } else { "Clona: nuovo documento con gli stessi campi".to_string() };
-                        let tip_edit = format!("Modifica {noun}");
-                        if icons::tool_button(ui, Icon::Delete, "", if can_change { &tip_del } else { tip_no }, p, can_change && !busy).clicked() {
+                        let tip_clone = if sql { t!("Clona: nuova riga con gli stessi valori") } else { t!("Clona: nuovo documento con gli stessi campi") };
+                        let tip_copy = if sql { t!("Copia la riga (JSON)") } else { t!("Copia il documento (JSON)") };
+                        if icons::tool_button(ui, Icon::Delete, "", if can_change { delete_label } else { tip_no }, p, can_change && !busy).clicked() {
                             if sql {
                                 op = doc_id.clone().map(|d| DocOp::Delete { id: d });
                             } else {
@@ -607,13 +608,13 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                             }
                             st.edit = None;
                         }
-                        if icons::tool_button(ui, Icon::Plus, "", if writable { &tip_clone } else { tip_no }, p, writable && !busy).clicked() {
+                        if icons::tool_button(ui, Icon::Plus, "", if writable { tip_clone } else { tip_no }, p, writable && !busy).clicked() {
                             st.start_new(clone_text(v));
                         }
-                        if icons::tool_button(ui, Icon::Copy, "", &format!("Copia {noun} (JSON)").replace("Copia riga", "Copia la riga").replace("Copia documento", "Copia il documento"), p, true).clicked() {
+                        if icons::tool_button(ui, Icon::Copy, "", tip_copy, p, true).clicked() {
                             ui.ctx().copy_text(raw.get(i).cloned().unwrap_or_default());
                         }
-                        if icons::tool_button(ui, Icon::Edit, "", if can_change { &tip_edit } else { tip_no }, p, can_change && !busy).clicked() {
+                        if icons::tool_button(ui, Icon::Edit, "", if can_change { edit_label } else { tip_no }, p, can_change && !busy).clicked() {
                             st.edit = Some(DocEdit { row: Some(i), id: doc_id.clone(), text: raw.get(i).cloned().unwrap_or_default(), started: false, error: None, checked: false });
                             st.delete = None;
                         }
@@ -641,7 +642,7 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                         let job = json_job(&shown_text, &c, FontId::monospace(13.0));
                         ui.add(egui::Label::new(job).selectable(true));
                         if lines > JSON_LINES_SHOWN {
-                            let t = if all { "Mostra meno".to_string() } else { format!("Mostra tutto ({lines} righe)") };
+                            let t = if all { t!("Mostra meno").to_string() } else { tf!("Mostra tutto ({n} righe)", n = lines) };
                             if ui.link(RichText::new(t).small()).clicked() {
                                 if all {
                                     st.more.remove(&i);
@@ -665,9 +666,9 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                             if m.len() > FIELDS_SHOWN {
                                 ui.add_space(2.0);
                                 let t = match (all, m.len() - FIELDS_SHOWN) {
-                                    (true, _) => "Mostra meno campi".to_string(),
-                                    (false, 1) => "Mostra 1 altro campo".to_string(),
-                                    (false, n) => format!("Mostra altri {n} campi"),
+                                    (true, _) => t!("Mostra meno campi").to_string(),
+                                    (false, 1) => t!("Mostra 1 altro campo").to_string(),
+                                    (false, n) => tf!("Mostra altri {n} campi", n = n),
                                 };
                                 if ui.link(RichText::new(t).small()).clicked() {
                                     if all {
@@ -687,23 +688,23 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                     ui.horizontal(|ui| {
                         if sql {
                             // SQL: marked like in the grid, deleted with Salva (Ctrl+S)
-                            ui.label(RichText::new(crate::theme::kbd("Riga da eliminare: si elimina con Salva (Ctrl+S)")).color(p.err));
+                            ui.label(RichText::new(crate::theme::kbd(t!("Riga da eliminare: si elimina con Salva (Ctrl+S)"))).color(p.err));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add_enabled(!busy, egui::Button::new("Ripristina")).clicked() {
+                                if ui.add_enabled(!busy, egui::Button::new(t!("Ripristina"))).clicked() {
                                     op = doc_id.clone().map(|d| DocOp::Delete { id: d });
                                 }
                             });
                             return;
                         }
-                        ui.label(RichText::new("Documento segnato per l'eliminazione").color(p.err));
+                        ui.label(RichText::new(t!("Documento segnato per l'eliminazione")).color(p.err));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let b = egui::Button::new(RichText::new("Elimina").color(Color32::WHITE)).fill(p.err);
-                            if ui.add_enabled(!busy, b).on_hover_text("Elimina il documento dal database").clicked() {
+                            let b = egui::Button::new(RichText::new(t!("Elimina")).color(Color32::WHITE)).fill(p.err);
+                            if ui.add_enabled(!busy, b).on_hover_text(t!("Elimina il documento dal database")).clicked() {
                                 if let Some((_, did)) = st.delete.clone() {
                                     op = Some(DocOp::Delete { id: did });
                                 }
                             }
-                            if ui.button("Annulla").clicked() {
+                            if ui.button(t!("Annulla")).clicked() {
                                 st.delete = None;
                             }
                         });
@@ -716,20 +717,20 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
             // right click: the same actions
             if !editing {
                 resp.response.context_menu(|ui| {
-                    if ui.add_enabled(can_change && !deleting, egui::Button::new(format!("Modifica {noun}"))).clicked() {
+                    if ui.add_enabled(can_change && !deleting, egui::Button::new(edit_label)).clicked() {
                         st.edit = Some(DocEdit { row: Some(i), id: doc_id.clone(), text: raw.get(i).cloned().unwrap_or_default(), started: false, error: None, checked: false });
                         st.delete = None;
                         ui.close();
                     }
-                    if ui.button(format!("Copia {noun}")).clicked() {
+                    if ui.button(if sql { t!("Copia riga") } else { t!("Copia documento") }).clicked() {
                         ui.ctx().copy_text(raw.get(i).cloned().unwrap_or_default());
                         ui.close();
                     }
-                    if ui.add_enabled(writable, egui::Button::new(format!("Clona {noun}"))).clicked() {
+                    if ui.add_enabled(writable, egui::Button::new(if sql { t!("Clona riga") } else { t!("Clona documento") })).clicked() {
                         st.start_new(clone_text(v));
                         ui.close();
                     }
-                    let del_label = if sql && deleting { "Ripristina riga".to_string() } else { format!("Elimina {noun}") };
+                    let del_label = if sql && deleting { t!("Ripristina riga") } else { delete_label };
                     if ui.add_enabled(can_change, egui::Button::new(del_label)).clicked() {
                         if sql {
                             op = doc_id.clone().map(|d| DocOp::Delete { id: d });
@@ -741,11 +742,11 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                     }
                     if view == DocView::List {
                         ui.separator();
-                        if ui.button("Apri tutti i campi").clicked() {
+                        if ui.button(t!("Apri tutti i campi")).clicked() {
                             open_all(&mut st.open, &format!("{i}"), v);
                             ui.close();
                         }
-                        if ui.button("Chiudi tutti i campi").clicked() {
+                        if ui.button(t!("Chiudi tutti i campi")).clicked() {
                             let pre = format!("{i}/");
                             st.open.retain(|k| !k.starts_with(&pre));
                             ui.close();
@@ -756,7 +757,7 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
         }
         if !needle.is_empty() && shown == 0 && !docs.is_empty() {
             ui.add_space(20.0);
-            ui.vertical_centered(|ui| ui.label(RichText::new("Niente contiene il testo cercato").color(p.weak)));
+            ui.vertical_centered(|ui| ui.label(RichText::new(t!("Niente contiene il testo cercato")).color(p.weak)));
         }
         ui.add_space(8.0);
     });
@@ -776,9 +777,9 @@ pub fn row_json(columns: &[String], values: impl Iterator<Item = Option<String>>
 /// The cell values of a row typed in the editor (JSON or shell-style): column → value.
 /// `null` becomes NULL, text stays as typed, numbers and true/false as written.
 pub fn row_values(text: &str) -> Result<Vec<(String, Option<String>)>, String> {
-    let json = crate::db::shell::js_to_json(text).map_err(|e| format!("Riga non valida: {e}"))?;
-    let v: Value = serde_json::from_str(&json).map_err(|e| format!("Riga non valida: {e}"))?;
-    let Value::Object(m) = v else { return Err("Attesa una riga { colonna: valore }".into()) };
+    let json = crate::db::shell::js_to_json(text).map_err(|e| tf!("Riga non valida: {errore}", errore = e))?;
+    let v: Value = serde_json::from_str(&json).map_err(|e| tf!("Riga non valida: {errore}", errore = e))?;
+    let Value::Object(m) = v else { return Err(t!("Attesa una riga { colonna: valore }").into()) };
     Ok(m.into_iter()
         .map(|(k, x)| {
             let s = match x {

@@ -48,7 +48,7 @@ impl App {
             related: HashMap::new(),
             limit: self.store.max_rows,
             show_value: self.store.show_value_panel,
-            fetched_at: String::new(),
+            fetched_at: None,
             saving: false,
             props_section: 0,
             ac: None,
@@ -311,7 +311,7 @@ impl App {
         if let Some(p) = path {
             // screenshot and demo runs don't change the files of the data folder (scripts)
             if model::look_only() && p.starts_with(model::app_dir()) {
-                self.toast(ctx, LOOK_ONLY_FILES, false);
+                self.toast(ctx, crate::i18n::tr(LOOK_ONLY_FILES), false);
                 return;
             }
             let Some(tab) = self.tabs.get_mut(idx) else { return };

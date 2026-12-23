@@ -297,10 +297,16 @@ fn every_text_has_its_english() {
             if e.trim().is_empty() {
                 bad("inglese vuoto");
             }
-            if names(text) != names(e) {
+            let simple = |n: &String| !n.is_empty() && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+            // `t!` and `tc!` give the text as it is: their braces are only braces (`{ campo: 1 }`,
+            // a snippet's `${tabella}`)
+            if is_word(&t, from, "t") || is_word(&t, from, "tc") {
+                if names(&text.replace("${", "$")).iter().any(simple) {
+                    bad("un segnaposto senza valore: serve tf!");
+                }
+            } else if names(text) != names(e) {
                 bad("segnaposto diversi");
-            }
-            if names(text).iter().any(|n| n.is_empty() || !n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')) {
+            } else if !names(text).iter().all(simple) {
                 bad("segnaposto senza un nome semplice");
             }
             // Maiusc, Invio… stay as they are: `theme::kbd` translates them, in one place

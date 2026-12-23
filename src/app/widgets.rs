@@ -3,7 +3,8 @@ use super::*;
 /// "12,3 s", "2 min 05 s": time since a query started.
 pub(super) fn elapsed_label(secs: f64) -> String {
     if secs < 60.0 {
-        format!("{:.1} s", secs).replace('.', ",")
+        let s = format!("{secs:.1} s");
+        if crate::i18n::lang() == crate::i18n::Lang::En { s } else { s.replace('.', ",") }
     } else {
         let s = secs as u64;
         format!("{} min {:02} s", s / 60, s % 60)
@@ -18,7 +19,7 @@ pub(super) fn modal_body<R>(ui: &mut Ui, footer: f32, add: impl FnOnce(&mut Ui) 
 }
 
 /// Shown when a screenshot or demo run would change a file of the data folder.
-pub(super) const LOOK_ONLY_FILES: &str = "Avviato con --demo o --screenshot: i file della cartella dei dati non vengono modificati";
+pub(super) const LOOK_ONLY_FILES: &str = tn!("Avviato con --demo o --screenshot: i file della cartella dei dati non vengono modificati");
 
 /// The colour of a connection (its environment's, or the one chosen), if any.
 pub(super) fn env_color(c: &ConnectionConfig) -> Option<Color32> {
@@ -117,12 +118,12 @@ pub(crate) fn error_body(ui: &mut Ui, p: &Palette, text: &str, id: impl std::has
         None => ui.add(egui::Label::new(RichText::new(msg).monospace().color(p.text)).wrap().selectable(true)),
     };
     if let Some(d) = details {
-        egui::CollapsingHeader::new(RichText::new("Dettagli").small().color(p.weak))
+        egui::CollapsingHeader::new(RichText::new(t!("Dettagli")).small().color(p.weak))
             .id_salt(id)
             .default_open(DETAILS_OPEN.load(Ordering::Relaxed))
             .show(ui, |ui| {
                 ui.add(egui::Label::new(RichText::new(d).monospace().size(11.5).color(p.weak)).wrap().selectable(true));
-                if ui.small_button("Copia").on_hover_text("Copia il testo tecnico dell'errore").clicked() {
+                if ui.small_button(t!("Copia")).on_hover_text(t!("Copia il testo tecnico dell'errore")).clicked() {
                     ui.ctx().copy_text(d.to_string());
                 }
             });
@@ -132,8 +133,8 @@ pub(crate) fn error_body(ui: &mut Ui, p: &Palette, text: &str, id: impl std::has
 /// "Annulla" next to Esegui while a query runs (greyed once asked).
 pub(super) fn cancel_button(ui: &mut Ui, asked: bool) -> egui::Response {
     let red = Color32::from_rgb(200, 30, 30);
-    let b = egui::Button::new(RichText::new(if asked { "Annullamento…" } else { "■  Annulla" }).color(Color32::WHITE)).fill(red);
-    ui.add_enabled(!asked, b).on_hover_text("Ferma la query sul server (Esc nell'editor)")
+    let b = egui::Button::new(RichText::new(if asked { t!("Annullamento…").to_string() } else { format!("■  {}", t!("Annulla")) }).color(Color32::WHITE)).fill(red);
+    ui.add_enabled(!asked, b).on_hover_text(t!("Ferma la query sul server (Esc nell'editor)"))
 }
 
 pub(super) fn sep(ui: &mut Ui, p: &Palette) {

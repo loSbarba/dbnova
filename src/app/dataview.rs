@@ -27,11 +27,11 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
     let id = tab.id;
     let total = tab.results.first().map(|r| r.rows.len() + tab.edits.new_rows.len()).unwrap_or(0);
     let why_not = if read_only {
-        "Connessione in sola lettura"
+        t!("Connessione in sola lettura")
     } else if !editable_meta {
-        "Le viste non si possono modificare"
+        t!("Le viste non si possono modificare")
     } else if doc_view {
-        if mongo { "Nella vista Elenco o JSON usa i pulsanti su ogni documento" } else { "Nella vista Elenco o JSON usa i pulsanti su ogni riga" }
+        if mongo { t!("Nella vista Elenco o JSON usa i pulsanti su ogni documento") } else { t!("Nella vista Elenco o JSON usa i pulsanti su ogni riga") }
     } else {
         ""
     };
@@ -41,42 +41,42 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if icons::tool_button(ui, Icon::Refresh, "Aggiorna", "Ricarica i dati (le modifiche non salvate si perdono)", p, !tab.running).clicked() {
+                if icons::tool_button(ui, Icon::Refresh, t!("Aggiorna"), t!("Ricarica i dati (le modifiche non salvate si perdono)"), p, !tab.running).clicked() {
                     acts.push(Act::Reload(idx));
                 }
                 sep(ui, p);
                 let dirty = !tab.edits.is_empty();
-                if icons::tool_button(ui, Icon::Save, "Salva", "Scrivi le modifiche nel database (Ctrl+S)", p, dirty && !tab.saving).clicked() {
+                if icons::tool_button(ui, Icon::Save, t!("Salva"), t!("Scrivi le modifiche nel database (Ctrl+S)"), p, dirty && !tab.saving).clicked() {
                     acts.push(Act::SaveEdits(idx));
                 }
-                if icons::tool_button(ui, Icon::Close, "Annulla", "Scarta tutte le modifiche non salvate", p, dirty).clicked() {
+                if icons::tool_button(ui, Icon::Close, tc!("modifiche", "Annulla"), t!("Scarta tutte le modifiche non salvate"), p, dirty).clicked() {
                     tab.edits.clear();
                     tab.grid.editing = None;
                 }
-                if ui.add_enabled(!tab.undo.is_empty(), egui::Button::new("↶").frame_when_inactive(false)).on_hover_text(theme::kbd("Indietro (Ctrl+Z)")).clicked() {
+                if ui.add_enabled(!tab.undo.is_empty(), egui::Button::new("↶").frame_when_inactive(false)).on_hover_text(theme::kbd(t!("Indietro (Ctrl+Z)"))).clicked() {
                     acts.push(Act::Undo(idx, false));
                 }
-                if ui.add_enabled(!tab.redo.is_empty(), egui::Button::new("↷").frame_when_inactive(false)).on_hover_text(theme::kbd("Avanti (Ctrl+Y)")).clicked() {
+                if ui.add_enabled(!tab.redo.is_empty(), egui::Button::new("↷").frame_when_inactive(false)).on_hover_text(theme::kbd(t!("Avanti (Ctrl+Y)"))).clicked() {
                     acts.push(Act::Undo(idx, true));
                 }
                 sep(ui, p);
                 let sel = tab.grid.selected.filter(|(r, _)| *r < total);
                 let tip = |t: &str| if why_not.is_empty() { t.to_string() } else { why_not.to_string() };
-                if icons::tool_button(ui, Icon::Edit, "Modifica cella", &tip("Modifica la cella selezionata (doppio clic, F2 o Invio)"), p, can_edit && sel.is_some()).clicked() {
+                if icons::tool_button(ui, Icon::Edit, t!("Modifica cella"), &tip(t!("Modifica la cella selezionata (doppio clic, F2 o Invio)")), p, can_edit && sel.is_some()).clicked() {
                     if let (Some((r, c)), Some(rs)) = (sel, tab.results.first()) {
                         tab.grid.editing = Some((r, c));
                         tab.grid.edit_buf = tab.edits.value(rs, r, c).unwrap_or_default();
                         tab.grid.edit_started = false;
                     }
                 }
-                if icons::tool_button(ui, Icon::Plus, "Aggiungi riga", &tip("Aggiungi una riga vuota"), p, can_edit).clicked() {
+                if icons::tool_button(ui, Icon::Plus, t!("Aggiungi riga"), &tip(t!("Aggiungi una riga vuota")), p, can_edit).clicked() {
                     if let Some(rs) = tab.results.first() {
                         let r = tab.edits.add_row(rs);
                         tab.grid.selected = Some((r, 0));
                         tab.grid.scroll_to = Some(r);
                     }
                 }
-                if icons::tool_button(ui, Icon::Copy, "Duplica riga", &tip("Copia la riga selezionata in una nuova riga"), p, can_edit && sel.is_some()).clicked() {
+                if icons::tool_button(ui, Icon::Copy, t!("Duplica riga"), &tip(t!("Copia la riga selezionata in una nuova riga")), p, can_edit && sel.is_some()).clicked() {
                     if let (Some((r, c)), Some(rs)) = (sel, tab.results.first()) {
                         let nr = tab.edits.duplicate_row(rs, r, &pk);
                         tab.grid.selected = Some((nr, c));
@@ -86,11 +86,11 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 let targets = tab.grid.target_rows();
                 let all_deleted = !targets.is_empty() && targets.iter().all(|r| tab.edits.deleted.contains(r));
                 let del_label = match (all_deleted, targets.len()) {
-                    (true, _) => "Ripristina".to_string(),
-                    (false, n) if n > 1 => format!("Elimina {n} righe"),
-                    _ => "Elimina riga".to_string(),
+                    (true, _) => t!("Ripristina").to_string(),
+                    (false, n) if n > 1 => tf!("Elimina {n} righe", n = n),
+                    _ => t!("Elimina riga").to_string(),
                 };
-                if icons::tool_button(ui, Icon::Delete, &del_label, &tip("Segna le righe selezionate da eliminare (Canc); si eliminano con Ctrl+S"), p, can_edit && !targets.is_empty()).clicked() {
+                if icons::tool_button(ui, Icon::Delete, &del_label, &tip(t!("Segna le righe selezionate da eliminare (Canc); si eliminano con Ctrl+S")), p, can_edit && !targets.is_empty()).clicked() {
                     if let Some(rs) = tab.results.first() {
                         tab.edits.delete_rows(rs, &targets);
                     }
@@ -104,41 +104,41 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                         g.scroll_to = Some(row.min(total - 1));
                     }
                 };
-                if ui.add_enabled(total > 0, egui::Button::new("⏮").frame_when_inactive(false)).on_hover_text("Prima riga").clicked() {
+                if ui.add_enabled(total > 0, egui::Button::new("⏮").frame_when_inactive(false)).on_hover_text(t!("Prima riga")).clicked() {
                     go(0, &mut tab.grid);
                 }
-                if ui.add_enabled(total > 0, egui::Button::new("◀").frame_when_inactive(false)).on_hover_text("Riga precedente").clicked() {
+                if ui.add_enabled(total > 0, egui::Button::new("◀").frame_when_inactive(false)).on_hover_text(t!("Riga precedente")).clicked() {
                     go(cur.saturating_sub(1), &mut tab.grid);
                 }
-                if ui.add_enabled(total > 0, egui::Button::new("▶").frame_when_inactive(false)).on_hover_text("Riga successiva").clicked() {
+                if ui.add_enabled(total > 0, egui::Button::new("▶").frame_when_inactive(false)).on_hover_text(t!("Riga successiva")).clicked() {
                     go(cur + 1, &mut tab.grid);
                 }
-                if ui.add_enabled(total > 0, egui::Button::new("⏭").frame_when_inactive(false)).on_hover_text("Ultima riga").clicked() {
+                if ui.add_enabled(total > 0, egui::Button::new("⏭").frame_when_inactive(false)).on_hover_text(t!("Ultima riga")).clicked() {
                     go(total.saturating_sub(1), &mut tab.grid);
                 }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                if icons::tool_button(ui, Icon::Export, "Esporta dati", "Esporta in CSV", p, has_rows).clicked() {
+                if icons::tool_button(ui, Icon::Export, t!("Esporta dati"), t!("Esporta in CSV"), p, has_rows).clicked() {
                     acts.push(Act::Export(idx));
                 }
                 let can_import = !read_only && editable_meta && !tab.saving;
-                let tip = if why_not.is_empty() || doc_view { "Aggiungi righe da un file CSV, JSON o JSON Lines" } else { why_not };
-                if icons::tool_button(ui, Icon::Plus, "Importa dati", tip, p, can_import).clicked() {
+                let tip = if why_not.is_empty() || doc_view { t!("Aggiungi righe da un file CSV, JSON o JSON Lines") } else { why_not };
+                if icons::tool_button(ui, Icon::Plus, t!("Importa dati"), tip, p, can_import).clicked() {
                     acts.push(Act::Import(idx));
                 }
                 sep(ui, p);
-                ui.label(RichText::new("Righe:").color(p.weak));
-                ui.add(egui::DragValue::new(&mut tab.limit).range(1..=1_000_000)).on_hover_text("Quante righe caricare (premi Aggiorna)");
+                ui.label(RichText::new(t!("Righe:")).color(p.weak));
+                ui.add(egui::DragValue::new(&mut tab.limit).range(1..=1_000_000)).on_hover_text(t!("Quante righe caricare (premi Aggiorna)"));
                 let more = tab.results.first().map(|r| r.truncated).unwrap_or(false);
-                if ui.add_enabled(!tab.running && more, egui::Button::new("Carica altre righe")).on_hover_text("Ci sono altre righe oltre quelle caricate").clicked() {
+                if ui.add_enabled(!tab.running && more, egui::Button::new(t!("Carica altre righe"))).on_hover_text(t!("Ci sono altre righe oltre quelle caricate")).clicked() {
                     acts.push(Act::More(idx));
                 }
                 sep(ui, p);
-                ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text("Cerca nei dati").desired_width(150.0));
+                ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text(t!("Cerca nei dati")).desired_width(150.0));
                 if !doc_view {
                     // closed unless opened here; the choice goes to every data tab and the settings
-                    if icons::tool_toggle(ui, Icon::SidePanel, "Pannello valore", "Mostra o nascondi il valore completo della cella selezionata", p, &mut tab.show_value).clicked() {
+                    if icons::tool_toggle(ui, Icon::SidePanel, t!("Pannello valore"), t!("Mostra o nascondi il valore completo della cella selezionata"), p, &mut tab.show_value).clicked() {
                         acts.push(Act::ValuePanel(tab.show_value));
                     }
                 }
@@ -146,14 +146,14 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
             ui.horizontal_wrapped(|ui| {
                 if let Some(rs) = tab.results.first() {
                     let mut s = match rs.rows.len() {
-                        1 => format!("1 riga caricata in {} ms", tab.last_ms),
-                        n => format!("{n} righe caricate in {} ms", tab.last_ms),
+                        1 => tf!("1 riga caricata in {ms} ms", ms = tab.last_ms),
+                        n => tf!("{n} righe caricate in {ms} ms", n = n, ms = tab.last_ms),
                     };
-                    if !tab.fetched_at.is_empty() {
-                        s.push_str(&format!(" · il {}", tab.fetched_at));
+                    if let Some(at) = tab.fetched_at {
+                        s = format!("{s} · {}", tf!("il {giorno} alle {ora}", giorno = crate::i18n::day(at.date_naive()), ora = at.format("%H:%M:%S")));
                     }
                     if rs.truncated {
-                        s.push_str(" · ci sono altre righe");
+                        s = format!("{s} · {}", t!("ci sono altre righe"));
                     }
                     ui.label(RichText::new(s).small().color(p.weak));
                 }
@@ -161,15 +161,15 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                     ui.label(RichText::new(format!("· {why_not}")).small().color(p.folder));
                 } else if !tab.edits.is_empty() {
                     let changed = match tab.edits.count() {
-                        1 => "· 1 riga con modifiche da salvare (Ctrl+S)".to_string(),
-                        n => format!("· {n} righe con modifiche da salvare (Ctrl+S)"),
+                        1 => t!("· 1 riga con modifiche da salvare (Ctrl+S)").to_string(),
+                        n => tf!("· {n} righe con modifiche da salvare (Ctrl+S)", n = n),
                     };
                     ui.label(RichText::new(theme::kbd(&changed)).small().color(p.folder));
                 } else if has_rows {
-                    ui.label(RichText::new(theme::kbd("· doppio clic per modificare · Maiusc/Ctrl+clic per più righe · Canc elimina · Ctrl+Z annulla")).small().color(p.weak));
+                    ui.label(RichText::new(theme::kbd(t!("· doppio clic per modificare · Maiusc/Ctrl+clic per più righe · Canc elimina · Ctrl+Z annulla"))).small().color(p.weak));
                 }
                 if tab.grid.rows.len() > 1 {
-                    ui.label(RichText::new(format!("· {} righe selezionate", tab.grid.rows.len())).small().color(p.accent));
+                    ui.label(RichText::new(tf!("· {n} righe selezionate", n = tab.grid.rows.len())).small().color(p.accent));
                 }
             });
         });
@@ -184,7 +184,7 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 let rs = &tab.results[0];
                 ui.horizontal(|ui| {
                     icons::icon(ui, Icon::Edit, p, 16.0);
-                    ui.label(RichText::new("Valore").font(semibold(14.0)));
+                    ui.label(RichText::new(t!("Valore")).font(semibold(14.0)));
                     if let Some((_, c)) = tab.grid.selected {
                         if let Some(name) = rs.columns.get(c) {
                             ui.label(RichText::new(name).color(p.weak));
@@ -219,19 +219,19 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                             tab.edits.set(rs, r, c, Some(text.clone()));
                         }
                         ui.horizontal(|ui| {
-                            if ui.add_enabled(can_edit, egui::Button::new("Imposta NULL")).clicked() {
+                            if ui.add_enabled(can_edit, egui::Button::new(t!("Imposta NULL"))).clicked() {
                                 tab.edits.set(rs, r, c, None);
                             }
-                            if ui.button("Copia").clicked() {
+                            if ui.button(t!("Copia")).clicked() {
                                 ui.ctx().copy_text(text.clone());
                             }
-                            if tab.edits.cells.contains_key(&(r, c)) && ui.button("Annulla modifica").clicked() {
+                            if tab.edits.cells.contains_key(&(r, c)) && ui.button(t!("Annulla modifica")).clicked() {
                                 tab.edits.revert_cell(rs, r, c);
                             }
                         });
                     }
                     _ => {
-                        ui.label(RichText::new("Seleziona una cella per vederne o modificarne il valore.").color(p.weak));
+                        ui.label(RichText::new(t!("Seleziona una cella per vederne o modificarne il valore.")).color(p.weak));
                     }
                 }
             });
@@ -247,7 +247,7 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 .outer_margin(Margin::symmetric(8, 4))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("Errore").font(semibold(13.5)).color(p.err));
+                    ui.label(RichText::new(t!("Errore")).font(semibold(13.5)).color(p.err));
                     error_body(ui, p, e, ("err-data", tab.id));
                 });
         }
@@ -256,15 +256,15 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
             let docs_ok = if mongo { tab.results.first().map(|r| r.documents.is_some()).unwrap_or(false) } else { has_rows };
             egui::Frame::new().inner_margin(Margin { left: 10, right: 10, top: 6, bottom: 2 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Vista:").color(p.weak));
+                    ui.label(RichText::new(t!("Vista:")).color(p.weak));
                     if docview::view_switch(ui, p, &mut tab.grid.view, docs_ok) {
                         acts.push(Act::DocViewChosen(tab.grid.view, mongo));
                     }
                     ui.add_space(10.0);
                     if mongo {
                         let can_insert = !read_only && !tab.saving && docs_ok;
-                        let tip = if read_only { "Connessione in sola lettura" } else { "Scrivi un nuovo documento in JSON" };
-                        if icons::tool_button(ui, Icon::Plus, "Inserisci documento", tip, p, can_insert).clicked() {
+                        let tip = if read_only { t!("Connessione in sola lettura") } else { t!("Scrivi un nuovo documento in JSON") };
+                        if icons::tool_button(ui, Icon::Plus, t!("Inserisci documento"), tip, p, can_insert).clicked() {
                             tab.grid.docs.start_new("{\n  \n}".into());
                             if tab.grid.view == DocView::Table {
                                 tab.grid.view = DocView::List;
@@ -272,8 +272,8 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                         }
                     } else if doc_view {
                         let can_insert = !read_only && editable_meta && !tab.saving && has_rows;
-                        let tip = if read_only { "Connessione in sola lettura" } else { "Scrivi una nuova riga (un campo per colonna)" };
-                        if icons::tool_button(ui, Icon::Plus, "Aggiungi riga", tip, p, can_insert).clicked() {
+                        let tip = if read_only { t!("Connessione in sola lettura") } else { t!("Scrivi una nuova riga (un campo per colonna)") };
+                        if icons::tool_button(ui, Icon::Plus, t!("Aggiungi riga"), tip, p, can_insert).clicked() {
                             if let Some(rs) = tab.results.first() {
                                 // every column empty (null); key columns left out: the database fills them
                                 let m: serde_json::Map<String, serde_json::Value> = rs
@@ -289,9 +289,9 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                     }
                     if doc_view {
                         let hint = if mongo {
-                            "Su ogni documento: modifica, copia, clona, elimina (anche col tasto destro)"
+                            t!("Su ogni documento: modifica, copia, clona, elimina (anche col tasto destro)")
                         } else {
-                            "Su ogni riga: modifica, copia, clona, elimina · poi Salva (Ctrl+S)"
+                            t!("Su ogni riga: modifica, copia, clona, elimina · poi Salva (Ctrl+S)")
                         };
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(RichText::new(theme::kbd(hint)).small().color(p.weak));
@@ -306,7 +306,7 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 if tab.running {
                     ui.spinner();
                 } else {
-                    ui.label(RichText::new("Nessun dato").color(p.weak));
+                    ui.label(RichText::new(t!("Nessun dato")).color(p.weak));
                 }
             });
             return;
@@ -392,14 +392,14 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
     };
     egui::Frame::new().inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Nome tabella:").color(p.weak));
+            ui.label(RichText::new(t!("Nome tabella:")).color(p.weak));
             let mut n = m.name.clone();
             ui.add_enabled(false, egui::TextEdit::singleline(&mut n).desired_width(260.0));
             ui.add_space(20.0);
-            ui.label(RichText::new("Tipo:").color(p.weak));
+            ui.label(RichText::new(t!("Tipo:")).color(p.weak));
             ui.label(RichText::new(&m.kind).font(semibold(13.0)));
             ui.add_space(20.0);
-            let columns = if m.columns.len() == 1 { "1 colonna".to_string() } else { format!("{} colonne", m.columns.len()) };
+            let columns = if m.columns.len() == 1 { t!("1 colonna").to_string() } else { tf!("{n} colonne", n = m.columns.len()) };
             ui.label(RichText::new(columns).color(p.weak));
         });
     });
@@ -409,7 +409,7 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
         ui.vertical(|ui| {
             ui.set_width(180.0);
             ui.add_space(6.0);
-            let sections = ["Colonne", "Chiavi esterne", "Riferimenti", "Indici", "DDL"];
+            let sections = [t!("Colonne"), t!("Chiavi esterne"), t!("Riferimenti"), t!("Indici"), "DDL"];
             for (i, s) in sections.iter().enumerate() {
                 let count = match i {
                     0 => m.columns.len(),
@@ -447,7 +447,7 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
             match tab.props_section {
                 0 => {
                     egui::Grid::new(("cols", tab.id)).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
-                        head(ui, &["Nome colonna", "#", "Tipo di dato", "Non nullo", "Auto increment", "Chiave", "Default"]);
+                        head(ui, &[t!("Nome colonna"), "#", t!("Tipo di dato"), t!("Non nullo"), t!("Auto increment"), t!("Chiave"), t!("Default")]);
                         for (i, c) in m.columns.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 icons::icon(ui, Icon::Column, p, 14.0);
@@ -466,11 +466,11 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
                 1 | 2 => {
                     let list = if tab.props_section == 1 { &m.fks } else { &m.refs };
                     if list.is_empty() {
-                        ui.label(RichText::new("Nessuna").color(p.weak));
+                        ui.label(RichText::new(t!("Nessuna")).color(p.weak));
                     }
                     egui::Grid::new(("fks", tab.id, tab.props_section)).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
                         if !list.is_empty() {
-                            head(ui, &["Tabella", "Colonna", "", "Tabella collegata", "Colonna collegata"]);
+                            head(ui, &[t!("Tabella"), t!("Colonna"), "", t!("Tabella collegata"), t!("Colonna collegata")]);
                         }
                         for f in list {
                             ui.label(&f.table);
@@ -484,11 +484,11 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
                 }
                 3 => {
                     if m.indexes.is_empty() {
-                        ui.label(RichText::new("Nessun indice").color(p.weak));
+                        ui.label(RichText::new(t!("Nessun indice")).color(p.weak));
                     }
                     egui::Grid::new(("idx", tab.id)).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
                         if !m.indexes.is_empty() {
-                            head(ui, &["Nome", "Definizione"]);
+                            head(ui, &[t!("Nome"), t!("Definizione")]);
                         }
                         for (n, d) in &m.indexes {
                             ui.label(n);
@@ -498,7 +498,7 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
                     });
                 }
                 _ => {
-                    let text = if m.ddl.is_empty() { "-- DDL non disponibile per questo database".to_string() } else { m.ddl.clone() };
+                    let text = if m.ddl.is_empty() { t!("-- DDL non disponibile per questo database").to_string() } else { m.ddl.clone() };
                     ui.add(egui::Label::new(RichText::new(text).monospace()).selectable(true));
                 }
             }

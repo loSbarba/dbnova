@@ -35,7 +35,7 @@ pub(super) fn diagram_view(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool)
     if mongo {
         ui.add_space(30.0);
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new("MongoDB non ha chiavi esterne tra le raccolte: il diagramma delle relazioni non si applica.").color(p.weak));
+            ui.label(RichText::new(t!("MongoDB non ha chiavi esterne tra le raccolte: il diagramma delle relazioni non si applica.")).color(p.weak));
         });
         return;
     }
@@ -90,8 +90,8 @@ pub(super) fn diagram_view(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool)
     ui.horizontal(|ui| {
         ui.add_space(12.0);
         let linked = match left.len() + right.len() {
-            1 => format!("{} collegata a 1 tabella · le linee sono le chiavi esterne", m.name),
-            n => format!("{} collegata a {n} tabelle · le linee sono le chiavi esterne", m.name),
+            1 => tf!("{nome} collegata a 1 tabella · le linee sono le chiavi esterne", nome = m.name),
+            n => tf!("{nome} collegata a {n} tabelle · le linee sono le chiavi esterne", nome = m.name, n = n),
         };
         ui.label(RichText::new(linked).color(p.weak).small());
     });

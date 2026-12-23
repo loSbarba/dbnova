@@ -25,17 +25,17 @@ pub enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Table => "tabella",
-            Kind::Collection => "raccolta",
-            Kind::Column => "colonna",
-            Kind::Field => "campo",
-            Kind::Method => "metodo",
-            Kind::Operator => "operatore",
-            Kind::Database => "database",
-            Kind::Schema => "schema",
-            Kind::Keyword => "parola chiave",
-            Kind::ShellWord => "parola",
-            Kind::Command => "comando",
+            Kind::Table => t!("tabella"),
+            Kind::Collection => t!("raccolta"),
+            Kind::Column => t!("colonna"),
+            Kind::Field => t!("campo"),
+            Kind::Method => t!("metodo"),
+            Kind::Operator => t!("operatore"),
+            Kind::Database => t!("database"),
+            Kind::Schema => t!("schema"),
+            Kind::Keyword => t!("parola chiave"),
+            Kind::ShellWord => t!("parola"),
+            Kind::Command => t!("comando"),
             Kind::Snippet => "snippet",
         }
     }

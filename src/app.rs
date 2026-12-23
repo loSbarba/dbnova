@@ -154,7 +154,7 @@ struct Tab {
     related: HashMap<String, TableMeta>,
     limit: usize,
     show_value: bool,
-    fetched_at: String,
+    fetched_at: Option<chrono::DateTime<chrono::Local>>,
     saving: bool,
     props_section: u8,
     /// suggestion list open in the script editor / in the filter field

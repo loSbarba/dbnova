@@ -73,8 +73,8 @@ pub(super) fn ac_popup(ui: &Ui, ac: &Ac, anchor: egui::Pos2, p: &Palette, id: eg
         .map(|s| measure(&s.text, FontId::monospace(13.0)) + if s.detail.is_empty() { 0.0 } else { measure(&s.detail, FontId::proportional(12.0)) + 10.0 })
         .fold(0.0_f32, f32::max);
     let kind_w = ac.items.iter().map(|s| measure(s.kind.label(), FontId::proportional(11.0))).fold(0.0_f32, f32::max);
-    let hint = "Tab o Invio per inserire · ↑↓ per scegliere · Esc chiude";
-    let hint_w = measure(hint, FontId::proportional(11.0));
+    let hint = theme::kbd(t!("Tab o Invio per inserire · ↑↓ per scegliere · Esc chiude"));
+    let hint_w = measure(&hint, FontId::proportional(11.0));
     let max_w = (screen.width() * 0.6).min(screen.width() - 24.0).max(200.0);
     let row_w = (AC_NAME_X + name_w + AC_GAP + kind_w + AC_PAD_R).max(hint_w + 8.0).max(280.0).min(max_w).ceil();
     let x = anchor.x.min(screen.right() - row_w - 20.0).max(screen.left() + 4.0);

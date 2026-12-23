@@ -185,7 +185,7 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
             if let Some(m) = &rs.message {
                 ui.label(RichText::new(m).color(p.text));
             } else {
-                ui.label(RichText::new("Nessun risultato").color(p.weak));
+                ui.label(RichText::new(t!("Nessun risultato")).color(p.weak));
             }
         });
         return out;
@@ -324,7 +324,7 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
                 header.col(|ui| {
                     ui.painter().rect_filled(ui.max_rect(), CornerRadius::ZERO, p.surface2);
                     if pk_cols.contains(&ci) {
-                        ui.label(RichText::new("🔑").size(11.0).color(p.folder)).on_hover_text("Chiave primaria");
+                        ui.label(RichText::new("🔑").size(11.0).color(p.folder)).on_hover_text(t!("Chiave primaria"));
                     }
                     ui.label(RichText::new(name).font(crate::theme::semibold(13.0)).color(p.text));
                 });
@@ -443,7 +443,7 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
                                     let fill = if a.hovered() { p.accent } else { p.accent_soft };
                                     ui.painter().rect_filled(arrow, CornerRadius::same(5), fill);
                                     ui.painter().text(arrow.center(), egui::Align2::CENTER_CENTER, "→", FontId::proportional(12.0), if a.hovered() { Color32::WHITE } else { p.accent });
-                                    let a = a.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Apri {target} = {s}"));
+                                    let a = a.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tf!("Apri {dove} = {valore}", dove = target, valore = s));
                                     if a.clicked() {
                                         out.follow = Some((ci, s.clone()));
                                     }
@@ -470,28 +470,28 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
                         cell.context_menu(|ui| {
                             st.selected = Some((ri, ci));
                             if let Some(e) = edits.as_deref_mut() {
-                                if ui.button("Modifica cella").clicked() {
+                                if ui.button(t!("Modifica cella")).clicked() {
                                     st.editing = Some((ri, ci));
                                     st.edit_buf = v.clone().unwrap_or_default();
                                     st.edit_started = false;
                                     ui.close();
                                 }
-                                if ui.button("Imposta a NULL").clicked() {
+                                if ui.button(t!("Imposta a NULL")).clicked() {
                                     e.set(rs, ri, ci, None);
                                     ui.close();
                                 }
-                                if changed && ui.button("Annulla modifica della cella").clicked() {
+                                if changed && ui.button(t!("Annulla modifica della cella")).clicked() {
                                     e.revert_cell(rs, ri, ci);
                                     ui.close();
                                 }
                                 ui.separator();
-                                if ui.button("Aggiungi riga").clicked() {
+                                if ui.button(t!("Aggiungi riga")).clicked() {
                                     let r = e.add_row(rs);
                                     st.selected = Some((r, 0));
                                     st.scroll_to = Some(r);
                                     ui.close();
                                 }
-                                if ui.button("Duplica riga").clicked() {
+                                if ui.button(t!("Duplica riga")).clicked() {
                                     let r = e.duplicate_row(rs, ri, pk_cols);
                                     st.selected = Some((r, ci));
                                     st.scroll_to = Some(r);
@@ -499,9 +499,9 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
                                 }
                                 let many = st.rows.len() > 1 && st.rows.contains(&ri);
                                 let label = match (is_deleted, many) {
-                                    (true, _) => "Ripristina riga".to_string(),
-                                    (false, true) => format!("Elimina {} righe selezionate", st.rows.len()),
-                                    (false, false) => "Elimina riga".to_string(),
+                                    (true, _) => t!("Ripristina riga").to_string(),
+                                    (false, true) => tf!("Elimina {n} righe selezionate", n = st.rows.len()),
+                                    (false, false) => t!("Elimina riga").to_string(),
                                 };
                                 if ui.button(label).clicked() {
                                     if many {
@@ -515,17 +515,17 @@ pub fn show(ui: &mut Ui, p: &Palette, rs: &ResultSet, st: &mut GridState, id: eg
                                 ui.separator();
                             }
                             if let (Some((_, target)), Some(val)) = (links.iter().find(|l| l.0 == ci), &v) {
-                                if ui.button(format!("Vai al record collegato ({target})")).clicked() {
+                                if ui.button(tf!("Vai al record collegato ({dove})", dove = target)).clicked() {
                                     out.follow = Some((ci, val.clone()));
                                     ui.close();
                                 }
                                 ui.separator();
                             }
-                            if ui.button("Copia valore").clicked() {
+                            if ui.button(t!("Copia valore")).clicked() {
                                 ui.ctx().copy_text(v.clone().unwrap_or_default());
                                 ui.close();
                             }
-                            if ui.button("Mostra valore…").clicked() {
+                            if ui.button(t!("Mostra valore…")).clicked() {
                                 out.open_value = Some((rs.columns[ci].clone(), v.clone().unwrap_or_else(|| "[NULL]".into())));
                                 ui.close();
                             }

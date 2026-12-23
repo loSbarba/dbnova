@@ -20,17 +20,19 @@ fn results_area(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, max_rows: 
                         ui.label(RichText::new(m).color(p.ok));
                     }
                 } else {
-                    let mut s = if rs.rows.len() == 1 { "1 riga".to_string() } else { format!("{} righe", rs.rows.len()) };
-                    if rs.truncated {
-                        s.push_str(&format!(" (limite {max_rows})"));
-                    }
+                    let s = match (rs.rows.len(), rs.truncated) {
+                        (1, false) => t!("1 riga").to_string(),
+                        (n, false) => tf!("{n} righe", n = n),
+                        (1, true) => tf!("1 riga (limite {limite})", limite = max_rows),
+                        (n, true) => tf!("{n} righe (limite {limite})", n = n, limite = max_rows),
+                    };
                     ui.label(RichText::new(s).font(semibold(13.0)).color(p.text));
                 }
                 ui.label(RichText::new(format!("· {} ms", tab.last_ms)).color(p.weak));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let has = tab.results.get(tab.active_result).map(|r| !r.columns.is_empty()).unwrap_or(false);
-                if icons::tool_button(ui, Icon::Export, "CSV", "Esporta in CSV", p, has).clicked() {
+                if icons::tool_button(ui, Icon::Export, "CSV", t!("Esporta in CSV"), p, has).clicked() {
                     acts.push(Act::Export(idx));
                 }
                 let docs = tab.results.get(tab.active_result).map(|r| r.documents.is_some()).unwrap_or(false);
@@ -39,7 +41,7 @@ fn results_area(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, max_rows: 
                         acts.push(Act::DocViewChosen(tab.grid.view, true));
                     }
                 }
-                ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text("Cerca nei risultati").desired_width(200.0));
+                ui.add(egui::TextEdit::singleline(&mut tab.grid.search).hint_text(t!("Cerca nei risultati")).desired_width(200.0));
             });
         });
     });
@@ -52,7 +54,7 @@ fn results_area(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, max_rows: 
             .outer_margin(Margin::symmetric(8, 4))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Errore").font(semibold(13.5)).color(p.err));
+                ui.label(RichText::new(t!("Errore")).font(semibold(13.5)).color(p.err));
                 error_body(ui, p, e, ("err", tab.id));
             });
     }
@@ -62,7 +64,7 @@ fn results_area(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, max_rows: 
             if tab.running {
                 ui.spinner();
             } else {
-                let msg = if mongo { "Esegui un comando per vedere i documenti qui" } else { "Esegui una query per vedere i risultati qui" };
+                let msg = if mongo { t!("Esegui un comando per vedere i documenti qui") } else { t!("Esegui una query per vedere i risultati qui") };
                 ui.label(RichText::new(msg).color(p.weak));
             }
         });
@@ -82,13 +84,13 @@ pub(super) fn apply_row_op(rs: &ResultSet, edits: &mut Edits, op: db::DocOp) -> 
     let col = |k: &str| rs.columns.iter().position(|c| c == k);
     let unknown = |vals: &[(String, Option<String>)]| -> Result<(), String> {
         match vals.iter().find(|(k, _)| col(k).is_none()) {
-            Some((k, _)) => Err(format!("La colonna «{k}» non esiste in questa tabella")),
+            Some((k, _)) => Err(tf!("La colonna «{nome}» non esiste in questa tabella", nome = k)),
             None => Ok(()),
         }
     };
     match op {
         db::DocOp::Replace { id, doc } => {
-            let r: usize = id.parse().map_err(|_| "riga non valida".to_string())?;
+            let r: usize = id.parse().map_err(|_| t!("riga non valida").to_string())?;
             let vals = docview::row_values(&doc)?;
             unknown(&vals)?;
             for (k, v) in vals {
@@ -110,7 +112,7 @@ pub(super) fn apply_row_op(rs: &ResultSet, edits: &mut Edits, op: db::DocOp) -> 
             }
         }
         db::DocOp::Delete { id } => {
-            let r: usize = id.parse().map_err(|_| "riga non valida".to_string())?;
+            let r: usize = id.parse().map_err(|_| t!("riga non valida").to_string())?;
             edits.delete_rows(rs, &[r]);
         }
     }
@@ -207,10 +209,10 @@ impl App {
             let gh = fitted.galley.size().y;
             ui.painter().galley(rect.left_center() + vec2(10.0, -gh / 2.0), fitted.galley, fg);
             if ro {
-                ui.painter().text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, "SOLA LETTURA", semibold(11.0), fg);
+                ui.painter().text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, t!("SOLA LETTURA"), semibold(11.0), fg);
             }
             if prod {
-                resp.on_hover_text("Connessione di produzione: ogni istruzione che modifica i dati chiede conferma");
+                resp.on_hover_text(t!("Connessione di produzione: ogni istruzione che modifica i dati chiede conferma"));
             }
         }
         // a click in the editor area: the Delete key no longer belongs to the navigator
@@ -246,7 +248,7 @@ impl App {
         if matches!(tab.kind, TabKind::Data { .. }) {
             egui::Frame::new().inner_margin(Margin { left: 8, right: 8, top: 6, bottom: 0 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let views = [(DataView::Properties, Icon::Info, "Proprietà"), (DataView::Data, Icon::Table, "Dati"), (DataView::Diagram, Icon::Diagram, "Diagramma")];
+                    let views = [(DataView::Properties, Icon::Info, t!("Proprietà")), (DataView::Data, Icon::Table, t!("Dati")), (DataView::Diagram, Icon::Diagram, t!("Diagramma"))];
                     for (v, ic, label) in views {
                         let active = tab.sub == v;
                         let font = if active { semibold(13.0) } else { FontId::proportional(13.0) };
@@ -265,10 +267,10 @@ impl App {
                     }
                     if let Some((from, title)) = tab.came_from.and_then(|f| tab_titles.iter().find(|t| t.0 == f).cloned()) {
                         ui.add_space(12.0);
-                        if ui.button(format!("← {title}")).on_hover_text("Torna alla tabella da cui hai seguito il collegamento").clicked() {
+                        if ui.button(format!("← {title}")).on_hover_text(t!("Torna alla tabella da cui hai seguito il collegamento")).clicked() {
                             acts.push(Act::GoToTab(from));
                         }
-                        if !tab.filter.is_empty() && ui.small_button("Mostra tutto").on_hover_text("Togli il filtro del collegamento").clicked() {
+                        if !tab.filter.is_empty() && ui.small_button(t!("Mostra tutto")).on_hover_text(t!("Togli il filtro del collegamento")).clicked() {
                             tab.filter.clear();
                             acts.push(Act::Reload(idx));
                         }
@@ -279,8 +281,8 @@ impl App {
                         // (a right-to-left layout would otherwise paint over the buttons)
                         let n = tab.edits.count();
                         let (full, less) = match n {
-                            1 => ("● 1 modifica non salvata — Ctrl+S per salvare".to_string(), "● 1 non salvata".to_string()),
-                            _ => (format!("● {n} modifiche non salvate — Ctrl+S per salvare"), format!("● {n} non salvate")),
+                            1 => (t!("● 1 modifica non salvata — Ctrl+S per salvare").to_string(), t!("● 1 non salvata").to_string()),
+                            _ => (tf!("● {n} modifiche non salvate — Ctrl+S per salvare", n = n), tf!("● {n} non salvate", n = n)),
                         };
                         let full = theme::kbd(&full);
                         let font = egui::TextStyle::Body.resolve(ui.style());
@@ -318,7 +320,7 @@ impl App {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
                     crate::logos::db_icon(ui.painter(), rect, driver, &p, false);
                 }
-                let label = current.as_ref().map(|x| x.1.clone()).unwrap_or_else(|| "Nessuna connessione".into());
+                let label = current.as_ref().map(|x| x.1.clone()).unwrap_or_else(|| t!("Nessuna connessione").into());
                 ui.add_enabled_ui(is_script, |ui| {
                     egui::ComboBox::from_id_salt(("conn", tab.id)).selected_text(label).width(combo_w).truncate().show_ui(ui, |ui| {
                         for (id, name, ..) in &conns {
@@ -331,34 +333,34 @@ impl App {
                 if let Some(c) = tab.conn {
                     let st = states.get(&c).copied().unwrap_or(ConnState::Disconnected);
                     if st != ConnState::Connected && st != ConnState::Connecting {
-                        ui.label(RichText::new("Non connesso").small().color(p.weak));
-                        if ui.small_button("Connetti").clicked() {
+                        ui.label(RichText::new(t!("Non connesso")).small().color(p.weak));
+                        if ui.small_button(t!("Connetti")).clicked() {
                             acts.push(Act::Connect(c));
                         }
                     }
                 }
                 ui.add_space(8.0);
                 if is_script {
-                    let run = egui::Button::new(RichText::new("▶  Esegui").color(Color32::WHITE)).fill(p.accent);
-                    if ui.add_enabled(!tab.running, run).on_hover_text(theme::kbd("Ctrl+Invio: esegue l'istruzione sotto il cursore o la selezione")).clicked() {
+                    let run = egui::Button::new(RichText::new(format!("▶  {}", t!("Esegui"))).color(Color32::WHITE)).fill(p.accent);
+                    if ui.add_enabled(!tab.running, run).on_hover_text(theme::kbd(t!("Ctrl+Invio: esegue l'istruzione sotto il cursore o la selezione"))).clicked() {
                         acts.push(Act::Run(idx, false));
                     }
-                    if ui.add_enabled(!tab.running, egui::Button::new("Esegui script")).on_hover_text(theme::kbd("Alt+X")).clicked() {
+                    if ui.add_enabled(!tab.running, egui::Button::new(t!("Esegui script"))).on_hover_text(theme::kbd("Alt+X")).clicked() {
                         acts.push(Act::Run(idx, true));
                     }
                     if tab.running && cancel_button(ui, tab.cancel.is_some()).clicked() {
                         acts.push(Act::Cancel(idx));
                     }
-                    if ui.button("Salva").clicked() {
+                    if ui.button(t!("Salva")).clicked() {
                         acts.push(Act::Save(idx, false));
                     }
                 } else {
-                    let hint = if mongo { "filtro, es. { citta: 'Roma' }" } else { "condizione WHERE, es. country = 'Italia'" };
+                    let hint = if mongo { t!("filtro, es. { citta: 'Roma' }") } else { t!("condizione WHERE, es. country = 'Italia'") };
                     // "Filtro:" + a usable field + Applica + Ricarica, or all of them on the next line
                     if ui.available_size_before_wrap().x < 50.0 + 160.0 + 110.0 {
                         ui.end_row();
                     }
-                    ui.label(RichText::new("Filtro:").color(p.weak));
+                    ui.label(RichText::new(t!("Filtro:")).color(p.weak));
                     let fid = egui::Id::new(("filtertext", tab.id));
                     let mut accept = None;
                     let mut close = false;
@@ -405,10 +407,10 @@ impl App {
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && accept.is_none() {
                         acts.push(Act::Reload(idx));
                     }
-                    if ui.button("Applica").clicked() {
+                    if ui.button(t!("Applica")).clicked() {
                         acts.push(Act::Reload(idx));
                     }
-                    if icons::tool_button(ui, Icon::Refresh, "", "Ricarica", &p, !tab.running).clicked() {
+                    if icons::tool_button(ui, Icon::Refresh, "", t!("Ricarica"), &p, !tab.running).clicked() {
                         acts.push(Act::Reload(idx));
                     }
                 }
@@ -418,17 +420,17 @@ impl App {
                     }
                     ui.spinner();
                     let text = if tab.saving {
-                        "salvataggio…".to_string()
+                        t!("salvataggio…").to_string()
                     } else {
-                        let mut s = match tab.run_started {
-                            Some(t0) => format!("in esecuzione · {}", elapsed_label(t0.elapsed().as_secs_f64())),
-                            None => "in esecuzione…".to_string(),
+                        let time = tab.run_started.map(|t0| elapsed_label(t0.elapsed().as_secs_f64()));
+                        let mut s = match (time, tab.run_limit) {
+                            (Some(t), 0) => tf!("in esecuzione · {tempo}", tempo = t),
+                            (Some(t), limit) => tf!("in esecuzione · {tempo} (limite {limite} s)", tempo = t, limite = limit),
+                            (None, 0) => t!("in esecuzione…").to_string(),
+                            (None, limit) => tf!("in esecuzione… (limite {limite} s)", limite = limit),
                         };
-                        if tab.run_limit > 0 {
-                            s.push_str(&format!(" (limite {} s)", tab.run_limit));
-                        }
                         if tab.cancel.is_some() {
-                            s.push_str(" · annullamento in corso…");
+                            s = format!("{s} · {}", t!("annullamento in corso…"));
                         }
                         s
                     };
@@ -507,9 +509,9 @@ impl App {
                 egui::ScrollArea::vertical().id_salt(("editor", tab.id)).auto_shrink(false).show(ui, |ui| {
                     let rows = ((ui.available_height() - 16.0) / 18.0).max(4.0) as usize;
                     let hint = if mongo {
-                        "db.raccolta.find({ campo: \"valore\" })   ·   show collections   ·   Ctrl+Invio per eseguire   ·   Ctrl+Spazio suggerimenti"
+                        t!("db.raccolta.find({ campo: \"valore\" })   ·   show collections   ·   Ctrl+Invio per eseguire   ·   Ctrl+Spazio suggerimenti")
                     } else {
-                        "SELECT * FROM tabella;   ·   Ctrl+Invio esegue l'istruzione, Alt+X tutto lo script   ·   Ctrl+Spazio suggerimenti"
+                        t!("SELECT * FROM tabella;   ·   Ctrl+Invio esegue l'istruzione, Alt+X tutto lo script   ·   Ctrl+Spazio suggerimenti")
                     };
                     let out = egui::TextEdit::multiline(&mut tab.text)
                         .id(te_id)
@@ -552,11 +554,11 @@ impl App {
                         _ => String::new(),
                     };
                     out.response.response.context_menu(|ui| {
-                        if ui.add_enabled(!sel_text.trim().is_empty(), egui::Button::new("Salva come snippet…")).on_disabled_hover_text("Seleziona prima il testo da salvare").clicked() {
+                        if ui.add_enabled(!sel_text.trim().is_empty(), egui::Button::new(t!("Salva come snippet…"))).on_disabled_hover_text(t!("Seleziona prima il testo da salvare")).clicked() {
                             acts.push(Act::SaveSnippet(sel_text.clone()));
                             ui.close();
                         }
-                        let label = if sel_text.is_empty() { "Formatta" } else { "Formatta la selezione" };
+                        let label = if sel_text.is_empty() { t!("Formatta") } else { t!("Formatta la selezione") };
                         if ui.add(egui::Button::new(label).shortcut_text(theme::kbd("Ctrl+Maiusc+F"))).clicked() {
                             acts.push(Act::Format);
                             ui.close();
@@ -604,10 +606,10 @@ impl App {
             // reopened from the last session: nothing is loaded until the person asks
             ui.add_space((ui.available_height() * 0.4 - 40.0).max(20.0));
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("Non connesso").font(semibold(15.0)).color(p.weak));
-                ui.label(RichText::new("Scheda riaperta dall'ultima sessione: i dati si caricano quando la apri.").color(p.weak));
+                ui.label(RichText::new(t!("Non connesso")).font(semibold(15.0)).color(p.weak));
+                ui.label(RichText::new(t!("Scheda riaperta dall'ultima sessione: i dati si caricano quando la apri.")).color(p.weak));
                 ui.add_space(8.0);
-                if ui.add(egui::Button::new(RichText::new("Connetti e carica i dati").color(Color32::WHITE)).fill(p.accent).min_size(vec2(190.0, 30.0))).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t!("Connetti e carica i dati")).color(Color32::WHITE)).fill(p.accent).min_size(vec2(190.0, 30.0))).clicked() {
                     acts.push(Act::LoadRestored(idx));
                 }
             });
@@ -699,11 +701,11 @@ impl App {
         ui.add_space((ui.available_height() * 0.5 - 90.0).max(20.0));
         ui.vertical_centered(|ui| {
             let hints = [
-                ("Nuova connessione", "Ctrl+Maiusc+N"),
-                ("Script SQL recente", "Ctrl+Invio"),
-                ("Nuovo script", "Ctrl+]"),
-                ("Trova file con nome…", "Ctrl+O"),
-                ("Filtra connessioni", "Ctrl+Maiusc+D"),
+                (t!("Nuova connessione"), "Ctrl+Maiusc+N"),
+                (t!("Script SQL recente"), "Ctrl+Invio"),
+                (t!("Nuovo script"), "Ctrl+]"),
+                (t!("Trova file con nome…"), "Ctrl+O"),
+                (t!("Filtra connessioni"), "Ctrl+Maiusc+D"),
             ];
             let col_w = 180.0;
             for (a, b) in hints {
@@ -722,10 +724,10 @@ impl App {
             ui.horizontal(|ui| {
                 let total = 2.0 * 170.0 + 10.0;
                 ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-                if ui.add(egui::Button::new(RichText::new("+  Nuova connessione").color(Color32::WHITE)).fill(p.accent).min_size(vec2(170.0, 34.0))).clicked() {
+                if ui.add(egui::Button::new(RichText::new(format!("+  {}", t!("Nuova connessione"))).color(Color32::WHITE)).fill(p.accent).min_size(vec2(170.0, 34.0))).clicked() {
                     self.wizard = Some(Wizard::new());
                 }
-                if ui.add(egui::Button::new("Apri editor SQL").min_size(vec2(170.0, 34.0))).on_hover_text(theme::kbd("F3: riapre l'ultimo script salvato della connessione selezionata, o ne crea uno nuovo")).clicked() {
+                if ui.add(egui::Button::new(t!("Apri editor SQL")).min_size(vec2(170.0, 34.0))).on_hover_text(theme::kbd(t!("F3: riapre l'ultimo script salvato della connessione selezionata, o ne crea uno nuovo"))).clicked() {
                     self.open_editor(None);
                 }
             });

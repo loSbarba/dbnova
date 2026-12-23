@@ -341,7 +341,7 @@ impl App {
                     }
                     if ui.button("Elimina file").clicked() {
                         if model::look_only() {
-                            self.toast(&ctx, LOOK_ONLY_FILES, false);
+                            self.toast(&ctx, crate::i18n::tr(LOOK_ONLY_FILES), false);
                         } else {
                             let _ = std::fs::remove_file(&s);
                             self.refresh_scripts();
