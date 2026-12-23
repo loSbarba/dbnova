@@ -4,7 +4,9 @@ param(
     # Folder URL where you upload the files, WITHOUT trailing slash, e.g.
     # https://github.com/USER/REPO/releases/latest/download   (GitHub Releases)
     [string]$BaseUrl = "https://github.com/loSbarba/dbnova/releases/latest/download",
-    [string]$Notes = ""
+    [string]$Notes = "",
+    # the same sentence in English ("notes_en"); without it the program shows $Notes in English too
+    [string]$NotesEn = ""
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -68,7 +70,10 @@ Add-Platform "macos-arm64" "Dbnova-$version-macos-arm64.dmg"
 Add-Platform "macos-x64" "Dbnova-$version-macos-x64.dmg"
 Add-Platform "linux-x64" "Dbnova-$version-linux-x86_64.tar.gz"
 Add-Platform "linux-x64-deb" "dbnova_${version}_amd64.deb"
-$json = [ordered]@{ version = $version; url = $url; sha256 = $hash; notes = $Notes; platforms = $platforms } | ConvertTo-Json -Depth 5
+$latest = [ordered]@{ version = $version; url = $url; sha256 = $hash; notes = $Notes }
+if ($NotesEn) { $latest["notes_en"] = $NotesEn }
+$latest["platforms"] = $platforms
+$json = $latest | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText((Join-Path (Resolve-Path dist) "latest.json"), $json, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "latest.json: sistemi inclusi = $($platforms.Keys -join ', ')"
 Write-Host "Upload these files: dist\Dbnova-Setup-$version.exe, dist\latest.json (and the macOS / Linux files listed in it)"

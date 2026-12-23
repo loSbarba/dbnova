@@ -64,9 +64,10 @@ Everything is done by the workflow `.github/workflows/release.yml` (steps in
    `## [X.Y.Z] - YYYY-MM-DD`, change `version` in `Cargo.toml` and commit (the `/rilascio`
    command of Claude Code does all of this and the steps below, asking for confirmation);
 2. create an **annotated** tag whose message is the update note (one short sentence for
-   non-technical people), and push it:
+   non-technical people), in Italian and then in English on a line that starts with `EN: `
+   (without it the program shows the Italian one in English too), and push it:
    ```powershell
-   git tag -a v0.9.0 -m "Cosa cambia, in una frase"
+   git tag -a v0.9.0 -m "Cosa cambia, in una frase" -m "EN: What changes, in one sentence"
    git push origin main v0.9.0
    ```
 
@@ -78,15 +79,17 @@ The workflow then:
   left by an earlier run is reused;
 - creates a draft release "Dbnova X.Y.Z" on `loSbarba/dbnova` (drafts are invisible to users and
   ignored by `releases/latest`), whose description is the tag message, the section of
-  `CHANGELOG.md`, the installation instructions for the three systems and the links to the source
-  code and to the [Code signing policy](CODE_SIGNING.md) (the update popup and `notes` in
+  `CHANGELOG.md` (Italian only), the installation instructions for the three systems in Italian
+  and in English and the links to the source code and to the
+  [Code signing policy](CODE_SIGNING.en.md) (the update popup, `notes` and `notes_en` in
   `latest.json` stay the tag message only);
 - builds in parallel Windows (`windows-latest`, toolchain gnu with GCC from MSYS2 UCRT64,
   `build-installer.ps1` and Inno Setup), Linux (`build-linux.sh` in `rust:1-bullseye`) and macOS
   (`build-macos.sh`); each job uploads its files straight into the draft (no GitHub artifacts);
 - when all three succeeded, downloads the files from the draft and writes `latest.json`
-  (`version`, `url`, `sha256`, `notes` for Windows, plus `platforms`: `windows-x64`,
-  `macos-arm64`, `macos-x64`, `linux-x64`, `linux-x64-deb`); it checks every key, that every url
+  (`version`, `url`, `sha256`, `notes` for Windows, `notes_en` if the tag has the English
+  sentence, plus `platforms`: `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`,
+  `linux-x64-deb`); it checks every key, that every url
   is a file of the release and that every sha256 matches both the downloaded file and the digest
   GitHub computed. Anything wrong stops it without publishing;
 - uploads `latest.json` and publishes the release as "latest", then checks that

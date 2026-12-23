@@ -37,9 +37,9 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(tf!("Nuova versione disponibile: {versione} (hai la {attuale})", versione = rel.version, attuale = update::CURRENT)).color(p.text));
             // one line only, so the reminder stays thin (the full notes are in the update window)
-            if let Some(n) = rel.notes.as_deref().and_then(|n| n.lines().map(str::trim).find(|l| !l.is_empty())) {
+            if let Some((notes, n)) = rel.notes_here().and_then(|notes| Some((notes, notes.lines().map(str::trim).find(|l| !l.is_empty())?))) {
                 let short: String = n.chars().take(90).collect();
-                let more = n.chars().count() > 90 || rel.notes.as_deref().map(|x| x.trim().lines().count() > 1).unwrap_or(false);
+                let more = n.chars().count() > 90 || notes.lines().count() > 1;
                 ui.label(RichText::new(if more { format!("{short} …") } else { short }).small().color(p.weak));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -148,7 +148,7 @@ impl App {
                             .color(p.text),
                     );
                 });
-                if let Some(notes) = rel.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                if let Some(notes) = rel.notes_here() {
                     ui.add_space(8.0);
                     ui.label(RichText::new(t!("Novità")).small().color(p.weak));
                     egui::Frame::new()

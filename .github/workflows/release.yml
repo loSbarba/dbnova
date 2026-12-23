@@ -3,10 +3,11 @@
 #
 # Rilascio vero (di solito con /rilascio in Claude Code): aggiungi a CHANGELOG.md la sezione
 # "## [X.Y.Z] - AAAA-MM-GG", alza la versione in Cargo.toml, poi
-#     git tag -a vX.Y.Z -m "cosa cambia, in una frase per non tecnici"
+#     git tag -a vX.Y.Z -m "cosa cambia, in una frase per non tecnici" -m "EN: la stessa frase in inglese"
 #     git push origin main vX.Y.Z
-# Il messaggio del tag diventa le note dell'aggiornamento (popup e latest.json). La descrizione
-# della release è: messaggio del tag, sezione della versione di CHANGELOG.md (senza, il rilascio
+# Il messaggio del tag diventa le note dell'aggiornamento (popup e latest.json): la frase inglese,
+# in fondo su una riga che inizia con "EN: ", va in "notes_en"; se manca si usa quella italiana.
+# La descrizione della release è: messaggio del tag, sezione della versione di CHANGELOG.md (senza, il rilascio
 # si ferma; nelle prove c'è un segnaposto), istruzioni di installazione e link al codice sorgente.
 #
 # Prova (Actions > Rilascio > Run workflow): compila tutto e crea una release draft
@@ -57,6 +58,7 @@ jobs:
       prova: ${{ steps.p.outputs.prova }}
       release_id: ${{ steps.p.outputs.release_id }}
       notes: ${{ steps.p.outputs.notes }}
+      notes_en: ${{ steps.p.outputs.notes_en }}
     steps:
       - uses: actions/checkout@v4
       - name: Test di rilascio.sh (GitHub finto)
@@ -244,4 +246,5 @@ jobs:
           TAG: ${{ needs.prepara.outputs.tag }}
           PROVA: ${{ needs.prepara.outputs.prova }}
           NOTES: ${{ needs.prepara.outputs.notes }}
+          NOTES_EN: ${{ needs.prepara.outputs.notes_en }}
         run: bash .github/scripts/rilascio.sh pubblica

@@ -244,12 +244,22 @@ expect "la descrizione ha la sezione 0.8.0 di CHANGELOG.md" state_is \
     '.releases[0].body | contains("## Cosa cambia\n\n### Novità\n- Funzione nuova.\n\n### Correzioni\n- Errore corretto.\n\n## Installazione")' true
 expect "nessun'altra sezione del changelog" state_is \
     '.releases[0].body | (contains("Cosa futura") or contains("Da non prendere") or contains("Vecchia modifica") or contains("\r"))' false
+expect "senza riga EN: nessuna frase inglese, né in uscita né nella descrizione" test "$(output_of notes_en)-$(state '.releases[0].body | contains("**English:**")')" = -false
+expect "senza riga EN: avviso nel log" grep -qF "non ha la frase in inglese" "$FAKE/log"
 expect "installazione per Windows" state_is \
     '.releases[0].body | contains("Dbnova-Setup-0.8.0.exe") and contains("Windows ha protetto il PC") and contains("Ulteriori informazioni") and contains("Esegui comunque")' true
 expect "installazione per macOS" state_is \
     '.releases[0].body | contains("Dbnova-0.8.0-macos.dmg") and contains("tasto destro > **Apri**") and contains("xattr -dr com.apple.quarantine /Applications/Dbnova.app")' true
 expect "installazione per Linux" state_is \
     '.releases[0].body | contains("sudo apt install ./dbnova_0.8.0_amd64.deb") and contains("Dbnova-0.8.0-linux-x86_64.tar.gz") and contains("./install.sh")' true
+expect "installazione in inglese per Windows" state_is \
+    '.releases[0].body | contains("## Installation\n") and contains("download `Dbnova-Setup-0.8.0.exe`") and contains("Windows protected your PC") and contains("**More info** → **Run anyway**")' true
+expect "installazione in inglese per macOS e Linux" state_is \
+    '.releases[0].body | contains("open `Dbnova-0.8.0-macos.dmg`") and contains("unpack `Dbnova-0.8.0-linux-x86_64.tar.gz`")' true
+expect "l'inglese viene dopo l'italiano" state_is \
+    '.releases[0].body | (index("## Installazione") < index("## Installation\n")) and (index("## Installation\n") < index("## Codice sorgente"))' true
+expect "link alla Code signing policy in inglese" state_is \
+    '.releases[0].body | contains("(https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.en.md)")' true
 expect "link al codice sorgente" state_is '.releases[0].body | contains("https://github.com/loSbarba/dbnova ")' true
 expect "link alla Code signing policy" state_is \
     '.releases[0].body | contains("[Code signing policy](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md)")' true
@@ -264,6 +274,40 @@ expect "stessa release (id 100)" test "$(output_of release_id)" = 100
 expect "ancora una sola release" state_is '.releases | length' 1
 expect "il tag è ancora v0.8.0" state_is '.releases[0].tag_name' v0.8.0
 expect "PATCH con tag_name e target_commitish" writes_keep_tag v0.8.0
+
+echo "prepara, messaggio del tag con la frase inglese in fondo (EN: ...): le separa"
+reset; as_tag_push
+FAKE_TAG_MSG=$(printf 'Note della 0.8.0\n\nEN: Notes for 0.8.0')
+run_cmd cmd_prepara
+expect "prepara riesce" succeeds
+expect "notes è solo la frase italiana" test "$(output_of notes)" = "Note della 0.8.0"
+expect "notes_en è solo la frase inglese, senza EN:" test "$(output_of notes_en)" = "Notes for 0.8.0"
+expect "nella descrizione ci sono tutte e due" state_is \
+    '.releases[0].body | startswith("Note della 0.8.0\n\n**English:** Notes for 0.8.0\n\n## Cosa cambia\n\n")' true
+expect "nessun avviso" bash -c '! grep -qF "non ha la frase in inglese" "$FAKE/log"'
+
+echo "prepara, frasi su più righe, a capo CRLF e tag firmato"
+reset; as_tag_push
+FAKE_TAG_MSG=$(printf '• Uno\r\n• Due (EN: non qui)\r\n\r\nEN:  • One  \r\n• Two\r\n-----BEGIN SSH SIGNATURE-----\r\nabc\r\n-----END SSH SIGNATURE-----')
+run_cmd cmd_prepara
+expect "prepara riesce" succeeds
+expect "la parte italiana, con EN: a metà riga intatto" test "$(output_of notes)" = "$(printf '• Uno\n• Due (EN: non qui)')"
+expect "la parte inglese, senza la firma" test "$(output_of notes_en)" = "$(printf '• One\n• Two')"
+
+echo "prepara, riga EN: vuota: come se mancasse"
+reset; as_tag_push
+FAKE_TAG_MSG=$(printf 'Note della 0.8.0\n\nEN: ')
+run_cmd cmd_prepara
+expect "prepara riesce" succeeds
+expect "notes senza la riga EN:" test "$(output_of notes)" = "Note della 0.8.0"
+expect "notes_en vuoto, con l'avviso" bash -c '[ -z "$1" ] && grep -qF "non ha la frase in inglese" "$FAKE/log"' _ "$(output_of notes_en)"
+
+echo "prepara, messaggio del tag con la sola frase inglese: si ferma"
+reset; as_tag_push
+FAKE_TAG_MSG="EN: Notes for 0.8.0"
+run_cmd cmd_prepara
+expect "si ferma con l'errore" fails_with "non ha la frase in italiano"
+expect "nessuna release creata" state_is '.releases | length' 0
 
 echo "prepara con una draft già diventata untagged-... con lo stesso titolo: la riusa e riallinea il tag"
 reset; as_tag_push
@@ -292,6 +336,7 @@ expect "prepara riesce" succeeds
 expect "riusa la draft 40" test "$(output_of release_id)" = 40
 expect "tag di prova" state_is '.releases[] | select(.id == 40) | .tag_name' v0.8.0-prova-555
 expect "in uscita prova=true" test "$(output_of prova)" = true
+expect "la nota predefinita della prova è nelle due lingue" test "$(output_of notes) / $(output_of notes_en)" = "Prova del workflow di rilascio (run 7) / Test of the release workflow (run 7)"
 
 echo "changelog_section: sezioni, versioni con lo stesso inizio, file mancante"
 reset
@@ -362,7 +407,7 @@ expect "carica riesce" succeeds
 expect "quattro file nella draft" state_is '.releases[0].assets | length' 4
 t=$(mktemp); jq '.releases[0].tag_name = "untagged-7fe0ba0f9dd3196d5e44"' "$FAKE/state.json" > "$t"; mv "$t" "$FAKE/state.json"
 : > "$FAKE/requests.log"
-export VERSION=0.8.0 TAG=v0.8.0 PROVA=false NOTES="Note della 0.8.0" RELEASE_ID=100
+export VERSION=0.8.0 TAG=v0.8.0 PROVA=false NOTES="Note della 0.8.0" NOTES_EN="Notes for 0.8.0" RELEASE_ID=100
 run_cmd cmd_pubblica
 expect "pubblica riesce" succeeds
 expect "pubblicata, con tag v0.8.0, come latest" state_is '.releases[0] | "\(.draft) \(.tag_name) \(.target_commitish)"' "false v0.8.0 main"
@@ -371,8 +416,23 @@ expect "latest.json nella release" state_is '[.releases[0].assets[] | select(.na
 expect "ogni PATCH ha tag_name e target_commitish" writes_keep_tag v0.8.0
 aid=$(state -r '.releases[0].assets[] | select(.name == "latest.json") | .id')
 expect "latest.json: versione, note e sha256 di Windows" jq -e --arg s "$(sha256sum "$FAKE/dist/Dbnova-Setup-0.8.0.exe" | cut -d' ' -f1)" \
-    '.version == "0.8.0" and .notes == "Note della 0.8.0" and .sha256 == $s and .platforms["windows-x64"].sha256 == $s
+    '.version == "0.8.0" and .notes == "Note della 0.8.0" and .notes_en == "Notes for 0.8.0" and .sha256 == $s and .platforms["windows-x64"].sha256 == $s
      and (.platforms | keys | sort) == ["linux-x64", "linux-x64-deb", "macos-arm64", "macos-x64", "windows-x64"]' "$FAKE/files/$aid" >/dev/null
+
+echo "latest.json senza la frase inglese: niente notes_en (le app mostrano notes); vuota o non testo non passa la verifica"
+reset
+dist_files
+export NOTES="Note della 0.8.0"; unset NOTES_EN
+run_cmd cmd_latest_json "$FAKE/dist" 0.8.0
+expect "notes c'è, notes_en no" jq -e '.notes == "Note della 0.8.0" and (has("notes_en") | not)' "$FAKE/log" >/dev/null
+cp "$FAKE/log" "$FAKE/latest.json"
+run_cmd cmd_verifica_latest "$FAKE/latest.json" "$FAKE/dist" 0.8.0
+expect "la verifica passa senza notes_en" succeeds
+for bad in '""' '3'; do
+    jq --argjson b "$bad" '.notes_en = $b' "$FAKE/latest.json" > "$FAKE/latest-bad.json"
+    run_cmd cmd_verifica_latest "$FAKE/latest-bad.json" "$FAKE/dist" 0.8.0
+    expect "notes_en = $bad: la verifica si ferma" fails_with "notes_en è vuoto o non è un testo"
+done
 
 echo "pubblica su una release con un altro tag: si ferma"
 reset; as_tag_push

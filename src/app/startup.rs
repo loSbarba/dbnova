@@ -647,6 +647,7 @@ impl App {
                     url: "https://example.invalid/Dbnova-Setup-9.9.9.exe".into(),
                     sha256: None,
                     notes: Some("• Finestra di aggiornamento al centro dello schermo\n• Collegamenti cliccabili sulle chiavi esterne\n• Correzioni varie".into()), // i18n:ok, demo
+                    notes_en: Some("• Update window in the middle of the screen\n• Clickable links on foreign keys\n• Various fixes".into()),
                     platforms: deb.then(|| {
                         let asset = |url: &str| update::Asset { url: url.into(), sha256: None };
                         HashMap::from([

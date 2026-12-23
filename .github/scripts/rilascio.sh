@@ -4,11 +4,13 @@
 #
 #   prepara                          controlla tag, note e CHANGELOG.md, trova o crea la release draft
 #                                    (descrizione: note del tag, sezione di CHANGELOG.md, installazione,
-#                                    codice sorgente; scrive version, tag, prova, release_id, notes in GITHUB_OUTPUT)
+#                                    codice sorgente; scrive version, tag, prova, release_id, notes e
+#                                    notes_en in GITHUB_OUTPUT)
 #   carica FILE...                   carica i file nella draft RELEASE_ID (sostituisce quelli con lo stesso nome)
 #   pubblica                         scarica i file dalla draft, crea e verifica latest.json, lo carica
 #                                    e, se non è una prova, pubblica la release come "latest"
-#   latest-json DIR VERSIONE         stampa latest.json per i file in DIR (note dalla variabile NOTES)
+#   latest-json DIR VERSIONE         stampa latest.json per i file in DIR (note dalle variabili
+#                                    NOTES e NOTES_EN; senza la seconda non c'è "notes_en")
 #   verifica-latest FILE DIR VERSIONE [ELENCO]
 #                                    controlla latest.json: chiavi, url, file della release (ELENCO, un nome
 #                                    per riga; se manca, i file in DIR) e sha256 dei file in DIR
@@ -127,9 +129,18 @@ changelog_section() {
         on { while (blank > 0) { print ""; blank-- } print; started = 1 }'
 }
 
-# release_body NOTE SEZIONE VERSIONE: descrizione della release (Markdown)
+# Il messaggio del tag (o la nota della prova) è la frase in italiano e, in fondo, quella in inglese
+# su una riga che inizia con "EN: ". Le due funzioni leggono il messaggio da stdin e ne stampano una
+# parte (l'inglese senza "EN: "), senza spazi a fine riga né righe vuote all'inizio.
+trim_message() { tr -d '\r' | sed -e 's/[[:space:]]*$//' | sed -e '/./,$!d'; }
+message_it() { sed -e '/^EN:/,$d' | trim_message; }
+message_en() { sed -n -e '/^EN:/,$p' | sed -e '1s/^EN:[[:space:]]*//' | trim_message; }
+
+# release_body NOTE NOTE-IN-INGLESE SEZIONE VERSIONE: descrizione della release (Markdown). La
+# sezione del changelog è in italiano, l'installazione nelle due lingue.
 release_body() {
-    local notes=$1 section=$2 v=$3
+    local notes=$1 notes_en=$2 section=$3 v=$4
+    [ -z "$notes_en" ] || notes+=$'\n\n'"**English:** $notes_en"
     cat <<EOF
 $notes
 
@@ -147,9 +158,19 @@ $section
 
 Chi ha già Dbnova riceve l'aggiornamento dall'app: su Windows si installa da solo, su macOS e Linux si apre il download del file giusto.
 
-## Codice sorgente
+## Installation
 
-https://github.com/loSbarba/dbnova (licenza Apache-2.0) · [Code signing policy](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md)
+- **Windows**: download \`$(exe_name "$v")\` and run it; it installs for the current user, without administrator rights. The installer is not signed: if "Windows protected your PC" appears, choose **More info** → **Run anyway**.
+- **macOS** (Intel and Apple Silicon): open \`$(dmg_name "$v")\` and drag Dbnova to Applications. The app is not signed by Apple: the first time, open it with right-click > **Open**, or from the Terminal with \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
+- **Linux** (x86_64, glibc 2.31 or later):
+  - Debian, Ubuntu, Mint: \`sudo apt install ./$(deb_name "$v")\`;
+  - other distributions: unpack \`$(tgz_name "$v")\` and run \`./install.sh\`.
+
+If you already have Dbnova, the app offers you the update: on Windows it installs itself, on macOS and Linux the download of the right file opens.
+
+## Codice sorgente / Source code
+
+https://github.com/loSbarba/dbnova (licenza Apache-2.0 / Apache-2.0 license) · [Code signing policy](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md) ([in English](https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.en.md))
 EOF
 }
 
@@ -182,7 +203,7 @@ summary() { printf '%s\n' "$*" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; }
 # ---------------------------------------------------------------------------------------------
 cmd_prepara() {
     need_tools
-    local version tag name notes prova
+    local version tag name message notes notes_en prova
     version=$(cargo_version)
     [ -n "$version" ] || die "Versione non trovata in Cargo.toml"
 
@@ -197,16 +218,21 @@ cmd_prepara() {
         local fix="ricrealo con le note: git tag -d $tag; git push origin :refs/tags/$tag; git tag -a $tag -m \"cosa cambia\"; git push origin $tag"
         [ "$(git cat-file -t "refs/tags/$tag")" = tag ] || die "Il tag $tag non ha note (è un tag semplice, non annotato): $fix"
         # messaggio del tag: dopo le intestazioni e la riga vuota, senza un'eventuale firma
-        notes=$(git cat-file tag "refs/tags/$tag" | tr -d '\r' | sed '1,/^$/d' \
-            | sed -E '/^-----BEGIN (PGP|SSH) SIGNATURE-----$/,$d' \
-            | sed -e 's/[[:space:]]*$//' | sed -e '/./,$!d')
-        [ -n "$notes" ] || die "Il tag $tag ha un messaggio vuoto: $fix"
+        message=$(git cat-file tag "refs/tags/$tag" | tr -d '\r' | sed '1,/^$/d' \
+            | sed -E '/^-----BEGIN (PGP|SSH) SIGNATURE-----$/,$d' | trim_message)
+        [ -n "$message" ] || die "Il tag $tag ha un messaggio vuoto: $fix"
+        [ -n "$(message_it <<<"$message")" ] \
+            || die "Il messaggio del tag $tag non ha la frase in italiano, che va prima della riga \"EN: ...\": $fix"
     else
         prova=true
         tag="v$version-prova-${GITHUB_RUN_ID:?}"
-        notes=${NOTE_PROVA:-}
-        [ -n "$notes" ] || notes="Prova del workflow di rilascio (run ${GITHUB_RUN_NUMBER:-?})"
+        message=${NOTE_PROVA:-}
+        [ -n "$(message_it <<<"$message")" ] \
+            || message="Prova del workflow di rilascio (run ${GITHUB_RUN_NUMBER:-?})"$'\n\n'"EN: Test of the release workflow (run ${GITHUB_RUN_NUMBER:-?})"
     fi
+    notes=$(message_it <<<"$message")
+    notes_en=$(message_en <<<"$message")
+    [ -n "$notes_en" ] || echo "::warning::Il messaggio del tag non ha la frase in inglese (in fondo, su una riga che inizia con \"EN: \"): chi usa Dbnova in inglese vedrà le note in italiano"
     name=$(release_name "$version" "$prova")
 
     # descrizione della release: note del tag + sezione di CHANGELOG.md + installazione + sorgente.
@@ -220,11 +246,12 @@ cmd_prepara() {
             die "CHANGELOG.md non ha la sezione \"## [$version] - AAAA-MM-GG\" (o è vuota): aggiungila con le modifiche di questa versione (/rilascio lo fa), fai il commit e ricrea il tag su quel commit: git tag -d $tag; git push origin :refs/tags/$tag; git tag -a $tag -m \"cosa cambia\"; git push origin main $tag"
         fi
     fi
-    body=$(release_body "$notes" "$section" "$version")
+    body=$(release_body "$notes" "$notes_en" "$section" "$version")
 
     echo "Versione $version, tag $tag, prova: $prova"
     echo "Note:"
     printf '%s\n' "$notes"
+    [ -z "$notes_en" ] || printf 'Note in inglese:\n%s\n' "$notes_en"
     echo "Descrizione della release:"
     printf '%s\n' "$body"
 
@@ -235,8 +262,10 @@ cmd_prepara() {
     output prova "$prova"
     output release_id "$DRAFT_ID"
     output notes "$notes"
+    output notes_en "$notes_en"
     summary "### Release draft $tag su $REPO" "" "- titolo: $name" "- prova: $prova" "" \
-        "#### Note (popup di aggiornamento)" "" '```' "$notes" '```' "" "#### Descrizione della release" "" "$body"
+        "#### Note (popup di aggiornamento)" "" '```' "$notes" '```' "" \
+        "#### Note in inglese" "" '```' "${notes_en:-(mancano: si usano quelle in italiano)}" '```' "" "#### Descrizione della release" "" "$body"
 }
 
 # draft_release TAG TITOLO DESCRIZIONE: trova o crea su $REPO la release draft TAG con quel titolo
@@ -324,7 +353,9 @@ cmd_latest_json() {
     exe=$(exe_name "$v"); dmg=$(dmg_name "$v"); tgz=$(tgz_name "$v"); deb=$(deb_name "$v")
     # Il primo livello (version/url/sha256/notes) è Windows e deve restare: le copie installate
     # fino alla 0.3 leggono solo quello. "platforms" ha un file per sistema (il dmg è universale).
-    jq -n --arg v "$v" --arg notes "${NOTES:-}" --arg base "$BASE_URL" \
+    # "notes_en" c'è solo se c'è la frase inglese: le copie fino alla 0.8.5 non lo leggono, le altre
+    # in inglese mostrano "notes" quando manca.
+    jq -n --arg v "$v" --arg notes "${NOTES:-}" --arg notes_en "${NOTES_EN:-}" --arg base "$BASE_URL" \
         --arg exe "$exe" --arg exe_sha "$(sha "$dir/$exe")" \
         --arg dmg "$dmg" --arg dmg_sha "$(sha "$dir/$dmg")" \
         --arg tgz "$tgz" --arg tgz_sha "$(sha "$dir/$tgz")" \
@@ -334,7 +365,10 @@ cmd_latest_json() {
           version: $v,
           url: "\($base)/\($exe)",
           sha256: $exe_sha,
-          notes: $notes,
+          notes: $notes
+        }
+        + (if $notes_en == "" then {} else {notes_en: $notes_en} end)
+        + {
           platforms: {
             "windows-x64": p($exe; $exe_sha),
             "macos-arm64": p($dmg; $dmg_sha),
@@ -358,6 +392,8 @@ cmd_verifica_latest() {
 
     [ "$(jq -r '.version // empty' "$file")" = "$v" ] || err "version non è $v"
     [ -n "$(jq -r '.notes // empty' "$file")" ] || err "notes manca o è vuoto"
+    jq -e 'has("notes_en") | not' "$file" >/dev/null || jq -e '.notes_en | type == "string" and . != ""' "$file" >/dev/null \
+        || err "notes_en è vuoto o non è un testo"
 
     # controlla_voce CHIAVE URL SHA FILE-ATTESO
     check() {

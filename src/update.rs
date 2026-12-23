@@ -6,7 +6,8 @@
 //!   { "version": "0.4.0",
 //!     "url": "https://.../Dbnova-Setup-0.4.0.exe",
 //!     "sha256": "<hex of the Windows installer>",
-//!     "notes": "what's new (optional)",
+//!     "notes": "what's new, in Italian (optional)",
+//!     "notes_en": "the same in English (optional; read since 0.9.0)",
 //!     "platforms": {                      (optional; any key may be missing)
 //!       "windows-x64": { "url": "...", "sha256": "..." },
 //!       "macos-arm64": { "url": "...", "sha256": "..." },
@@ -47,6 +48,9 @@ pub struct Release {
     pub sha256: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    /// the notes in English, when the release has them
+    #[serde(default)]
+    pub notes_en: Option<String>,
     /// the download for each system ("windows-x64", "macos-arm64", "macos-x64", "linux-x64",
     /// "linux-x64-deb")
     #[serde(default)]
@@ -147,6 +151,16 @@ impl Download {
 }
 
 impl Release {
+    /// The notes in the language on screen: in English `notes_en`, or `notes` when the release
+    /// doesn't have them.
+    pub fn notes_here(&self) -> Option<&str> {
+        fn filled(notes: &Option<String>) -> Option<&str> {
+            notes.as_deref().map(str::trim).filter(|n| !n.is_empty())
+        }
+        let english = if crate::i18n::lang() == crate::i18n::Lang::En { filled(&self.notes_en) } else { None };
+        english.or_else(|| filled(&self.notes))
+    }
+
     /// The download for this system, if the release has one (HTTPS only). Windows also falls
     /// back to the first-level `url`, which has always been its installer.
     pub fn download_for(&self, key: &str) -> Option<String> {
@@ -364,6 +378,51 @@ mod tests {
             _ => &["linux-x64", "linux-arm64"],
         };
         assert!(expected.contains(&platform_key()), "{}", platform_key());
+    }
+
+    #[test]
+    fn notes_in_the_language_on_screen() {
+        use crate::i18n::{with_lang, Lang};
+        let read = |json: &str| serde_json::from_str::<Release>(json).unwrap();
+        let shown = |r: &Release, l| with_lang(l, || r.notes_here().map(str::to_string));
+        let both = read(r#"{"version":"0.9.0","url":"https://x/w.exe","notes":" Novità ","notes_en":"What's new\n"}"#);
+        assert_eq!(shown(&both, Lang::It).as_deref(), Some("Novità"));
+        assert_eq!(shown(&both, Lang::En).as_deref(), Some("What's new"));
+        // without the English ones (or empty): the Italian ones, never nothing
+        for json in [
+            r#"{"version":"0.8.5","url":"https://x/w.exe","notes":"Novità"}"#,
+            r#"{"version":"0.9.0","url":"https://x/w.exe","notes":"Novità","notes_en":null}"#,
+            r#"{"version":"0.9.0","url":"https://x/w.exe","notes":"Novità","notes_en":"  "}"#,
+        ] {
+            assert_eq!(shown(&read(json), Lang::En).as_deref(), Some("Novità"), "{json}");
+        }
+        // no notes at all
+        let none = read(r#"{"version":"0.9.0","url":"https://x/w.exe","notes":""}"#);
+        assert_eq!((shown(&none, Lang::It), shown(&none, Lang::En)), (None, None));
+    }
+
+    /// What the copies up to 0.8.5 read: `notes_en` must stay an extra field beside theirs.
+    #[test]
+    fn older_copies_read_the_manifest_with_english_notes() {
+        #[derive(Deserialize)]
+        struct Release085 {
+            version: String,
+            url: String,
+            #[serde(default)]
+            sha256: Option<String>,
+            #[serde(default)]
+            notes: Option<String>,
+            #[serde(default)]
+            platforms: Option<HashMap<String, Asset>>,
+        }
+        let old: Release085 = serde_json::from_str(
+            r#"{"version":"0.9.0","url":"https://x/w.exe","sha256":"ab","notes":"Novità","notes_en":"What's new",
+                "platforms":{"linux-x64":{"url":"https://x/l.tar.gz","sha256":"cd"}}}"#,
+        )
+        .unwrap();
+        assert_eq!((old.version.as_str(), old.url.as_str()), ("0.9.0", "https://x/w.exe"));
+        assert_eq!((old.sha256.as_deref(), old.notes.as_deref()), (Some("ab"), Some("Novità")));
+        assert!(old.platforms.is_some_and(|p| p.contains_key("linux-x64")));
     }
 
     #[test]
