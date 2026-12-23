@@ -306,10 +306,10 @@ impl Preview {
 
     fn button(&self) -> &'static str {
         match self.change {
-            _ if self.failed.is_some() => "Riprova",
-            Change::Drop(..) => "Elimina",
-            Change::Empty(..) => "Svuota",
-            _ => "Esegui",
+            _ if self.failed.is_some() => t!("Riprova"),
+            Change::Drop(..) => t!("Elimina"),
+            Change::Empty(..) => t!("Svuota"),
+            _ => t!("Esegui"),
         }
     }
 }
@@ -430,7 +430,7 @@ fn join_type(base: &str, args: &str) -> String {
     if args.trim().is_empty() { base.trim().to_string() } else { format!("{}({})", base.trim(), args.trim()) }
 }
 
-const FK_RULES: &[(&str, &str)] = &[("", "predefinito"), ("CASCADE", "CASCADE"), ("SET NULL", "SET NULL"), ("SET DEFAULT", "SET DEFAULT"), ("RESTRICT", "RESTRICT"), ("NO ACTION", "NO ACTION")];
+const FK_RULES: &[(&str, &str)] = &[("", tn!("predefinito")), ("CASCADE", "CASCADE"), ("SET NULL", "SET NULL"), ("SET DEFAULT", "SET DEFAULT"), ("RESTRICT", "RESTRICT"), ("NO ACTION", "NO ACTION")];
 
 /// A button that is disabled with the reason when `why` says so.
 fn item(ui: &mut Ui, why: Option<&str>, label: &str, danger: bool, p: &Palette) -> bool {
@@ -441,6 +441,14 @@ fn item(ui: &mut Ui, why: Option<&str>, label: &str, danger: bool, p: &Palette) 
         None => r,
     };
     r.clicked()
+}
+
+/// The title of a table editor's tab (None: a new table).
+pub(super) fn tab_title(table: Option<&str>) -> String {
+    match table {
+        Some(name) => tf!("{nome} – struttura", nome = name),
+        None => t!("Nuova tabella").into(),
+    }
 }
 
 // ------------------------------------------------------------------------------------- App
@@ -480,7 +488,7 @@ impl App {
             }
         }
         let name = path.last().map(|s| s.name.clone()).unwrap_or_default();
-        let title = if new { "Nuova tabella".to_string() } else { format!("{name} – struttura") };
+        let title = tab_title((!new).then_some(name.as_str()));
         let dialect = self.dialect_of(conn, kind);
         let mut cur = holder(kind, &path, "");
         if new {
@@ -511,85 +519,85 @@ impl App {
         match (seg.kind, mongo) {
             (NodeKind::Database, false) => {
                 let schema_why = match kind {
-                    DriverKind::MySql => Some("In MySQL e MariaDB database e schema sono la stessa cosa: crea un nuovo database"),
-                    DriverKind::Sqlite => Some("SQLite non ha schemi"),
+                    DriverKind::MySql => Some(t!("In MySQL e MariaDB database e schema sono la stessa cosa: crea un nuovo database")),
+                    DriverKind::Sqlite => Some(t!("SQLite non ha schemi")),
                     _ => off,
                 };
-                if item(ui, schema_why.or(off), "Nuovo schema…", false, &p) {
+                if item(ui, schema_why.or(off), t!("Nuovo schema…"), false, &p) {
                     self.struct_dlg = Some(Dlg::new(conn, kind, DlgOp::NewSchema, node.to_vec()));
                     ui.close();
                 }
-                if item(ui, off, "Nuova tabella…", false, &p) {
+                if item(ui, off, t!("Nuova tabella…"), false, &p) {
                     self.open_table_editor(ctx, conn, kind, folder_path(kind, node, "tables", None), true);
                     ui.close();
                 }
-                if item(ui, off, "Elimina database…", true, &p) {
+                if item(ui, off, t!("Elimina database…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Schema, false) => {
-                if item(ui, off, "Nuova tabella…", false, &p) {
+                if item(ui, off, t!("Nuova tabella…"), false, &p) {
                     self.open_table_editor(ctx, conn, kind, folder_path(kind, node, "tables", None), true);
                     ui.close();
                 }
-                if item(ui, off, "Nuova vista…", false, &p) {
+                if item(ui, off, t!("Nuova vista…"), false, &p) {
                     self.open_new_view(conn, kind, folder_path(kind, node, "views", None));
                     ui.close();
                 }
-                if item(ui, off, "Elimina schema…", true, &p) {
+                if item(ui, off, t!("Elimina schema…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Folder, false) if seg.name == "tables" => {
-                if item(ui, off, "Nuova tabella…", false, &p) {
+                if item(ui, off, t!("Nuova tabella…"), false, &p) {
                     self.open_table_editor(ctx, conn, kind, node.to_vec(), true);
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Folder, false) if seg.name == "views" => {
-                if item(ui, off, "Nuova vista…", false, &p) {
+                if item(ui, off, t!("Nuova vista…"), false, &p) {
                     self.open_new_view(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Table, false) => {
-                if ui.button("Modifica struttura").clicked() {
+                if ui.button(t!("Modifica struttura")).clicked() {
                     self.open_table_editor(ctx, conn, kind, node.to_vec(), false);
                     ui.close();
                 }
-                if item(ui, off, "Rinomina…", false, &p) {
+                if item(ui, off, t!("Rinomina…"), false, &p) {
                     let mut d = Dlg::new(conn, kind, DlgOp::RenameTable, node.to_vec());
                     d.name = seg.name.clone();
                     self.struct_dlg = Some(d);
                     ui.close();
                 }
-                if item(ui, off, "Duplica struttura…", false, &p) {
+                if item(ui, off, t!("Duplica struttura…"), false, &p) {
                     let mut d = Dlg::new(conn, kind, DlgOp::DuplicateTable, node.to_vec());
-                    d.name = format!("{}_copia", seg.name);
+                    d.name = tf!("{nome}_copia", nome = seg.name);
                     self.struct_dlg = Some(d);
                     self.send(ctx, conn, Job::TableDef { purpose: DefFor::Duplicate, path: node.to_vec() });
                     ui.close();
                 }
-                if item(ui, off, "Svuota…", true, &p) {
+                if item(ui, off, t!("Svuota…"), true, &p) {
                     self.ask_truncate(conn, kind, node.to_vec());
                     ui.close();
                 }
-                if item(ui, off, "Elimina…", true, &p) {
+                if item(ui, off, t!("Elimina…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Copia SQL di creazione").clicked() {
+                if ui.button(t!("Copia SQL di creazione")).clicked() {
                     self.send(ctx, conn, Job::TableDef { purpose: DefFor::CopySql, path: node.to_vec() });
                     ui.close();
                 }
-                ui.menu_button("Genera nell'editor", |ui| {
+                ui.menu_button(t!("Genera nell'editor"), |ui| {
                     if ui.button("SELECT").clicked() {
                         let text = generate_select(kind, node);
                         self.new_tab(format!("{} – SELECT", seg.name), Some(conn), TabKind::Script, text);
@@ -607,75 +615,75 @@ impl App {
                 shown = true;
             }
             (NodeKind::View, false) => {
-                if item(ui, off, "Modifica vista", false, &p) {
+                if item(ui, off, t!("Modifica vista"), false, &p) {
                     self.send(ctx, conn, Job::ViewSql { path: node.to_vec() });
                     ui.close();
                 }
-                if item(ui, off, "Nuova vista…", false, &p) {
+                if item(ui, off, t!("Nuova vista…"), false, &p) {
                     self.open_new_view(conn, kind, parent.to_vec());
                     ui.close();
                 }
-                if item(ui, off, "Elimina vista…", true, &p) {
+                if item(ui, off, t!("Elimina vista…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Database, true) => {
-                if item(ui, off, "Nuova raccolta…", false, &p) {
+                if item(ui, off, t!("Nuova raccolta…"), false, &p) {
                     self.struct_dlg = Some(Dlg::new(conn, kind, DlgOp::NewCollection, node.to_vec()));
                     ui.close();
                 }
-                if item(ui, off, "Nuovo database…", false, &p) {
+                if item(ui, off, t!("Nuovo database…"), false, &p) {
                     let mut d = Dlg::new(conn, kind, DlgOp::NewMongoDb, vec![]);
-                    d.name2 = "dati".into();
+                    d.name2 = t!("dati").into();
                     self.struct_dlg = Some(d);
                     ui.close();
                 }
-                if item(ui, off, "Elimina database…", true, &p) {
+                if item(ui, off, t!("Elimina database…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Collection, true) => {
-                if item(ui, off, "Rinomina…", false, &p) {
+                if item(ui, off, t!("Rinomina…"), false, &p) {
                     let mut d = Dlg::new(conn, kind, DlgOp::RenameCollection, node.to_vec());
                     d.name = seg.name.clone();
                     self.struct_dlg = Some(d);
                     ui.close();
                 }
-                if item(ui, off, "Duplica…", false, &p) {
+                if item(ui, off, t!("Duplica…"), false, &p) {
                     let mut d = Dlg::new(conn, kind, DlgOp::DuplicateCollection, node.to_vec());
-                    d.name = format!("{}_copia", seg.name);
+                    d.name = tf!("{nome}_copia", nome = seg.name);
                     d.flag = true;
                     self.struct_dlg = Some(d);
                     ui.close();
                 }
-                if item(ui, off, "Nuovo indice…", false, &p) {
+                if item(ui, off, t!("Nuovo indice…"), false, &p) {
                     self.struct_dlg = Some(Dlg::new(conn, kind, DlgOp::NewIndex, node.to_vec()));
                     ui.close();
                 }
-                if item(ui, off, "Svuota…", true, &p) {
+                if item(ui, off, t!("Svuota…"), true, &p) {
                     self.ask_truncate(conn, kind, node.to_vec());
                     ui.close();
                 }
-                if item(ui, off, "Elimina…", true, &p) {
+                if item(ui, off, t!("Elimina…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Folder, true) if seg.name == "indexes" => {
-                if item(ui, off, "Nuovo indice…", false, &p) {
+                if item(ui, off, t!("Nuovo indice…"), false, &p) {
                     self.struct_dlg = Some(Dlg::new(conn, kind, DlgOp::NewIndex, parent.to_vec()));
                     ui.close();
                 }
                 shown = true;
             }
             (NodeKind::Index, true) => {
-                let why = if seg.name == "_id_" { Some("L'indice _id_ è obbligatorio in MongoDB e non si può eliminare") } else { off };
-                if item(ui, why, "Elimina indice…", true, &p) {
+                let why = if seg.name == "_id_" { Some(t!("L'indice _id_ è obbligatorio in MongoDB e non si può eliminare")) } else { off };
+                if item(ui, why, t!("Elimina indice…"), true, &p) {
                     self.ask_delete(conn, kind, node.to_vec());
                     ui.close();
                 }
@@ -771,7 +779,7 @@ impl App {
                             ed.error = None;
                             ed.path = path.clone();
                             t.kind = TabKind::Structure { path };
-                            t.title = format!("{} – struttura", ed.cur.name);
+                            t.title = tab_title(Some(&ed.cur.name));
                             if self.demo_struct.is_some() {
                                 self.demo_editor(tab);
                             }
@@ -783,9 +791,9 @@ impl App {
                     Ok((def, d)) => {
                         let sql = ddl::create_table(&d, &def).iter().map(|s| format!("{s};")).collect::<Vec<_>>().join("\n\n");
                         ctx.copy_text(sql);
-                        self.toast(ctx, format!("SQL di creazione di «{}» copiato", def.name), true);
+                        self.toast(ctx, tf!("SQL di creazione di «{nome}» copiato", nome = def.name), true);
                     }
-                    Err(e) => self.toast(ctx, format!("Struttura non letta: {}", db::split_details(&e).0), false),
+                    Err(e) => self.toast(ctx, tf!("Struttura non letta: {errore}", errore = db::split_details(&e).0), false),
                 },
                 DefFor::Insert | DefFor::Update => match result {
                     Ok((def, _)) => {
@@ -793,7 +801,7 @@ impl App {
                         let (what, text) = if purpose == DefFor::Insert { ("INSERT", insert_template(kind, &def)) } else { ("UPDATE", update_template(kind, &def)) };
                         self.new_tab(format!("{} – {what}", def.name), Some(conn), TabKind::Script, text);
                     }
-                    Err(e) => self.toast(ctx, format!("Struttura non letta: {}", db::split_details(&e).0), false),
+                    Err(e) => self.toast(ctx, tf!("Struttura non letta: {errore}", errore = db::split_details(&e).0), false),
                 },
                 DefFor::Duplicate => {
                     if let Some(d) = self.struct_dlg.as_mut().filter(|d| d.conn == conn && d.op == DlgOp::DuplicateTable && d.path == path) {
@@ -805,9 +813,9 @@ impl App {
                 Ok((text, d)) => {
                     let name = path.last().map(|s| s.name.clone()).unwrap_or_default();
                     let sql = view_edit_sql(&d, &path, &name, &text);
-                    self.new_tab(format!("{name} – modifica vista"), Some(conn), TabKind::Script, format!("-- Modifica la query della vista ed esegui lo script (Alt+X)\n{sql}"));
+                    self.new_tab(tf!("{nome} – modifica vista", nome = name), Some(conn), TabKind::Script, format!("{}\n{sql}", t!("-- Modifica la query della vista ed esegui lo script (Alt+X)")));
                 }
-                Err(e) => self.toast(ctx, format!("Definizione della vista non letta: {}", db::split_details(&e).0), false),
+                Err(e) => self.toast(ctx, tf!("Definizione della vista non letta: {errore}", errore = db::split_details(&e).0), false),
             },
             Reply::DdlDone { conn, run, result } => {
                 let Some(pv) = self.ddl_preview.as_mut() else { return };
@@ -819,8 +827,13 @@ impl App {
                 match result {
                     Ok(n) => {
                         let Some(pv) = self.ddl_preview.take() else { return };
-                        let what = if pv.kind.is_mongo() { "comandi" } else { "istruzioni" };
-                        self.toast(ctx, format!("Fatto: {n} {what} eseguit{}", if pv.kind.is_mongo() { "i" } else { "e" }), true);
+                        let done = match (pv.kind.is_mongo(), n) {
+                            (true, 1) => tcf!("uno", "Fatto: {n} comandi eseguiti", n = n),
+                            (true, _) => tf!("Fatto: {n} comandi eseguiti", n = n),
+                            (false, 1) => tcf!("uno", "Fatto: {n} istruzioni eseguite", n = n),
+                            (false, _) => tf!("Fatto: {n} istruzioni eseguite", n = n),
+                        };
+                        self.toast(ctx, done, true);
                         self.after_ddl(ctx, &pv, true);
                     }
                     Err(f) => {
@@ -937,15 +950,15 @@ impl App {
             let mut discard = false;
             egui::Modal::new(egui::Id::new("struct-close")).show(ctx, |ui| {
                 ui.set_width(420.0);
-                ui.label(RichText::new("Chiudere senza salvare?").font(semibold(17.0)));
+                ui.label(RichText::new(t!("Chiudere senza salvare?")).font(semibold(17.0)));
                 ui.add_space(4.0);
-                ui.label(RichText::new("Le modifiche alla struttura di questa tabella non sono state applicate e andranno perse.").color(p.weak));
+                ui.label(RichText::new(t!("Le modifiche alla struttura di questa tabella non sono state applicate e andranno perse.")).color(p.weak));
                 ui.add_space(10.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Chiudi senza salvare").color(Color32::WHITE)).fill(p.err)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t!("Chiudi senza salvare")).color(Color32::WHITE)).fill(p.err)).clicked() {
                         discard = true;
                     }
-                    if ui.button("Continua a modificare").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Continua a modificare")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -987,7 +1000,7 @@ impl App {
                     });
                 }
             });
-            ui.label(RichText::new(if mongo { "Questi comandi verranno eseguiti:" } else { "Questo SQL verrà eseguito:" }).color(p.weak));
+            ui.label(RichText::new(if mongo { t!("Questi comandi verranno eseguiti:") } else { t!("Questo SQL verrà eseguito:") }).color(p.weak));
             ui.add_space(4.0);
             egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(8)).show(ui, |ui| {
                 egui::ScrollArea::vertical().id_salt("ddl-sql").max_height(240.0).show(ui, |ui| {
@@ -1000,45 +1013,45 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(format!("⛔ {e}")).color(p.err)).wrap());
             }
             if !pv.plan.warnings.is_empty() {
-                ui.label(RichText::new("⚠ Attenzione: alcuni dati potrebbero andare persi").color(p.err).strong());
+                ui.label(RichText::new(t!("⚠ Attenzione: alcuni dati potrebbero andare persi")).color(p.err).strong());
                 for w in &pv.plan.warnings {
                     ui.add(egui::Label::new(RichText::new(format!("•  {w}")).color(p.err)).wrap());
                 }
             }
             if pv.warns_lock() {
-                ui.add(egui::Label::new(RichText::new("⚠ Connessione di produzione: le modifiche di struttura possono bloccare la tabella per chi la sta usando finché non sono finite.").color(p.folder)).wrap());
+                ui.add(egui::Label::new(RichText::new(t!("⚠ Connessione di produzione: le modifiche di struttura possono bloccare la tabella per chi la sta usando finché non sono finite.")).color(p.folder)).wrap());
             }
             for n in &pv.plan.notes {
                 ui.add(egui::Label::new(RichText::new(format!("ℹ {n}")).color(p.weak)).wrap());
             }
             let tx = if mongo {
-                "MongoDB esegue i comandi uno alla volta."
+                t!("MongoDB esegue i comandi uno alla volta.")
             } else if pv.plan.admin {
-                "Viene eseguito da solo, fuori da una transazione."
+                t!("Viene eseguito da solo, fuori da una transazione.")
             } else if pv.plan.transactional {
-                "Tutto in una transazione: se un'istruzione fallisce non cambia nulla."
+                t!("Tutto in una transazione: se un'istruzione fallisce non cambia nulla.")
             } else {
-                "Le istruzioni sono confermate una alla volta: se una fallisce, quelle prima restano applicate."
+                t!("Le istruzioni sono confermate una alla volta: se una fallisce, quelle prima restano applicate.")
             };
             ui.label(RichText::new(tx).small().color(p.weak));
             if let Some(f) = &pv.failed {
                 ui.add_space(6.0);
                 egui::Frame::new().stroke(Stroke::new(1.0, p.err)).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(8)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("Operazione non riuscita").color(p.err).strong());
+                    ui.label(RichText::new(t!("Operazione non riuscita")).color(p.err).strong());
                     let (msg, details) = db::split_details(&f.error);
                     ui.add(egui::Label::new(RichText::new(msg).color(p.text)).wrap());
                     let done = if f.rolled_back || f.applied == 0 {
-                        "Nessuna modifica è stata applicata.".to_string()
+                        t!("Nessuna modifica è stata applicata.").to_string()
                     } else {
-                        format!("Applicate (e rimaste): le prime {} istruzioni. Non applicate: questa e le successive.", f.applied)
+                        tf!("Applicate (e rimaste): le prime {n} istruzioni. Non applicate: questa e le successive.", n = f.applied)
                     };
                     ui.label(RichText::new(done).color(p.weak));
                     if !f.failed.is_empty() {
-                        ui.label(RichText::new(format!("Non riuscita: {}", f.failed.chars().take(300).collect::<String>())).monospace().small().color(p.weak));
+                        ui.label(RichText::new(tf!("Non riuscita: {istruzione}", istruzione = f.failed.chars().take(300).collect::<String>())).monospace().small().color(p.weak));
                     }
                     if let Some(d) = details {
-                        egui::CollapsingHeader::new(RichText::new("Dettagli").small().color(p.weak)).id_salt("ddl-err").show(ui, |ui| {
+                        egui::CollapsingHeader::new(RichText::new(t!("Dettagli")).small().color(p.weak)).id_salt("ddl-err").show(ui, |ui| {
                             ui.add(egui::Label::new(RichText::new(d).monospace().size(11.0).color(p.weak)).wrap().selectable(true));
                         });
                     }
@@ -1046,7 +1059,7 @@ impl App {
             }
             if let Some(name) = pv.name_to_type().map(str::to_string) {
                 ui.add_space(6.0);
-                ui.label(RichText::new(format!("Connessione di produzione: per confermare scrivi il nome «{name}»")).color(p.err));
+                ui.label(RichText::new(tf!("Connessione di produzione: per confermare scrivi il nome «{nome}»", nome = name)).color(p.err));
                 ui.add_enabled(!running, egui::TextEdit::singleline(&mut pv.typed).desired_width(f32::INFINITY));
             }
             ui.add_space(10.0);
@@ -1054,16 +1067,16 @@ impl App {
                 if running {
                     ui.spinner();
                     let secs = pv.started.map(|s| s.elapsed().as_secs_f64()).unwrap_or(0.0);
-                    ui.label(RichText::new(format!("In esecuzione… {}", elapsed_label(secs))).color(p.weak));
+                    ui.label(RichText::new(tf!("In esecuzione… {tempo}", tempo = elapsed_label(secs))).color(p.weak));
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if running {
                         let safe = pv.plan.transactional && !mongo;
-                        let r = ui.add_enabled(safe && !pv.cancel_asked, egui::Button::new("Annulla"));
+                        let r = ui.add_enabled(safe && !pv.cancel_asked, egui::Button::new(t!("Annulla")));
                         let r = r.on_disabled_hover_text(if pv.cancel_asked {
-                            "Annullamento chiesto: si attende il server"
+                            t!("Annullamento chiesto: si attende il server")
                         } else {
-                            "Qui ogni istruzione è confermata subito: fermarla a metà lascerebbe la struttura a metà"
+                            t!("Qui ogni istruzione è confermata subito: fermarla a metà lascerebbe la struttura a metà")
                         });
                         if r.clicked() {
                             cancel = true;
@@ -1077,10 +1090,10 @@ impl App {
                     if ui.add_enabled(can, egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(fill)).clicked() {
                         go = true;
                     }
-                    if ui.add_enabled(!pv.plan.is_empty() && !pv.plan.admin, egui::Button::new("Copia nell'editor")).on_hover_text("Apre questo script in un nuovo editor, senza eseguirlo").clicked() {
+                    if ui.add_enabled(!pv.plan.is_empty() && !pv.plan.admin, egui::Button::new(t!("Copia nell'editor"))).on_hover_text(t!("Apre questo script in un nuovo editor, senza eseguirlo")).clicked() {
                         to_editor = true;
                     }
-                    if ui.button(if pv.failed.is_some() { "Chiudi" } else { "Annulla" }).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(if pv.failed.is_some() { t!("Chiudi") } else { t!("Annulla") }).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });
@@ -1093,7 +1106,7 @@ impl App {
         } else if to_editor {
             let Some(pv) = self.ddl_preview.take() else { return };
             let text = pv.plan.script_for(pv.kind);
-            self.new_tab(format!("{} – SQL", pv.path.last().map(|s| s.name.clone()).unwrap_or_else(|| "struttura".into())), Some(pv.conn), TabKind::Script, format!("{text}\n"));
+            self.new_tab(format!("{} – SQL", pv.path.last().map(|s| s.name.clone()).unwrap_or_else(|| t!("struttura").into())), Some(pv.conn), TabKind::Script, format!("{text}\n"));
         } else if close {
             self.ddl_preview = None;
         }
@@ -1105,15 +1118,15 @@ impl App {
         let mut ok = false;
         let mut close = false;
         let (title, hint): (String, &str) = match dl.op {
-            DlgOp::RenameTable => (format!("Rinomina la tabella «{}»", dl.path.last().map(|s| s.name.as_str()).unwrap_or("")), "Nuovo nome"),
-            DlgOp::DuplicateTable => (format!("Duplica la struttura di «{}»", dl.path.last().map(|s| s.name.as_str()).unwrap_or("")), "Nome della nuova tabella"),
-            DlgOp::NewSchema => ("Nuovo schema".into(), "Nome dello schema"),
-            DlgOp::NewView => ("Nuova vista".into(), "Nome della vista"),
-            DlgOp::NewCollection => (format!("Nuova raccolta in «{}»", mongo_db(&dl.path)), "Nome della raccolta"),
-            DlgOp::NewMongoDb => ("Nuovo database MongoDB".into(), "Nome del database"),
-            DlgOp::RenameCollection => (format!("Rinomina la raccolta «{}»", mongo_coll(&dl.path)), "Nuovo nome"),
-            DlgOp::DuplicateCollection => (format!("Duplica la raccolta «{}»", mongo_coll(&dl.path)), "Nome della nuova raccolta"),
-            DlgOp::NewIndex => (format!("Nuovo indice su «{}»", mongo_coll(&dl.path)), "Nome dell'indice (facoltativo)"),
+            DlgOp::RenameTable => (tf!("Rinomina la tabella «{nome}»", nome = dl.path.last().map(|s| s.name.as_str()).unwrap_or("")), t!("Nuovo nome")),
+            DlgOp::DuplicateTable => (tf!("Duplica la struttura di «{nome}»", nome = dl.path.last().map(|s| s.name.as_str()).unwrap_or("")), t!("Nome della nuova tabella")),
+            DlgOp::NewSchema => (t!("Nuovo schema").into(), t!("Nome dello schema")),
+            DlgOp::NewView => (t!("Nuova vista").into(), t!("Nome della vista")),
+            DlgOp::NewCollection => (tf!("Nuova raccolta in «{nome}»", nome = mongo_db(&dl.path)), t!("Nome della raccolta")),
+            DlgOp::NewMongoDb => (t!("Nuovo database MongoDB").into(), t!("Nome del database")),
+            DlgOp::RenameCollection => (tf!("Rinomina la raccolta «{nome}»", nome = mongo_coll(&dl.path)), t!("Nuovo nome")),
+            DlgOp::DuplicateCollection => (tf!("Duplica la raccolta «{nome}»", nome = mongo_coll(&dl.path)), t!("Nome della nuova raccolta")),
+            DlgOp::NewIndex => (tf!("Nuovo indice su «{nome}»", nome = mongo_coll(&dl.path)), t!("Nome dell'indice (facoltativo)")),
         };
         let fields_hint: Vec<String> = self.names.get(&dl.conn).and_then(|n| n.mongo_fields.get(&mongo_coll(&dl.path)).cloned()).unwrap_or_default();
         egui::Modal::new(egui::Id::new("struct-dlg")).show(ctx, |ui| {
@@ -1127,44 +1140,44 @@ impl App {
             }
             match dl.op {
                 DlgOp::DuplicateTable => {
-                    ui.checkbox(&mut dl.flag, "Copia anche i dati");
+                    ui.checkbox(&mut dl.flag, t!("Copia anche i dati"));
                     match &dl.def {
                         None => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label(RichText::new("lettura della struttura…").color(p.weak));
+                                ui.label(RichText::new(t!("lettura della struttura…")).color(p.weak));
                             });
                         }
                         Some(Err(e)) => {
                             ui.label(RichText::new(db::split_details(e).0).color(p.err));
                         }
                         Some(Ok((t, _))) => {
-                            ui.label(RichText::new(format!("{} colonne, {} indici", t.columns.len(), t.indexes.len())).small().color(p.weak));
+                            ui.label(RichText::new(tf!("{colonne} colonne, {indici} indici", colonne = t.columns.len(), indici = t.indexes.len())).small().color(p.weak));
                         }
                     }
                 }
                 DlgOp::DuplicateCollection => {
-                    ui.checkbox(&mut dl.flag, "Copia anche i documenti");
+                    ui.checkbox(&mut dl.flag, t!("Copia anche i documenti"));
                 }
                 DlgOp::NewMongoDb => {
-                    ui.label(RichText::new("Prima raccolta (MongoDB crea il database insieme alla sua prima raccolta)").color(p.weak));
+                    ui.label(RichText::new(t!("Prima raccolta (MongoDB crea il database insieme alla sua prima raccolta)")).color(p.weak));
                     ui.add(egui::TextEdit::singleline(&mut dl.name2).desired_width(f32::INFINITY));
                 }
                 DlgOp::NewView => {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Query della vista").color(p.weak));
+                    ui.label(RichText::new(t!("Query della vista")).color(p.weak));
                     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                         ui.add(egui::TextEdit::multiline(&mut dl.text).code_editor().desired_width(f32::INFINITY).desired_rows(8));
                     });
                 }
                 DlgOp::NewIndex => {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Campi, in ordine").color(p.weak));
+                    ui.label(RichText::new(t!("Campi, in ordine")).color(p.weak));
                     let mut remove = None;
                     let n = dl.fields.len();
                     for (i, (f, o)) in dl.fields.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(f).desired_width(220.0).hint_text("campo"));
+                            ui.add(egui::TextEdit::singleline(f).desired_width(220.0).hint_text(t!("campo")));
                             if !fields_hint.is_empty() {
                                 ui.menu_button("▾", |ui| {
                                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
@@ -1177,9 +1190,9 @@ impl App {
                                     });
                                 });
                             }
-                            ui.selectable_value(o, 1, "1 crescente");
-                            ui.selectable_value(o, -1, "-1 decrescente");
-                            if n > 1 && ui.small_button("✕").on_hover_text("Togli il campo").clicked() {
+                            ui.selectable_value(o, 1, t!("1 crescente"));
+                            ui.selectable_value(o, -1, t!("-1 decrescente"));
+                            if n > 1 && ui.small_button("✕").on_hover_text(t!("Togli il campo")).clicked() {
                                 remove = Some(i);
                             }
                         });
@@ -1187,17 +1200,17 @@ impl App {
                     if let Some(i) = remove {
                         dl.fields.remove(i);
                     }
-                    if ui.small_button("+ Aggiungi campo").clicked() {
+                    if ui.small_button(t!("+ Aggiungi campo")).clicked() {
                         dl.fields.push((String::new(), 1));
                     }
                     ui.add_space(4.0);
-                    ui.checkbox(&mut dl.unique, "Unico: due documenti non possono avere gli stessi valori");
-                    ui.checkbox(&mut dl.sparse, "Sparso: ignora i documenti senza questi campi");
+                    ui.checkbox(&mut dl.unique, t!("Unico: due documenti non possono avere gli stessi valori"));
+                    ui.checkbox(&mut dl.sparse, t!("Sparso: ignora i documenti senza questi campi"));
                     ui.horizontal(|ui| {
-                        ui.add_enabled(dl.fields.len() == 1, egui::Checkbox::new(&mut dl.ttl, "TTL: elimina i documenti dopo"))
-                            .on_disabled_hover_text("Un indice TTL ha un solo campo, di tipo data");
+                        ui.add_enabled(dl.fields.len() == 1, egui::Checkbox::new(&mut dl.ttl, t!("TTL: elimina i documenti dopo")))
+                            .on_disabled_hover_text(t!("Un indice TTL ha un solo campo, di tipo data"));
                         ui.add_enabled(dl.ttl && dl.fields.len() == 1, egui::TextEdit::singleline(&mut dl.ttl_secs).desired_width(80.0));
-                        ui.label("secondi");
+                        ui.label(t!("secondi"));
                     });
                 }
                 _ => {}
@@ -1209,12 +1222,12 @@ impl App {
                     DlgOp::DuplicateTable => !dl.name.trim().is_empty() && matches!(dl.def, Some(Ok(_))),
                     _ => !dl.name.trim().is_empty(),
                 };
-                if ui.add_enabled(ready, egui::Button::new(RichText::new("Avanti…").color(Color32::WHITE)).fill(p.accent)).on_hover_text("Mostra i comandi prima di eseguirli").clicked()
+                if ui.add_enabled(ready, egui::Button::new(RichText::new(t!("Avanti…")).color(Color32::WHITE)).fill(p.accent)).on_hover_text(t!("Mostra i comandi prima di eseguirli")).clicked()
                     || (ready && ui.input(|i| i.key_pressed(Key::Enter)) && dl.op != DlgOp::NewView)
                 {
                     ok = true;
                 }
-                if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     close = true;
                 }
             });
@@ -1313,7 +1326,7 @@ impl App {
             if ed.loading {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new("lettura della struttura…").color(p.weak));
+                    ui.label(RichText::new(t!("lettura della struttura…")).color(p.weak));
                 });
                 return;
             }
@@ -1321,11 +1334,11 @@ impl App {
                 let (msg, details) = db::split_details(&e);
                 ui.label(RichText::new(format!("⚠ {msg}")).color(p.err));
                 if let Some(d) = details {
-                    egui::CollapsingHeader::new("Dettagli").id_salt(("ed-err", tab_id)).show(ui, |ui| {
+                    egui::CollapsingHeader::new(t!("Dettagli")).id_salt(("ed-err", tab_id)).show(ui, |ui| {
                         ui.label(RichText::new(d).monospace().small());
                     });
                 }
-                if ui.button("Riprova").clicked() {
+                if ui.button(t!("Riprova")).clicked() {
                     reload = true;
                 }
                 return;
@@ -1636,7 +1649,7 @@ fn name_list(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug,list: &mut 
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     ui.label(RichText::new(n).size(12.5));
-                    if enabled && ui.add(egui::Button::new(RichText::new("✕").size(10.0)).frame(false)).on_hover_text("Togli").clicked() {
+                    if enabled && ui.add(egui::Button::new(RichText::new("✕").size(10.0)).frame(false)).on_hover_text(t!("Togli")).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -1660,7 +1673,7 @@ fn name_list(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug,list: &mut 
                         }
                     }
                     if !any {
-                        ui.label(RichText::new("nessun'altra colonna").color(p.weak));
+                        ui.label(RichText::new(t!("nessun'altra colonna")).color(p.weak));
                     }
                 });
             });
@@ -1680,34 +1693,38 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
     let narrow = ui.available_width() < 700.0;
     let buttons = |ui: &mut Ui, ed: &mut Editor, save: &mut bool, reload: &mut bool| {
         let dirty = ed.dirty();
-        let r = ui.add_enabled(editable && dirty, egui::Button::new(RichText::new(if ed.is_new() { "Crea tabella…" } else { "Salva…" }).color(Color32::WHITE)).fill(p.accent));
+        let r = ui.add_enabled(editable && dirty, egui::Button::new(RichText::new(if ed.is_new() { t!("Crea tabella…") } else { t!("Salva…") }).color(Color32::WHITE)).fill(p.accent));
         let r = match off {
             Some(w) => r.on_disabled_hover_text(w),
-            None => r.on_disabled_hover_text("Nessuna modifica da salvare").on_hover_text("Mostra l'SQL prima di applicarlo"),
+            None => r.on_disabled_hover_text(t!("Nessuna modifica da salvare")).on_hover_text(t!("Mostra l'SQL prima di applicarlo")),
         };
         if r.clicked() {
             *save = true;
         }
-        if ui.add_enabled(dirty, egui::Button::new("Annulla modifiche")).clicked() {
+        if ui.add_enabled(dirty, egui::Button::new(t!("Annulla modifiche"))).clicked() {
             match &orig {
                 Some(o) => ed.cur = o.clone(),
                 None => *reload = true,
             }
         }
-        if !ed.is_new() && ui.button("Ricarica").on_hover_text("Rilegge la struttura dal database").clicked() {
+        if !ed.is_new() && ui.button(t!("Ricarica")).on_hover_text(t!("Rilegge la struttura dal database")).clicked() {
             *reload = true;
         }
         if dirty {
-            ui.label(RichText::new(format!("● {} modifiche in sospeso", ed.changes())).color(p.folder));
+            let pending = match ed.changes() {
+                1 => tcf!("uno", "● {n} modifiche in sospeso", n = 1),
+                n => tf!("● {n} modifiche in sospeso", n = n),
+            };
+            ui.label(RichText::new(pending).color(p.folder));
         }
     };
     let full_w = ui.available_width();
     let row = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| if narrow { ui.horizontal_wrapped(|ui| add(ui)) } else { ui.horizontal(|ui| add(ui)) };
     row(ui, &mut |ui: &mut Ui| {
-        ui.label(RichText::new(if ed.is_new() { "Nuova tabella" } else { "Tabella" }).font(semibold(15.0)));
+        ui.label(RichText::new(if ed.is_new() { t!("Nuova tabella") } else { t!("Tabella") }).font(semibold(15.0)));
         // a narrow tab puts the name under the title, as wide as there is room for
         let name_w = if narrow { (full_w - 12.0).clamp(60.0, 240.0) } else { 240.0 };
-        ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.name).desired_width(name_w).hint_text("nome della tabella"));
+        ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.name).desired_width(name_w).hint_text(t!("nome della tabella")));
         if narrow {
             return;
         }
@@ -1726,7 +1743,7 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
     // sections
     ui.horizontal_wrapped(|ui| {
         let counts = [ed.cur.columns.len(), ed.cur.indexes.len(), ed.cur.fks.len()];
-        let labels = [format!("Colonne ({})", counts[0]), format!("Indici ({})", counts[1]), format!("Chiavi esterne ({})", counts[2]), "Opzioni".to_string(), "SQL".to_string()];
+        let labels = [tf!("Colonne ({n})", n = counts[0]), tf!("Indici ({n})", n = counts[1]), tf!("Chiavi esterne ({n})", n = counts[2]), t!("Opzioni").to_string(), "SQL".to_string()];
         for (i, l) in labels.iter().enumerate() {
             if ui.selectable_label(ed.section == i as u8, RichText::new(l).font(if ed.section == i as u8 { semibold(13.0) } else { FontId::proportional(13.0) })).clicked() {
                 ed.section = i as u8;
@@ -1740,11 +1757,11 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
         1 => {
             let mut remove = None;
             if ed.cur.indexes.is_empty() {
-                ui.label(RichText::new("Nessun indice (oltre alla chiave primaria).").color(p.weak));
+                ui.label(RichText::new(t!("Nessun indice (oltre alla chiave primaria).")).color(p.weak));
             }
             egui::Grid::new("ix-grid").num_columns(5).spacing(vec2(12.0, 6.0)).striped(true).show(ui, |ui| {
                 if !ed.cur.indexes.is_empty() {
-                    for h in ["", "Nome", "Colonne (in ordine)", "Unico", ""] {
+                    for h in ["", t!("Nome"), t!("Colonne (in ordine)"), t!("Unico"), ""] {
                         ui.label(RichText::new(h).small().color(p.weak));
                     }
                     ui.end_row();
@@ -1752,8 +1769,8 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                 for (i, ix) in ed.cur.indexes.iter_mut().enumerate() {
                     let state = match &orig {
                         Some(o) if o.indexes.contains(ix) => None,
-                        Some(o) if o.indexes.iter().any(|x| x.name == ix.name) => Some(("modificato", p.folder)),
-                        _ => Some(("nuovo", p.ok)),
+                        Some(o) if o.indexes.iter().any(|x| x.name == ix.name) => Some((t!("modificato"), p.folder)),
+                        _ => Some((t!("nuovo"), p.ok)),
                     };
                     match state {
                         Some((t, c)) => ui.label(RichText::new("●").color(c)).on_hover_text(t),
@@ -1761,8 +1778,8 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                     };
                     ui.add_enabled_ui(editable, |ui| ui.add_sized(vec2(190.0, 22.0), egui::TextEdit::singleline(&mut ix.name)));
                     name_list(ui, ("ixc", i), &mut ix.columns, &col_names, editable, p);
-                    ui.add_enabled(editable && !ix.constraint, egui::Checkbox::without_text(&mut ix.unique)).on_disabled_hover_text("Indice di un vincolo UNIQUE");
-                    if ui.add_enabled(editable, egui::Button::new(RichText::new("Elimina").color(p.err))).clicked() {
+                    ui.add_enabled(editable && !ix.constraint, egui::Checkbox::without_text(&mut ix.unique)).on_disabled_hover_text(t!("Indice di un vincolo UNIQUE"));
+                    if ui.add_enabled(editable, egui::Button::new(RichText::new(t!("Elimina")).color(p.err))).clicked() {
                         remove = Some(i);
                     }
                     ui.end_row();
@@ -1774,11 +1791,11 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
             if let Some(o) = &orig {
                 let gone: Vec<&IndexDef> = o.indexes.iter().filter(|x| !ed.cur.indexes.iter().any(|y| y.name == x.name)).collect();
                 for g in gone {
-                    ui.label(RichText::new(format!("{}  ({}) — verrà eliminato", g.name, g.columns.join(", "))).strikethrough().color(p.err));
+                    ui.label(RichText::new(tf!("{nome}  ({colonne}) — verrà eliminato", nome = g.name, colonne = g.columns.join(", "))).strikethrough().color(p.err));
                 }
             }
             ui.add_space(6.0);
-            if ui.add_enabled(editable, egui::Button::new("+ Aggiungi indice")).clicked() {
+            if ui.add_enabled(editable, egui::Button::new(t!("+ Aggiungi indice"))).clicked() {
                 let n = ed.cur.indexes.len() + 1;
                 ed.cur.indexes.push(IndexDef { name: format!("{}_idx{n}", ed.cur.name), ..Default::default() });
             }
@@ -1786,34 +1803,34 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
         2 => {
             let mut remove = None;
             if ed.cur.fks.is_empty() {
-                ui.label(RichText::new("Nessuna chiave esterna.").color(p.weak));
+                ui.label(RichText::new(t!("Nessuna chiave esterna.")).color(p.weak));
             }
             for (i, f) in ed.cur.fks.iter_mut().enumerate() {
                 let state = match &orig {
                     Some(o) if o.fks.contains(f) => None,
-                    Some(o) if o.fks.iter().any(|x| x.name == f.name) => Some(("modificata", p.folder)),
-                    _ => Some(("nuova", p.ok)),
+                    Some(o) if o.fks.iter().any(|x| x.name == f.name) => Some((t!("modificata"), p.folder)),
+                    _ => Some((t!("nuova"), p.ok)),
                 };
                 egui::Frame::new().stroke(Stroke::new(1.0, state.map_or(p.border, |s| s.1))).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(8)).show(ui, |ui| {
                     ui.set_width(ui.available_width().min(820.0));
                     egui::Grid::new(("fk", i)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-                        ui.label("Nome");
+                        ui.label(t!("Nome"));
                         ui.horizontal(|ui| {
                             ui.add_enabled(editable, egui::TextEdit::singleline(&mut f.name).desired_width(220.0));
                             if let Some((t, col)) = state {
                                 ui.label(RichText::new(t).small().color(col));
                             }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.add_enabled(editable, egui::Button::new(RichText::new("Elimina").color(p.err))).clicked() {
+                                if ui.add_enabled(editable, egui::Button::new(RichText::new(t!("Elimina")).color(p.err))).clicked() {
                                     remove = Some(i);
                                 }
                             });
                         });
                         ui.end_row();
-                        ui.label("Colonne");
+                        ui.label(t!("Colonne"));
                         name_list(ui, ("fkc", i), &mut f.columns, &col_names, editable, p);
                         ui.end_row();
-                        ui.label("Tabella di riferimento");
+                        ui.label(t!("Tabella di riferimento"));
                         ui.horizontal(|ui| {
                             ui.add_enabled(editable, egui::TextEdit::singleline(&mut f.ref_table).desired_width(220.0));
                             if editable && !names.tables.is_empty() {
@@ -1833,7 +1850,7 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                             }
                         });
                         ui.end_row();
-                        ui.label("Colonne di riferimento");
+                        ui.label(t!("Colonne di riferimento"));
                         let short = f.ref_table.rsplit('.').next().unwrap_or("").to_lowercase();
                         let mut refs: Vec<String> = names.columns.get(&short).cloned().unwrap_or_default();
                         if short == ed.cur.name.to_lowercase() {
@@ -1844,10 +1861,10 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                         for (label, rule, salt) in [("ON DELETE", &mut f.on_delete, "del"), ("ON UPDATE", &mut f.on_update, "upd")] {
                             ui.label(label);
                             ui.add_enabled_ui(editable, |ui| {
-                                let shown = FK_RULES.iter().find(|r| r.0 == rule.as_str()).map(|r| r.1).unwrap_or(rule.as_str()).to_string();
+                                let shown = FK_RULES.iter().find(|r| r.0 == rule.as_str()).map(|r| tr(r.1)).unwrap_or(rule.as_str()).to_string();
                                 egui::ComboBox::from_id_salt(("fkrule", i, salt)).selected_text(shown).width(160.0).show_ui(ui, |ui| {
                                     for (v, l) in FK_RULES {
-                                        ui.selectable_value(rule, v.to_string(), *l);
+                                        ui.selectable_value(rule, v.to_string(), tr(l));
                                     }
                                 });
                             });
@@ -1862,29 +1879,29 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
             }
             if let Some(o) = &orig {
                 for g in o.fks.iter().filter(|x| !ed.cur.fks.iter().any(|y| y.name == x.name)) {
-                    ui.label(RichText::new(format!("{} → {} — verrà eliminata", g.name, g.ref_table)).strikethrough().color(p.err));
+                    ui.label(RichText::new(tf!("{nome} → {tabella} — verrà eliminata", nome = g.name, tabella = g.ref_table)).strikethrough().color(p.err));
                 }
             }
-            if ui.add_enabled(editable, egui::Button::new("+ Aggiungi chiave esterna")).clicked() {
+            if ui.add_enabled(editable, egui::Button::new(t!("+ Aggiungi chiave esterna"))).clicked() {
                 let n = ed.cur.fks.len() + 1;
                 ed.cur.fks.push(FkDef { name: format!("fk_{}_{n}", ed.cur.name), ..Default::default() });
             }
             if kind == DriverKind::Sqlite && !ed.is_new() {
-                ui.label(RichText::new("In SQLite cambiare le chiavi esterne richiede di ricostruire la tabella (fatto in automatico).").small().color(p.weak));
+                ui.label(RichText::new(t!("In SQLite cambiare le chiavi esterne richiede di ricostruire la tabella (fatto in automatico).")).small().color(p.weak));
             }
         }
         3 => {
             egui::Grid::new("opt-grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
                 if d.supports_schemas() {
-                    ui.label("Schema");
+                    ui.label(t!("Schema"));
                     let r = ui.add_enabled(editable && ed.is_new(), egui::TextEdit::singleline(&mut ed.cur.schema).desired_width(220.0));
                     if !ed.is_new() {
-                        r.on_disabled_hover_text("Lo schema di una tabella esistente non si cambia da qui");
+                        r.on_disabled_hover_text(t!("Lo schema di una tabella esistente non si cambia da qui"));
                     }
                     ui.end_row();
                 }
                 if kind == DriverKind::MySql {
-                    ui.label("Motore");
+                    ui.label(t!("Motore"));
                     ui.horizontal(|ui| {
                         ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.engine).desired_width(160.0));
                         if editable {
@@ -1899,37 +1916,37 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
                         }
                     });
                     ui.end_row();
-                    ui.label("Set di caratteri");
+                    ui.label(t!("Set di caratteri"));
                     ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.charset).desired_width(160.0).hint_text("utf8mb4"));
                     ui.end_row();
-                    ui.label("Collation");
+                    ui.label(t!("Collation"));
                     ui.add_enabled(editable, egui::TextEdit::singleline(&mut ed.cur.collation).desired_width(220.0).hint_text("utf8mb4_unicode_ci"));
                     ui.end_row();
                 }
-                ui.label("Commento");
+                ui.label(t!("Commento"));
                 let r = ui.add_enabled(editable && d.supports_comments(), egui::TextEdit::multiline(&mut ed.cur.comment).desired_width(420.0).desired_rows(2));
                 if !d.supports_comments() {
-                    r.on_disabled_hover_text("SQLite non salva commenti su tabelle e colonne");
+                    r.on_disabled_hover_text(t!("SQLite non salva commenti su tabelle e colonne"));
                 }
                 ui.end_row();
             });
             if kind == DriverKind::Sqlite {
-                ui.label(RichText::new("SQLite non ha schemi, motori né set di caratteri.").small().color(p.weak));
+                ui.label(RichText::new(t!("SQLite non ha schemi, motori né set di caratteri.")).small().color(p.weak));
             }
         }
         _ => {
             let mut text = ddl::create_table(&d, &ed.cur).iter().map(|s| format!("{s};")).collect::<Vec<_>>().join("\n\n");
             if ed.dirty() && !ed.is_new() {
                 let plan = ed.plan();
-                text.push_str("\n\n-- Modifiche in attesa (verranno eseguite così):\n");
+                text.push_str(&format!("\n\n{}\n", t!("-- Modifiche in attesa (verranno eseguite così):")));
                 text.push_str(&plan.script_for(kind));
                 for e in &plan.errors {
-                    text.push_str(&format!("\n-- Non si può fare: {e}"));
+                    text.push_str(&format!("\n{}", tf!("-- Non si può fare: {errore}", errore = e)));
                 }
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Codice completo di creazione, sempre aggiornato con le modifiche.").color(p.weak));
-                if ui.button("Copia").clicked() {
+                ui.label(RichText::new(t!("Codice completo di creazione, sempre aggiornato con le modifiche.")).color(p.weak));
+                if ui.button(t!("Copia")).clicked() {
                     ui.ctx().copy_text(text.clone());
                 }
             });
@@ -1948,7 +1965,7 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
     let n = ed.cur.columns.len();
     let types = d.types();
     egui::Grid::new("col-grid").num_columns(11).spacing(vec2(8.0, 5.0)).striped(true).show(ui, |ui| {
-        for h in ["", "", "Nome", "Tipo", "Lungh.", "Non nullo", "Predefinito", "Chiave", "Autoincr.", "Commento", ""] {
+        for h in ["", "", t!("Nome"), t!("Tipo"), t!("Lungh."), t!("Non nullo"), t!("Predefinito"), t!("Chiave"), t!("Autoincr."), t!("Commento"), ""] {
             ui.label(RichText::new(h).small().color(p.weak));
         }
         ui.end_row();
@@ -1956,8 +1973,8 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
             let before = c.orig.as_ref().and_then(|o| orig.as_ref().and_then(|t| t.columns.iter().find(|x| &x.name == o)));
             let (mark, tip) = match (&orig, before) {
                 (None, _) => (None, ""),
-                (Some(_), None) => (Some(p.ok), "nuova colonna"),
-                (Some(_), Some(b)) if !same_col(b, c) => (Some(p.folder), "modificata"),
+                (Some(_), None) => (Some(p.ok), t!("nuova colonna")),
+                (Some(_), Some(b)) if !same_col(b, c) => (Some(p.folder), t!("modificata")),
                 _ => (None, ""),
             };
             match mark {
@@ -2004,28 +2021,28 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
             changed |= ui
                 .add_enabled_ui(editable, |ui| ui.add_sized(vec2(50.0, 22.0), egui::TextEdit::singleline(&mut args).hint_text("—")))
                 .inner
-                .on_hover_text("Lunghezza, oppure precisione,scala (es. 10,2)")
+                .on_hover_text(t!("Lunghezza, oppure precisione,scala (es. 10,2)"))
                 .changed();
             if changed {
                 c.data_type = join_type(&base, &args);
             }
-            ui.add_enabled(editable && !c.pk, egui::Checkbox::without_text(&mut c.not_null)).on_disabled_hover_text("La chiave primaria non può essere nulla");
-            ui.add_enabled_ui(editable && !c.auto_inc, |ui| ui.add_sized(vec2(110.0, 22.0), egui::TextEdit::singleline(&mut c.default).hint_text("espressione SQL")))
+            ui.add_enabled(editable && !c.pk, egui::Checkbox::without_text(&mut c.not_null)).on_disabled_hover_text(t!("La chiave primaria non può essere nulla"));
+            ui.add_enabled_ui(editable && !c.auto_inc, |ui| ui.add_sized(vec2(110.0, 22.0), egui::TextEdit::singleline(&mut c.default).hint_text(t!("espressione SQL"))))
                 .inner
-                .on_hover_text("Un'espressione SQL scritta così com'è: 0, 'testo', CURRENT_TIMESTAMP… Si vede nell'anteprima prima di eseguire.");
+                .on_hover_text(t!("Un'espressione SQL scritta così com'è: 0, 'testo', CURRENT_TIMESTAMP… Si vede nell'anteprima prima di eseguire."));
             if ui.add_enabled(editable, egui::Checkbox::without_text(&mut c.pk)).changed() && c.pk {
                 c.not_null = true;
             }
             let auto_why = match kind {
-                DriverKind::SqlServer if before.is_some() && before.map(|b| b.auto_inc) == Some(c.auto_inc) => Some("SQL Server non permette di aggiungere o togliere IDENTITY a una colonna esistente"),
-                DriverKind::Sqlite if !c.pk => Some("In SQLite l'autoincremento è possibile solo sulla chiave primaria INTEGER"),
+                DriverKind::SqlServer if before.is_some() && before.map(|b| b.auto_inc) == Some(c.auto_inc) => Some(t!("SQL Server non permette di aggiungere o togliere IDENTITY a una colonna esistente")),
+                DriverKind::Sqlite if !c.pk => Some(t!("In SQLite l'autoincremento è possibile solo sulla chiave primaria INTEGER")),
                 _ => None,
             };
             ui.add_enabled(editable && auto_why.is_none(), egui::Checkbox::without_text(&mut c.auto_inc)).on_disabled_hover_text(auto_why.unwrap_or(""));
             ui.add_enabled_ui(editable && d.supports_comments(), |ui| ui.add_sized(vec2(120.0, 22.0), egui::TextEdit::singleline(&mut c.comment)))
                 .inner
-                .on_disabled_hover_text(if d.supports_comments() { "" } else { "SQLite non salva commenti sulle colonne" });
-            if ui.add_enabled(editable, egui::Button::new(RichText::new("✕").color(p.err))).on_hover_text("Elimina la colonna").clicked() {
+                .on_disabled_hover_text(if d.supports_comments() { "" } else { t!("SQLite non salva commenti sulle colonne") });
+            if ui.add_enabled(editable, egui::Button::new(RichText::new("✕").color(p.err))).on_hover_text(t!("Elimina la colonna")).clicked() {
                 action = Some((i, 0));
             }
             ui.end_row();
@@ -2047,8 +2064,8 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
         for g in gone {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{}  {}", g.name, g.data_type)).strikethrough().color(p.err));
-                ui.label(RichText::new("verrà eliminata con i suoi dati").small().color(p.err));
-                if ui.small_button("Ripristina").clicked() {
+                ui.label(RichText::new(t!("verrà eliminata con i suoi dati")).small().color(p.err));
+                if ui.small_button(t!("Ripristina")).clicked() {
                     let pos = o.columns.iter().position(|x| x.name == g.name).unwrap_or(ed.cur.columns.len()).min(ed.cur.columns.len());
                     ed.cur.columns.insert(pos, g.clone());
                 }
@@ -2056,9 +2073,9 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
         }
     }
     ui.add_space(6.0);
-    if ui.add_enabled(editable, egui::Button::new("+ Aggiungi colonna")).clicked() {
+    if ui.add_enabled(editable, egui::Button::new(t!("+ Aggiungi colonna"))).clicked() {
         let ty = if kind == DriverKind::Sqlite { "TEXT" } else if kind == DriverKind::SqlServer { "nvarchar(255)" } else { "varchar(255)" };
-        ed.cur.columns.push(ColumnDef { name: format!("colonna{}", ed.cur.columns.len() + 1), data_type: ty.into(), ..Default::default() });
+        ed.cur.columns.push(ColumnDef { name: tf!("colonna{n}", n = ed.cur.columns.len() + 1), data_type: ty.into(), ..Default::default() });
     }
     if !can_move {
         ui.label(RichText::new(format!("{}.", d.reorder_note())).small().color(p.weak));
@@ -2070,8 +2087,11 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
         }
         if !plan.warnings.is_empty() {
             let n = plan.warnings.len();
-            let what = if n == 1 { "1 avviso: lo vedrai".to_string() } else { format!("{n} avvisi: li vedrai") };
-            ui.label(RichText::new(format!("⚠ {what} nell'anteprima prima di salvare")).color(p.folder));
+            let what = match n {
+                1 => t!("⚠ 1 avviso: lo vedrai nell'anteprima prima di salvare").to_string(),
+                n => tf!("⚠ {n} avvisi: li vedrai nell'anteprima prima di salvare", n = n),
+            };
+            ui.label(RichText::new(what).color(p.folder));
         }
     }
 }
@@ -2079,6 +2099,30 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The statements written here (INSERT, UPDATE, a view to change) are the same in every
+    /// language; the ones of `ddl.rs` have their own test there.
+    #[test]
+    fn templates_are_the_same_in_every_language() {
+        let t = TableDef {
+            name: "ordini".into(),
+            columns: vec![
+                ColumnDef { name: "id".into(), data_type: "integer".into(), pk: true, ..Default::default() },
+                ColumnDef { name: "nota".into(), data_type: "varchar(20)".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let all = || {
+            [DriverKind::Sqlite, DriverKind::Postgres, DriverKind::MySql, DriverKind::SqlServer].map(|k| {
+                let path = [Seg::new(NodeKind::Database, "vendite"), Seg::new(NodeKind::Schema, "vendite")];
+                [insert_template(k, &t), update_template(k, &t), view_edit_sql(&Dialect::new(k), &path, "aperti", "SELECT 1"), view_edit_sql(&Dialect::new(k), &path, "aperti", "CREATE VIEW aperti AS SELECT 1")]
+            })
+        };
+        let italian = all();
+        for l in [Lang::En, Lang::Pseudo] {
+            assert_eq!(crate::i18n::with_lang(l, all), italian, "{l:?}");
+        }
+    }
 
     fn preview(environment: &str, change: Change) -> Preview {
         let cfg = ConnectionConfig { name: "Vendite Europa".into(), environment: environment.into(), ..Default::default() };

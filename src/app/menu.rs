@@ -305,6 +305,12 @@ impl App {
     pub(super) fn set_language(&mut self, ctx: &egui::Context, language: &str) {
         self.store.language = language.to_string();
         crate::i18n::set(crate::i18n::of_setting_here(language));
+        for t in &mut self.tabs {
+            if let TabKind::Structure { path } = &t.kind {
+                // a new table: still the path of its folder
+                t.title = structure::tab_title(path.last().filter(|s| s.kind == NodeKind::Table).map(|s| s.name.as_str()));
+            }
+        }
         self.store.save();
         ctx.request_repaint();
     }

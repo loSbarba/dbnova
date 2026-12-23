@@ -215,13 +215,13 @@ fn marked(t: &[(usize, Tok)]) -> Vec<(usize, String, usize, usize)> {
     let mut out = Vec::new();
     for i in 0..t.len() {
         let Tok::Word(name) = &t[i].1 else { continue };
-        if !["t", "tf", "tf_in", "tc", "tn"].contains(&name.as_str()) || !is_sign(t, i + 1, '!') || !is_sign(t, i + 2, '(') {
+        if !["t", "tf", "tf_in", "tc", "tcf", "tn"].contains(&name.as_str()) || !is_sign(t, i + 1, '!') || !is_sign(t, i + 2, '(') {
             continue;
         }
         let end = closing(t, i + 2);
         let mut texts = t[i + 3..end].iter().filter_map(|x| if let Tok::Str(s) = &x.1 { Some(s.as_str()) } else { None });
         let Some(first) = texts.next() else { continue };
-        let key = if name == "tc" { format!("{first}|{}", texts.next().unwrap_or_default()) } else { first.to_string() };
+        let key = if name.starts_with("tc") { format!("{first}|{}", texts.next().unwrap_or_default()) } else { first.to_string() };
         out.push((t[i].0, key, i, end));
     }
     out
@@ -283,7 +283,7 @@ fn every_text_has_its_english() {
     for (file, t) in sources() {
         for (line, key, from, to) in marked(&t) {
             used.insert(key.clone());
-            if (is_word(&t, from, "tf") || is_word(&t, from, "tf_in")) && value_names(&t, from + 2, to) != names(&key) {
+            if ["tf", "tf_in", "tcf"].iter().any(|m| is_word(&t, from, m)) && value_names(&t, from + 2, to) != names(&key) {
                 wrong.push(format!("{file}:{line}: i valori non corrispondono ai segnaposto: {key:?}"));
             }
             let text = key.split_once('|').filter(|_| !en.contains_key(&key)).map_or(key.as_str(), |x| x.1);

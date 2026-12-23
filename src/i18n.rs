@@ -5,7 +5,7 @@
 //! - `t!("Salva")`: a fixed text (`&'static str`).
 //! - `tf!("Eliminare {nome}?", nome = c.name)`: a text with values, only by name.
 //! - `tc!("contesto", "Annulla")`: the same Italian with more than one translation; in en.json
-//!   the key is `contesto|Annulla`.
+//!   the key is `contesto|Annulla`. `tcf!("uno", "{n} righe", n = n)`: the same with values.
 //! - `tn!("Chiaro")`: marks a text without translating it, for `const` tables; where it's shown
 //!   it goes through `tr`.
 //!
@@ -13,7 +13,8 @@
 //! of the words changes with the language. Not translated: SQL, what comes from servers and
 //! drivers, what is saved or compared, and the log.
 //!
-//! Tests run in parallel: they never call `set`, they use the functions that take the language.
+//! Tests run in parallel: they never call `set`, they use the functions that take the language or
+//! `with_lang`, which changes it for one test only.
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -56,6 +57,21 @@ macro_rules! tc {
     };
 }
 
+/// The two together: `tcf!("uno", "{n} righe", n = 1)`.
+macro_rules! tcf {
+    ($context:literal, $text:literal $(, $name:ident = $value:expr)+ $(,)?) => {
+        match ($(&$value,)+) {
+            ($($name,)+) => {
+                // never run: see `tf_in!`
+                if false {
+                    let _ = format_args!($text $(, $name = $name)+);
+                }
+                $crate::i18n::fill(tc!($context, $text), &[$((stringify!($name), $name as &dyn std::fmt::Display)),+])
+            }
+        }
+    };
+}
+
 /// Marks a text to translate and gives it back as it is, for `const` tables: `tr` where it's shown.
 macro_rules! tn {
     ($text:literal) => {
@@ -75,8 +91,27 @@ pub enum Lang {
 
 static ACTIVE: AtomicU8 = AtomicU8::new(Lang::It as u8);
 
+#[cfg(test)]
+thread_local! {
+    /// tests: the language on this thread only (the others, in parallel, keep theirs)
+    static TEST_LANG: std::cell::Cell<Option<Lang>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tests: runs `f` as with this language on screen, without changing it for the other tests.
+#[cfg(test)]
+pub fn with_lang<R>(l: Lang, f: impl FnOnce() -> R) -> R {
+    TEST_LANG.with(|t| t.set(Some(l)));
+    let r = f();
+    TEST_LANG.with(|t| t.set(None));
+    r
+}
+
 /// The language on screen now.
 pub fn lang() -> Lang {
+    #[cfg(test)]
+    if let Some(l) = TEST_LANG.with(|t| t.get()) {
+        return l;
+    }
     match ACTIVE.load(Ordering::Relaxed) {
         1 => Lang::En,
         2 => Lang::Pseudo,
@@ -281,6 +316,10 @@ mod tests {
         assert_eq!(lookup(Lang::En, "testo che non c'è", "testo che non c'è"), "testo che non c'è");
         // the tests never change the language: the active one is Italian
         assert_eq!((t!("Preferenze"), tc!("prova", "Annulla"), tr(tn!("Preferenze"))), ("Preferenze", "Annulla", "Preferenze"));
+        // but one can look at the others, for itself
+        assert_eq!(with_lang(Lang::En, || (t!("Preferenze"), tc!("più di uno", "Database"))), ("Preferences", "Databases"));
+        assert_eq!(tcf!("prova", "{n} righe", n = 2), "2 righe");
+        assert_eq!(lang(), Lang::It);
     }
 
     #[test]

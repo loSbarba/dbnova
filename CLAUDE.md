@@ -13,11 +13,11 @@ Rispondi a Samuele in italiano.
 - Non rompere: aggiornamento automatico (`src/update.rs`, `latest.json`), cifratura delle password (`secrets.rs`, `crypt.rs`), cartelle, export/import `.dbnova`, protezioni di `guard.rs` (sola lettura, conferme, ambienti).
 - Sicurezza: nomi sempre tramite `quote_ident`, valori come parametri del driver; mai password, token o stringhe di connessione complete nel log.
 - Testi dell'interfaccia: si scrivono in italiano, coerenti con quelli esistenti, e **ogni testo nuovo passa da `t!`** (o `tf!`, `tc!`, `tn!`, vedi sotto) **e ha la sua voce in `assets/lang/en.json`**: il test di controllo fallisce se manca. Verifica tema chiaro e scuro, in tutte e due le lingue.
-  - `t!("Salva")` testo fisso; `tf!("Eliminare {nome}?", nome = c.name)` con valori, solo per nome; `tc!("contesto", "Annulla")` quando lo stesso italiano ha più traduzioni (chiave `contesto|Annulla`); `tn!("Chiaro")` nelle tabelle `const`, tradotto con `i18n::tr` dove si mostra.
+  - `t!("Salva")` testo fisso; `tf!("Eliminare {nome}?", nome = c.name)` con valori, solo per nome; `tc!("contesto", "Annulla")` quando lo stesso italiano ha più traduzioni (chiave `contesto|Annulla`), `tcf!` lo stesso con valori; `tn!("Chiaro")` nelle tabelle `const`, tradotto con `i18n::tr` dove si mostra.
   - Frasi intere, mai pezzi incollati; singolare e plurale sono due testi interi.
   - Non si traducono: SQL, parole chiave, comandi MongoDB, messaggi di server e driver, ciò che si salva o si confronta (valori delle impostazioni, chiavi, id di egui, nomi di file) e il log, che resta in italiano. Nessuna decisione si prende leggendo un testo mostrato: usa un tipo o un campo. I messaggi di Dbnova da riconoscere dentro un errore stanno in `src/db/own.rs`.
   - Inglese americano, maiuscola solo sulla prima parola, "…" dove c'è in italiano, “ ” al posto di « ». I nomi dei tasti (Maiusc, Invio, Canc, Spazio) in `en.json` restano come in italiano: li traduce solo `theme::kbd`.
-  - I test girano in parallelo: mai cambiare la lingua attiva (`i18n::set`) in un test, usa le funzioni con la lingua come parametro (`tf_in!`, `tr_in`).
+  - I test girano in parallelo: mai cambiare la lingua attiva (`i18n::set`) in un test, usa le funzioni con la lingua come parametro (`tf_in!`, `tr_in`) o `i18n::with_lang`, che la cambia solo per quel test. L'SQL della struttura è identico in ogni lingua: lo controllano i test di `ddl.rs` e `structure.rs`.
   - Testi non ancora tradotti: `cargo test texts_left_to_translate -- --ignored --nocapture` (una riga da lasciare in italiano si segna con `i18n:ok`).
 
 ## Repository pubblico

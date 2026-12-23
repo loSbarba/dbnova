@@ -1335,6 +1335,81 @@ mod tests {
         }
     }
 
+    /// Every change of the structure on every database, in Italian, in English and with every
+    /// translated text between ⟦ ⟧: what runs is the same, only the words around it change.
+    #[test]
+    fn the_sql_is_the_same_in_every_language() {
+        use crate::i18n::{Lang, with_lang};
+        // (what, everything of the plan that runs or decides how it runs)
+        let all_sql = || {
+            let mut out: Vec<(String, String)> = Vec::new();
+            let mut add = |what: &str, kind: DriverKind, p: DdlPlan| {
+                let s = format!("{:?}|{:?}|{:?}|{:?}|{}|{}|{}\n{}", p.pre, p.stmts, p.post, p.database, p.transactional, p.rebuild, p.admin, p.script_for(kind));
+                assert!(!p.is_empty() || !p.errors.is_empty(), "{what} {kind:?}: nothing to compare");
+                out.push((format!("{what} {kind:?}"), s));
+            };
+            let old_pg = Dialect { version: (9, 6, 0), ..Dialect::new(DriverKind::Postgres) };
+            let maria = Dialect { version: (10, 6, 0), mariadb: true, ..Dialect::new(DriverKind::MySql) };
+            for d in all().into_iter().chain([old_pg, maria]) {
+                let k = d.kind;
+                let (old, new) = changed(k);
+                add("create", k, create_table_plan(&d, &old));
+                add("alter", k, alter_table(&d, &old, &new));
+                add("alter back", k, alter_table(&d, &new, &old));
+                // what changes with the options and the key
+                let mut opts = old.clone();
+                opts.name = "ordini nuovi".into();
+                opts.comment = "nota".into();
+                opts.engine = "Aria".into();
+                opts.columns[1].not_null = true;
+                opts.columns[1].default = "0".into();
+                opts.columns[0].auto_inc = false;
+                add("options", k, alter_table(&d, &old, &opts));
+                // the columns in another order (where it can be changed), and one less
+                if d.supports_reorder() {
+                    let mut order = old.clone();
+                    order.columns.reverse();
+                    add("order", k, alter_table(&d, &old, &order));
+                }
+                let mut less = old.clone();
+                less.columns.remove(1);
+                less.indexes.clear();
+                less.fks.clear();
+                add("less", k, alter_table(&d, &old, &less));
+                add("rename", k, rename_table(&d, &old, "ordini nuovi"));
+                add("drop", k, drop_table(&d, &old));
+                add("empty", k, truncate_table(&d, &old));
+                add("duplicate", k, duplicate_table(&d, &old, "ordini nuovi", false));
+                add("duplicate with data", k, duplicate_table(&d, &old, "ordini nuovi", true));
+                add("view", k, create_view(&d, "vendite", "aperti", "SELECT 1"));
+                add("drop view", k, drop_view(&d, "vendite", "aperti"));
+                add("schema", k, create_schema(&d, "vendite"));
+                add("drop schema", k, drop_schema(&d, "vendite"));
+                add("drop database", k, drop_database(&d, "vendite"));
+            }
+            let m = DriverKind::MongoDb;
+            let ix = MongoIndex { name: "per_data".into(), fields: vec![("creato".into(), 1)], unique: true, sparse: true, ttl_secs: Some(60) };
+            add("collection", m, mongo_create_collection("vendite", "ordini"));
+            add("rename", m, mongo_rename_collection("vendite", "ordini", "ordini2"));
+            add("duplicate", m, mongo_duplicate_collection("vendite", "ordini", "ordini2", false));
+            add("duplicate with data", m, mongo_duplicate_collection("vendite", "ordini", "ordini2", true));
+            add("empty", m, mongo_empty_collection("vendite", "ordini"));
+            add("drop", m, mongo_drop_collection("vendite", "ordini"));
+            add("drop database", m, mongo_drop_database("vendite"));
+            add("index", m, mongo_create_index("vendite", "ordini", &ix));
+            add("drop index", m, mongo_drop_index("vendite", "ordini", "per_data"));
+            out
+        };
+        let italian = with_lang(Lang::It, all_sql);
+        assert_eq!(italian.len(), 6 * 16 - 3 + 9);
+        for l in [Lang::En, Lang::Pseudo] {
+            for (a, b) in with_lang(l, all_sql).iter().zip(&italian) {
+                assert_eq!(a, b, "{l:?}");
+                assert!(!a.1.contains('⟦'), "{a:?}");
+            }
+        }
+    }
+
     #[test]
     fn dropping_and_shrinking_columns_warn() {
         for d in all() {
