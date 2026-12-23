@@ -25,7 +25,7 @@ impl App {
         let (tab, run) = (t.id, t.run_id);
         let control = t.conn.and_then(|c| self.live.get(&c)).and_then(|l| l.worker.as_ref()).map(|w| w.control.clone());
         let Some(control) = control else {
-            self.abandon_run(ctx, idx, "la connessione non risponde");
+            self.abandon_run(ctx, idx, t!("la connessione non risponde"), "la connessione non risponde");
             return;
         };
         let out = self.tx.clone();
@@ -39,19 +39,21 @@ impl App {
 
     /// The server couldn't stop the query (or didn't in time): the window stops waiting, the
     /// blocked connection is closed (it ends by itself once the server is done) and the next
-    /// run opens a new one.
-    pub(super) fn abandon_run(&mut self, ctx: &egui::Context, idx: usize, reason: &str) {
+    /// run opens a new one. `reason` is shown, `log` is the same for the log (in Italian).
+    pub(super) fn abandon_run(&mut self, ctx: &egui::Context, idx: usize, reason: &str, log: &str) {
         let Some(t) = self.tabs.get(idx) else { return };
         let Some(conn) = t.conn else { return };
         let why = t.cancel.map(|c| c.0).unwrap_or(CancelWhy::User);
         self.disconnect(conn);
         let first = match why {
             CancelWhy::Timeout(n) => over_limit(n),
-            CancelWhy::User => "Query annullata.".to_string(),
+            CancelWhy::User => t!("Query annullata.").to_string(),
         };
-        let msg = format!(
-            "{first}\nNon è stato possibile fermarla sul server ({reason}): la connessione è stata chiusa e l'interfaccia è di nuovo libera.\nIl server potrebbe completarla comunque. Alla prossima esecuzione Dbnova si ricollega."
+        let then = tf!(
+            "Non è stato possibile fermarla sul server ({motivo}): la connessione è stata chiusa e l'interfaccia è di nuovo libera.\nIl server potrebbe completarla comunque. Alla prossima esecuzione Dbnova si ricollega.",
+            motivo = reason
         );
+        let msg = format!("{first}\n{then}");
         let mut stopped = Vec::new();
         for t in self.tabs.iter_mut().filter(|t| t.conn == Some(conn) && (t.running || t.saving)) {
             t.running = false;
@@ -64,8 +66,8 @@ impl App {
         for id in stopped {
             self.history_end(id, None, crate::history::Outcome::Cancelled, None);
         }
-        crate::applog::write(&format!("Query: connessione chiusa dopo un annullamento non riuscito ({reason})"));
-        self.toast(ctx, "Query fermata: la connessione è stata chiusa", false);
+        crate::applog::write(&format!("Query: connessione chiusa dopo un annullamento non riuscito ({log})"));
+        self.toast(ctx, t!("Query fermata: la connessione è stata chiusa"), false);
     }
 
     /// Every ~45 seconds, a tiny check on each open connection that isn't busy: a server that
@@ -113,7 +115,8 @@ impl App {
         }
         for i in to_abandon {
             if self.tabs.get(i).is_some_and(|t| t.running) {
-                self.abandon_run(ctx, i, &format!("nessuna risposta entro {} secondi", CANCEL_GRACE_SECS as u64));
+                let reason = |l| tf_in!(l, "nessuna risposta entro {n} secondi", n = CANCEL_GRACE_SECS as u64);
+                self.abandon_run(ctx, i, &reason(crate::i18n::lang()), &reason(crate::i18n::Lang::It));
             }
         }
     }
@@ -181,16 +184,16 @@ impl App {
         let Some(tab) = self.tabs.get(idx) else { return };
         let (Some(conn), TabKind::Data { path }) = (tab.conn, tab.kind.clone()) else { return };
         if tab.edits.is_empty() {
-            self.toast(ctx, "Nessuna modifica da salvare", true);
+            self.toast(ctx, t!("Nessuna modifica da salvare"), true);
             return;
         }
         if self.conn(conn).map(|c| c.read_only).unwrap_or(false) {
-            self.toast(ctx, "Connessione in sola lettura: modifiche non salvate", false);
+            self.toast(ctx, t!("Connessione in sola lettura: modifiche non salvate"), false);
             return;
         }
         if let Some(Ok(m)) = &tab.meta {
             if !m.editable() {
-                self.toast(ctx, "Le viste non si possono modificare", false);
+                self.toast(ctx, t!("Le viste non si possono modificare"), false);
                 return;
             }
         }
@@ -200,9 +203,9 @@ impl App {
             if let Some((conn_name, env, color)) = prod {
                 let what = path.last().map(|s| s.name.clone()).unwrap_or_default();
                 let item = crate::guard::Finding {
-                    text: format!("Modifiche dalla griglia su «{what}»: {}", tab.edits.count()),
+                    text: tf!("Modifiche dalla griglia su «{nome}»: {n}", nome = what, n = tab.edits.count()),
                     risk: crate::guard::Risk::Write,
-                    why: "Salvataggio delle celle, righe aggiunte ed eliminate".into(),
+                    why: t!("Salvataggio delle celle, righe aggiunte ed eliminate").into(),
                 };
                 let id = tab.id;
                 self.risk_confirm = Some(RiskConfirm { conn_name, env, color, items: vec![item], then: Pending::Save { tab: id } });
@@ -234,7 +237,7 @@ impl App {
         let Some(tab) = self.tabs.get(idx) else { return };
         let (Some(conn), TabKind::Data { path }) = (tab.conn, tab.kind.clone()) else { return };
         if self.conn(conn).map(|c| c.read_only).unwrap_or(false) {
-            self.toast(ctx, "Connessione in sola lettura: documento non salvato", false);
+            self.toast(ctx, t!("Connessione in sola lettura: documento non salvato"), false);
             return;
         }
         if self.store.confirm_risky {
@@ -242,11 +245,11 @@ impl App {
             if let Some((conn_name, env, color)) = prod {
                 let what = path.last().map(|s| s.name.clone()).unwrap_or_default();
                 let (text, risk) = match &op {
-                    db::DocOp::Replace { .. } => (format!("Modifica di un documento in «{what}»"), crate::guard::Risk::Write),
-                    db::DocOp::Insert { .. } => (format!("Nuovo documento in «{what}»"), crate::guard::Risk::Write),
-                    db::DocOp::Delete { .. } => (format!("Eliminazione di un documento da «{what}»"), crate::guard::Risk::Write),
+                    db::DocOp::Replace { .. } => (tf!("Modifica di un documento in «{nome}»", nome = what), crate::guard::Risk::Write),
+                    db::DocOp::Insert { .. } => (tf!("Nuovo documento in «{nome}»", nome = what), crate::guard::Risk::Write),
+                    db::DocOp::Delete { .. } => (tf!("Eliminazione di un documento da «{nome}»", nome = what), crate::guard::Risk::Write),
                 };
-                let item = crate::guard::Finding { text, risk, why: "Scrittura dalla vista documenti".into() };
+                let item = crate::guard::Finding { text, risk, why: t!("Scrittura dalla vista documenti").into() };
                 let tab = self.tabs[idx].id;
                 self.risk_confirm = Some(RiskConfirm { conn_name, env, color, items: vec![item], then: Pending::Doc { tab, op } });
                 return;
@@ -275,7 +278,7 @@ impl App {
             return;
         }
         let Some(conn) = tab.conn else {
-            self.toast(ctx, "Scegli una connessione per lo script", false);
+            self.toast(ctx, t!("Scegli una connessione per lo script"), false);
             return;
         };
         let mongo = self.conn(conn).map(|c| c.kind.is_mongo()).unwrap_or(false);
@@ -296,7 +299,7 @@ impl App {
             }
         };
         if text.trim().is_empty() {
-            self.toast(ctx, "Niente da eseguire: scrivi una query", false);
+            self.toast(ctx, t!("Niente da eseguire: scrivi una query"), false);
             return;
         }
         self.run_text(ctx, idx, text, false);
@@ -314,12 +317,13 @@ impl App {
             if let Some(f) = findings.iter().find(|f| f.risk.writes()) {
                 let stmt: String = f.text.chars().take(300).collect();
                 let tab = &mut self.tabs[idx];
-                tab.error = Some(format!(
-                    "Connessione in sola lettura: niente è stato eseguito.\nQuesta istruzione modifica i dati o la struttura ed è stata bloccata prima dell'invio:\n\n{stmt}\n\n{}\n\nPer modificare togli «Sola lettura» nella connessione.",
-                    f.why
+                tab.error = Some(tf!(
+                    "Connessione in sola lettura: niente è stato eseguito.\nQuesta istruzione modifica i dati o la struttura ed è stata bloccata prima dell'invio:\n\n{istruzione}\n\n{motivo}\n\nPer modificare togli «Sola lettura» nella connessione.",
+                    istruzione = stmt,
+                    motivo = f.why
                 ));
                 tab.results.clear();
-                self.toast(ctx, "Connessione in sola lettura: istruzione bloccata", false);
+                self.toast(ctx, t!("Connessione in sola lettura: istruzione bloccata"), false);
                 return;
             }
         }

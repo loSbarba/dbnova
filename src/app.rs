@@ -191,7 +191,7 @@ enum CancelWhy {
 
 /// The first line of a query stopped by its time limit.
 fn over_limit(secs: u64) -> String {
-    if secs == 1 { "Query interrotta dopo 1 secondo (limite di tempo).".into() } else { format!("Query interrotta dopo {secs} secondi (limite di tempo).") }
+    if secs == 1 { t!("Query interrotta dopo 1 secondo (limite di tempo).").into() } else { tf!("Query interrotta dopo {n} secondi (limite di tempo).", n = secs) }
 }
 
 /// The theme choices: (setting, label).

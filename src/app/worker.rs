@@ -227,8 +227,8 @@ impl App {
                     self.upd_release = Some(r);
                     self.upd_popup = true;
                 }
-                update::Event::UpToDate => self.toast(ctx, "Dbnova è già aggiornato", true),
-                update::Event::CheckFailed(e) => self.toast(ctx, format!("Controllo aggiornamenti non riuscito: {e}"), false),
+                update::Event::UpToDate => self.toast(ctx, t!("Dbnova è già aggiornato"), true),
+                update::Event::CheckFailed(e) => self.toast(ctx, tf!("Controllo aggiornamenti non riuscito: {errore}", errore = e), false),
                 #[cfg(target_os = "windows")]
                 update::Event::Downloaded(Ok(path)) => {
                     self.upd_busy = false;
@@ -247,7 +247,7 @@ impl App {
                 update::Event::Downloaded(Err(e)) => {
                     self.upd_busy = false;
                     crate::applog::write(&format!("Aggiornamento non riuscito: {e}"));
-                    self.toast(ctx, format!("Aggiornamento non riuscito: {e}"), false);
+                    self.toast(ctx, tf!("Aggiornamento non riuscito: {errore}", errore = e), false);
                 }
             }
         }
@@ -264,7 +264,7 @@ impl App {
                     if plain {
                         let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
                         crate::applog::write(&format!("«{name}»: il server non ha accettato TLS, connessione in chiaro (SSL «Se disponibile»)"));
-                        self.toast(ctx, format!("«{name}» è connessa senza cifratura: il server non l'ha accettata"), false);
+                        self.toast(ctx, tf!("«{nome}» è connessa senza cifratura: il server non l'ha accettata", nome = name), false);
                     }
                     // learn table / collection names for the suggestions, in the background
                     self.send(ctx, conn, Job::Names);
@@ -298,12 +298,12 @@ impl App {
                         self.refresh_node(ctx, conn, refresh);
                         self.send(ctx, conn, Job::Names);
                     }
-                    Err(e) => self.toast(ctx, format!("Operazione non riuscita:\n{e}"), false),
+                    Err(e) => self.toast(ctx, tf!("Operazione non riuscita:\n{errore}", errore = e), false),
                 },
                 r @ (Reply::TableDef { .. } | Reply::ViewSql { .. } | Reply::DdlDone { .. }) => self.structure_reply(ctx, r),
                 Reply::Exported { result } => match result {
                     Ok(m) => self.toast(ctx, m, true),
-                    Err(e) => self.toast(ctx, format!("Esportazione non riuscita: {e}"), false),
+                    Err(e) => self.toast(ctx, tf!("Esportazione non riuscita: {errore}", errore = e), false),
                 },
                 Reply::ConnectFailed { conn, error, cert, ssh_key, plain_ask } => {
                     if plain_ask {
@@ -345,9 +345,9 @@ impl App {
                     if plain_ask {
                         // the window says it
                     } else if self.live.get(&conn).is_some_and(|l| l.after_lost) {
-                        self.toast(ctx, format!("Il server di «{name}» è ancora irraggiungibile:\n{short}"), false);
+                        self.toast(ctx, tf!("Il server di «{nome}» è ancora irraggiungibile:\n{errore}", nome = name, errore = short), false);
                     } else {
-                        self.toast(ctx, format!("Connessione a {name} non riuscita:\n{short}"), false);
+                        self.toast(ctx, tf!("Connessione a {nome} non riuscita:\n{errore}", nome = name, errore = short), false);
                     }
                 }
                 Reply::Children { conn, path, result } => {
@@ -377,7 +377,7 @@ impl App {
                         l.error = None;
                     }
                     let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
-                    self.toast(ctx, format!("Connessione a «{name}» ripristinata"), true);
+                    self.toast(ctx, tf!("Connessione a «{nome}» ripristinata", nome = name), true);
                 }
                 Reply::Lost { conn, error } => {
                     let name = self.conn(conn).map(|c| c.name.clone()).unwrap_or_default();
@@ -387,9 +387,9 @@ impl App {
                     if let Some(l) = self.live.get_mut(&conn) {
                         l.state = ConnState::Lost;
                         l.worker = None;
-                        l.error = Some("Connessione persa: il server non risponde".into());
+                        l.error = Some(t!("Connessione persa: il server non risponde").into());
                     }
-                    let msg = format!("Connessione persa con {name}: il server non risponde più.{}{error}", db::DETAILS);
+                    let msg = format!("{}{}{error}", tf!("Connessione persa con {nome}: il server non risponde più.", nome = name), db::DETAILS);
                     self.hist_db.remove(&conn);
                     let stopped: Vec<u64> = self.tabs.iter().filter(|t| t.conn == Some(conn) && t.running).map(|t| t.id).collect();
                     for id in stopped {
@@ -403,15 +403,15 @@ impl App {
                         t.error = Some(msg.clone());
                     }
                     if let Some(d) = self.dash.as_mut().filter(|d| d.conn == conn) {
-                        d.error = Some("Connessione persa: il server non risponde".into());
+                        d.error = Some(t!("Connessione persa: il server non risponde").into());
                         d.paused = true;
                     }
-                    self.toast(ctx, format!("Connessione persa con «{name}»: il server non risponde più. Alla prossima azione Dbnova riprova."), false);
+                    self.toast(ctx, tf!("Connessione persa con «{nome}»: il server non risponde più. Alla prossima azione Dbnova riprova.", nome = name), false);
                 }
                 Reply::CancelResult { tab, run, result } => {
                     if let Err(e) = result {
                         if let Some(i) = self.tabs.iter().position(|t| t.id == tab && t.run_id == run && t.running) {
-                            self.abandon_run(ctx, i, &e);
+                            self.abandon_run(ctx, i, &e, &e);
                         }
                     }
                 }
@@ -430,10 +430,11 @@ impl App {
                     });
                     let result = match (result, why) {
                         (Err(e), Some(CancelWhy::Timeout(n))) => Err(format!(
-                            "{} La connessione resta utilizzabile.\nIl limite si cambia in Preferenze o nelle impostazioni Avanzate della connessione.\n\nDettaglio dal database: {e}",
-                            over_limit(n)
+                            "{} {}",
+                            over_limit(n),
+                            tf!("La connessione resta utilizzabile.\nIl limite si cambia in Preferenze o nelle impostazioni Avanzate della connessione.\n\nDettaglio dal database: {errore}", errore = e)
                         )),
-                        (Err(e), Some(CancelWhy::User)) => Err(format!("Query annullata. La connessione resta utilizzabile.\n\nDettaglio dal database: {e}")),
+                        (Err(e), Some(CancelWhy::User)) => Err(tf!("Query annullata. La connessione resta utilizzabile.\n\nDettaglio dal database: {errore}", errore = e)),
                         (r, _) => r,
                     };
                     if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
@@ -573,8 +574,8 @@ impl App {
                             }
                         }
                         Err(e) => {
-                            self.toast(ctx, "Importazione non riuscita", false);
-                            self.value_view = Some(("Importazione non riuscita".into(), e));
+                            self.toast(ctx, t!("Importazione non riuscita"), false);
+                            self.value_view = Some((t!("Importazione non riuscita").into(), e));
                         }
                     }
                 }
@@ -607,7 +608,7 @@ impl App {
                             }
                             Err(e) => {
                                 t.error = Some(e.clone());
-                                msg = Some(("Salvataggio non riuscito: niente è stato scritto nel database".to_string(), false));
+                                msg = Some((t!("Salvataggio non riuscito: niente è stato scritto nel database").to_string(), false));
                             }
                         }
                     }

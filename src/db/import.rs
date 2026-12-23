@@ -195,7 +195,7 @@ pub fn import_new_table<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &Imp
     for (i, c) in data.columns.iter().enumerate() {
         let mut c = c.trim().to_string();
         if c.is_empty() {
-            c = format!("colonna_{}", i + 1);
+            c = tf!("colonna_{n}", n = i + 1);
         }
         while cols.iter().any(|x| x.eq_ignore_ascii_case(&c)) {
             c.push('_');

@@ -204,7 +204,7 @@ impl App {
         let mongo = conn.and_then(|c| self.conn(c)).map(|c| c.kind.is_mongo()).unwrap_or(false);
         let n = self.tabs.iter().filter(|t| matches!(t.kind, TabKind::Script)).count() + 1;
         let starter = if mongo {
-            theme::kbd("// Comandi in stile shell MongoDB. Ctrl+Invio esegue il blocco sotto il cursore.\nshow dbs\n")
+            theme::kbd(t!("// Comandi in stile shell MongoDB. Ctrl+Invio esegue il blocco sotto il cursore.\nshow dbs\n"))
         } else {
             String::new()
         };
@@ -294,7 +294,7 @@ impl App {
         let ext = if mongo { "js" } else { "sql" };
         let path = if ask || tab.file.is_none() {
             if ask {
-                rfd::FileDialog::new().add_filter("Script", &[ext]).set_file_name(format!("{}.{ext}", tab.title.replace(['<', '>', ' '], ""))).save_file()
+                rfd::FileDialog::new().add_filter(t!("Script"), &[ext]).set_file_name(format!("{}.{ext}", tab.title.replace(['<', '>', ' '], ""))).save_file()
             } else {
                 let mut n = 1;
                 loop {
@@ -322,7 +322,7 @@ impl App {
                     if let Some(name) = p.file_name() {
                         tab.title = name.to_string_lossy().to_string();
                     }
-                    self.toast(ctx, format!("Salvato: {}", p.display()), true);
+                    self.toast(ctx, tf!("Salvato: {file}", file = p.display()), true);
                     // Apri editor SQL (F3) reopens it for this connection
                     if let Some(c) = conn {
                         self.store.link_script(&p, c);
@@ -330,7 +330,7 @@ impl App {
                     }
                     self.refresh_scripts();
                 }
-                Err(e) => self.toast(ctx, format!("Salvataggio non riuscito: {e}"), false),
+                Err(e) => self.toast(ctx, tf!("Salvataggio non riuscito: {errore}", errore = e), false),
             }
         }
     }
@@ -338,14 +338,14 @@ impl App {
     pub(super) fn export_tab(&mut self, ctx: &egui::Context, idx: usize) {
         let Some(tab) = self.tabs.get(idx) else { return };
         let Some(rs) = tab.results.get(tab.active_result) else {
-            self.toast(ctx, "Nessun risultato da esportare", false);
+            self.toast(ctx, t!("Nessun risultato da esportare"), false);
             return;
         };
         let csv = grid::to_csv(rs);
         let name = format!("{}.csv", rs.title.replace(|c: char| !c.is_alphanumeric(), "_"));
         if let Some(p) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(name).save_file() {
             match std::fs::write(&p, csv) {
-                Ok(_) => self.toast(ctx, format!("Esportato in {}", p.display()), true),
+                Ok(_) => self.toast(ctx, tf!("Esportato in {file}", file = p.display()), true),
                 Err(e) => self.toast(ctx, e.to_string(), false),
             }
         }
@@ -398,7 +398,7 @@ impl App {
             }
         };
         if formatted == part {
-            self.toast(ctx, "Il testo è già formattato", true);
+            self.toast(ctx, t!("Il testo è già formattato"), true);
             return;
         }
         let new = format!("{}{formatted}{}", &old[..bs], &old[be..]);

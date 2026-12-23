@@ -23,11 +23,11 @@ impl App {
     /// The update button: Windows installs, macOS and Linux download in the browser.
     fn update_label(&self, rel: &update::Release) -> &'static str {
         if self.installs_itself() {
-            "Aggiorna ora"
+            t!("Aggiorna ora")
         } else if self.upd_download(rel).is_some() {
-            "Scarica"
+            t!("Scarica")
         } else {
-            "Apri pagina download"
+            t!("Apri pagina download")
         }
     }
 
@@ -35,7 +35,7 @@ impl App {
         let p = self.p;
         let Some(rel) = self.upd_release.clone() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Nuova versione disponibile: {} (hai la {})", rel.version, update::CURRENT)).color(p.text));
+            ui.label(RichText::new(tf!("Nuova versione disponibile: {versione} (hai la {attuale})", versione = rel.version, attuale = update::CURRENT)).color(p.text));
             // one line only, so the reminder stays thin (the full notes are in the update window)
             if let Some(n) = rel.notes.as_deref().and_then(|n| n.lines().map(str::trim).find(|l| !l.is_empty())) {
                 let short: String = n.chars().take(90).collect();
@@ -44,7 +44,7 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.upd_busy {
-                    ui.label(RichText::new("Download in corso…").small().color(p.weak));
+                    ui.label(RichText::new(t!("Download in corso…")).small().color(p.weak));
                     ui.spinner();
                 } else if ui.button(self.update_label(&rel)).clicked() {
                     self.update_action(ctx, rel.clone());
@@ -68,7 +68,7 @@ impl App {
             Ok(()) => {
                 // the .deb still has to be installed: the window stays (or comes back) with the command
                 self.upd_popup = download.is_some_and(|d| d.is_deb());
-                self.toast(ctx, "Download aperto nel browser", true);
+                self.toast(ctx, t!("Download aperto nel browser"), true);
             }
             Err(e) => self.toast(ctx, e, false),
         }
@@ -129,7 +129,7 @@ impl App {
         let mut open = true;
         let mut later = false;
         let mut update_now = false;
-        egui::Window::new(RichText::new("Aggiornamento disponibile").font(semibold(15.0)))
+        egui::Window::new(RichText::new(t!("Aggiornamento disponibile")).font(semibold(15.0)))
             .id(egui::Id::new("update-popup"))
             .open(&mut open)
             .collapsible(false)
@@ -143,14 +143,14 @@ impl App {
                 ui.horizontal(|ui| {
                     icons::icon(ui, Icon::Export, &p, 22.0);
                     ui.label(
-                        RichText::new(format!("Dbnova {} è disponibile (hai la {})", rel.version, update::CURRENT))
+                        RichText::new(tf!("Dbnova {versione} è disponibile (hai la {attuale})", versione = rel.version, attuale = update::CURRENT))
                             .font(semibold(14.0))
                             .color(p.text),
                     );
                 });
                 if let Some(notes) = rel.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("Novità").small().color(p.weak));
+                    ui.label(RichText::new(t!("Novità")).small().color(p.weak));
                     egui::Frame::new()
                         .fill(p.surface2)
                         .stroke(Stroke::new(1.0, p.border))
@@ -168,7 +168,7 @@ impl App {
                     ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
-                            RichText::new("Dopo il download, apri un terminale nella cartella in cui è stato salvato il file (di solito Scaricati) e installalo con:")
+                            RichText::new(t!("Dopo il download, apri un terminale nella cartella in cui è stato salvato il file (di solito Scaricati) e installalo con:"))
                                 .color(p.text),
                         )
                         .wrap(),
@@ -185,11 +185,11 @@ impl App {
                             ui.add(egui::Label::new(RichText::new(&cmd).monospace().color(p.text)).wrap());
                         });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Ti verrà chiesta la password di amministratore del computer.").small().color(p.weak));
+                        ui.label(RichText::new(t!("Ti verrà chiesta la password di amministratore del computer.")).small().color(p.weak));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.button("Copia comando").clicked() {
+                            if ui.button(t!("Copia comando")).clicked() {
                                 ui.ctx().copy_text(cmd.clone());
-                                self.toasts.push(Toast { text: "Comando copiato negli appunti".into(), ok: true, born: ui.ctx().input(|i| i.time) });
+                                self.toasts.push(Toast { text: t!("Comando copiato negli appunti").into(), ok: true, born: ui.ctx().input(|i| i.time) });
                             }
                         });
                     });
@@ -198,7 +198,7 @@ impl App {
                     ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
-                            RichText::new("In questo aggiornamento non c'è ancora un pacchetto per il tuo sistema: si apre la pagina con tutte le versioni.")
+                            RichText::new(t!("In questo aggiornamento non c'è ancora un pacchetto per il tuo sistema: si apre la pagina con tutte le versioni."))
                                 .small()
                                 .color(p.weak),
                         )
@@ -209,14 +209,14 @@ impl App {
                 ui.horizontal(|ui| {
                     if self.upd_busy {
                         ui.spinner();
-                        ui.label(RichText::new("Download in corso…").color(p.weak));
+                        ui.label(RichText::new(t!("Download in corso…")).color(p.weak));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let now = egui::Button::new(RichText::new(self.update_label(&rel)).color(Color32::WHITE)).fill(p.accent).min_size(vec2(120.0, 30.0));
                         if ui.add_enabled(!self.upd_busy, now).clicked() {
                             update_now = true;
                         }
-                        if ui.add(egui::Button::new("Più tardi").min_size(vec2(100.0, 30.0))).clicked() {
+                        if ui.add(egui::Button::new(t!("Più tardi")).min_size(vec2(100.0, 30.0))).clicked() {
                             later = true;
                         }
                     });
