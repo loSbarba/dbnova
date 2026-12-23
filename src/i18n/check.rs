@@ -1,5 +1,7 @@
 //! Tests that read the sources: `assets/lang/en.json` has every text of `t!`, `tf!`, `tc!` and
-//! `tn!`, with the same placeholders, and nothing else.
+//! `tn!`, with the same placeholders, and nothing else; and the list of the texts in Italian that
+//! don't go through the translation yet:
+//! `cargo test texts_left_to_translate -- --ignored --nocapture`.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -311,6 +313,79 @@ fn every_text_has_its_english() {
         wrong.push(format!("en.json: voce non usata: {k:?}"));
     }
     assert!(wrong.is_empty(), "{} problemi:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+// ------------------------------------------------------------------------ what's left to do
+
+/// Words found in the texts of Dbnova and not in English, SQL or the names used by the code.
+const ITALIAN: &str = "il lo gli del della dei delle dello degli dell dal dalla dai dalle nel nella nei nelle nell sul sulla sui sulle \
+    al alla alle allo agli ai un una uno di da si se su non che chi con senza questo questa questi queste sono viene vengono ogni \
+    tutti tutte tutto tutta solo anche quando dove ora poi prima dopo nessun nessuna nessuno troppo nuovo nuova nuovi nuove nome nomi \
+    riga righe colonna colonne tabella tabelle vista viste raccolta raccolte collezione collezioni campo campi scheda schede \
+    connessione connessioni connetti disconnetti errore errori salva apri chiudi annulla elimina modifica modifiche modificata esegui copia \
+    crea aggiungi togli cerca filtra filtro mostra nascondi valore valori istruzione istruzioni dati utente utenti cartella cartelle vuoto \
+    vuota svuota riprova continua conferma avanti indietro pagina ordina crescente decrescente cronologia preferenze aiuto finestra \
+    struttura chiave chiavi indice indici secondi giorni minuti ore ieri oggi rinomina duplica importa esporta aggiorna incolla taglia \
+    seleziona scegli usa metodo operatore comando predefinita predefinito schemi azioni recenti progetto lettura scrittura generale \
+    protezioni formattazione impostazioni informazioni lingua tema esempio esempi password principale chiaro scuro";
+
+/// Whether a text looks like Italian for who uses the app. A help to find what was left out, not
+/// a rule: names with `_`, `-`, `:`… and no spaces (ids, settings, files) aren't texts.
+fn looks_italian(s: &str) -> bool {
+    let name = !s.contains(' ') && s.contains(['_', '-', ':', '/', '\\', '.', '#']);
+    if !name && s.contains(['à', 'è', 'é', 'ì', 'ò', 'ù', 'È', '«', '…']) {
+        return true;
+    }
+    // values of the program between { } aren't words
+    let text: String = pieces(s).iter().map(|p| if let Piece::Text(t) = p { *t } else { " " }).collect();
+    !name && text.split(|c: char| !c.is_alphabetic()).any(|w| w.len() > 1 && ITALIAN.split_whitespace().any(|i| i == w.to_lowercase()))
+}
+
+/// Texts that stay in Italian: the log (`applog::write(…)`) and the lines marked `i18n:ok`.
+fn left_in_italian(t: &[(usize, Tok)]) -> Vec<(usize, usize)> {
+    (0..t.len()).filter(|&i| is_word(t, i, "applog") && is_word(t, i + 3, "write") && is_sign(t, i + 4, '(')).map(|i| (i, closing(t, i + 4))).collect()
+}
+
+#[test]
+#[ignore = "elenco per chi traduce"]
+fn texts_left_to_translate() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut totals = Vec::new();
+    for (file, t) in sources() {
+        let skip: Vec<(usize, usize)> = marked(&t).into_iter().map(|m| (m.2, m.3)).chain(left_in_italian(&t)).collect();
+        let lines: Vec<String> = std::fs::read_to_string(root.join(&file)).unwrap().lines().map(String::from).collect();
+        let mut n = 0;
+        for (i, (line, tok)) in t.iter().enumerate() {
+            let Tok::Str(s) = tok else { continue };
+            if skip.iter().any(|(from, to)| (*from..=*to).contains(&i)) || !looks_italian(s) || lines[line - 1].contains("i18n:ok") {
+                continue;
+            }
+            n += 1;
+            println!("{file}:{line}: {}", s.chars().take(110).collect::<String>().replace('\n', "⏎"));
+        }
+        if n > 0 {
+            totals.push((n, file));
+        }
+    }
+    totals.sort_by(|a, b| b.cmp(a));
+    println!("\n{} testi in {} file", totals.iter().map(|x| x.0).sum::<usize>(), totals.len());
+    for (n, file) in totals {
+        println!("{n:5}  {file}");
+    }
+}
+
+#[test]
+fn italian_is_told_from_the_rest() {
+    for s in ["Salva", "Nessuna scheda aperta", "Città", "Eliminare «{n}»?", "{n} righe · {ms} ms", "tabella", "Preferenze > Generale"] {
+        assert!(looks_italian(s), "{s}");
+    }
+    for s in ["SELECT * FROM {} WHERE 1 = 1", "connections.json", "cmd:NewTable", "value_panel", "tabella-dati", "Database", "Script", "%Y-%m-%d", "{nome}", ""] {
+        assert!(!looks_italian(s), "{s}");
+    }
+    let t = tokens("crate::applog::write(&format!(\"Tema: {x} salva\")); ui.label(\"Salva\");");
+    let skip = left_in_italian(&t);
+    assert_eq!(skip.len(), 1);
+    assert!(t.iter().enumerate().filter(|(_, x)| matches!(x.1, Tok::Str(_))).map(|(i, _)| (skip[0].0..=skip[0].1).contains(&i)).eq([true, false]));
 }
 
 #[test]
