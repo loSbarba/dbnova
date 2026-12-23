@@ -161,6 +161,9 @@ fn skip_leading_comments(mut s: &str, nested: bool) -> &str {
 pub(super) struct Preview {
     pub conn: u64,
     pub kind: DriverKind,
+    /// what it does: the button, the warnings and the log line come from here
+    pub change: Change,
+    /// only shown: nothing is decided from its words
     pub title: String,
     pub plan: DdlPlan,
     /// where it runs (moves to that database first)
@@ -172,9 +175,6 @@ pub(super) struct Preview {
     pub drops: bool,
     /// renamed: the tabs on the old path move to the new one
     pub renamed: Option<Vec<Seg>>,
-    /// elimina / svuota: red button, and on Production the name must be typed
-    pub destructive: bool,
-    pub confirm: Option<String>,
     pub typed: String,
     /// the table editor tab that asked (reloaded after)
     pub editor_tab: Option<u64>,
@@ -184,9 +184,122 @@ pub(super) struct Preview {
     pub started: Option<Instant>,
     pub cancel_asked: bool,
     pub failed: Option<DdlFail>,
+    /// the connection's environment as shown ("Produzione"…): decisions use `prod`
     pub env: Option<&'static str>,
+    pub prod: bool,
     pub color: Option<Color32>,
     pub conn_name: String,
+}
+
+/// The kind of object a change is about.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Obj {
+    Table,
+    View,
+    Schema,
+    Database,
+    Collection,
+    Index,
+}
+
+/// What a change does, with the names of the objects (as they are in the database).
+#[derive(Clone, PartialEq, Debug)]
+pub(super) enum Change {
+    Drop(Obj, String),
+    /// all the rows / documents of a table or collection
+    Empty(Obj, String),
+    Create(Obj, String),
+    /// a MongoDB index on this collection
+    CreateIndex(String),
+    Rename(String, String),
+    Duplicate(String, String),
+    /// the changes made to this table in its editor
+    Alter(String),
+}
+
+impl Change {
+    /// The line for the log: always in Italian with the names in «», whatever the app's
+    /// language, because "Copia diagnostica" finds the names to hide from these words
+    /// (`diagnostics::Anon::quoted_names`).
+    pub fn log(&self) -> String {
+        let art = |o: &Obj| match o {
+            Obj::Table => "la tabella ",
+            Obj::View => "la vista ",
+            Obj::Schema => "lo schema ",
+            Obj::Database => "il database ",
+            Obj::Collection => "la raccolta ",
+            Obj::Index => "l'indice ",
+        };
+        match self {
+            Change::Drop(o, n) => format!("Eliminare {}«{n}»?", art(o)),
+            Change::Empty(o, n) => format!("Svuotare {}«{n}»?", art(o)),
+            Change::Create(o, n) => format!("Creare {}«{n}»?", art(o)),
+            Change::CreateIndex(n) => format!("Creare un indice su «{n}»?"),
+            Change::Rename(a, b) => format!("Rinominare «{a}» in «{b}»?"),
+            Change::Duplicate(a, b) => format!("Duplicare «{a}» in «{b}»?"),
+            Change::Alter(n) => format!("Applicare le modifiche a «{n}»?"),
+        }
+    }
+
+    /// The title of the window.
+    pub fn title(&self) -> String {
+        self.log()
+    }
+
+    /// Elimina / svuota: red button, and on a production connection this name must be typed.
+    fn destroys(&self) -> Option<&str> {
+        match self {
+            Change::Drop(_, n) | Change::Empty(_, n) => Some(n),
+            _ => None,
+        }
+    }
+}
+
+impl Preview {
+    fn new(cfg: Option<&ConnectionConfig>, conn: u64, kind: DriverKind, change: Change, plan: DdlPlan, path: Vec<Seg>, refresh: Vec<Vec<Seg>>, object: Option<Vec<Seg>>) -> Preview {
+        Preview {
+            conn,
+            kind,
+            title: change.title(),
+            change,
+            plan,
+            path,
+            refresh,
+            object,
+            drops: false,
+            renamed: None,
+            typed: String::new(),
+            editor_tab: None,
+            editor_path: None,
+            run: None,
+            started: None,
+            cancel_asked: false,
+            failed: None,
+            env: cfg.and_then(|c| c.environment_name()),
+            prod: cfg.is_some_and(|c| c.is_production()),
+            color: cfg.and_then(env_color),
+            conn_name: cfg.map(|c| c.name.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// The name to type before going on: a change that deletes data, on production.
+    fn name_to_type(&self) -> Option<&str> {
+        self.change.destroys().filter(|_| self.prod)
+    }
+
+    /// On production: the change may lock the table for who is using it.
+    fn warns_lock(&self) -> bool {
+        self.prod && !self.kind.is_mongo() && !self.plan.stmts.is_empty() && !matches!(self.change, Change::Drop(..))
+    }
+
+    fn button(&self) -> &'static str {
+        match self.change {
+            _ if self.failed.is_some() => "Riprova",
+            Change::Drop(..) => "Elimina",
+            Change::Empty(..) => "Svuota",
+            _ => "Esegui",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -342,32 +455,8 @@ impl App {
 
     /// Opens the preview of a change (the only confirmation it gets).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn open_preview(&mut self, conn: u64, kind: DriverKind, title: String, plan: DdlPlan, path: Vec<Seg>, refresh: Vec<Vec<Seg>>, object: Option<Vec<Seg>>, destructive: bool, confirm_name: &str) {
-        let (env, color, conn_name) = self.conn(conn).map(|c| (c.environment_name(), env_color(c), c.name.clone())).unwrap_or((None, None, String::new()));
-        let prod = env == Some("Produzione");
-        self.ddl_preview = Some(Preview {
-            conn,
-            kind,
-            title,
-            plan,
-            path,
-            refresh,
-            object,
-            drops: false,
-            renamed: None,
-            destructive,
-            confirm: (prod && destructive).then(|| confirm_name.to_string()),
-            typed: String::new(),
-            editor_tab: None,
-            editor_path: None,
-            run: None,
-            started: None,
-            cancel_asked: false,
-            failed: None,
-            env,
-            color,
-            conn_name,
-        });
+    pub(super) fn open_preview(&mut self, conn: u64, kind: DriverKind, change: Change, plan: DdlPlan, path: Vec<Seg>, refresh: Vec<Vec<Seg>>, object: Option<Vec<Seg>>) {
+        self.ddl_preview = Some(Preview::new(self.conn(conn), conn, kind, change, plan, path, refresh, object));
     }
 
     /// Opens a table editor tab: on a table (`new` false) or for a new table under `path`.
@@ -613,18 +702,18 @@ impl App {
         let parent = path[..path.len() - 1].to_vec();
         let d = self.dialect_of(conn, kind);
         let n = seg.name.clone();
-        let (title, plan, refresh, run_path) = match (seg.kind, kind.is_mongo()) {
-            (NodeKind::Table, false) => (format!("Eliminare la tabella «{n}»?"), ddl::drop_table(&d, &holder(kind, &path, &n)), parent.clone(), path.clone()),
-            (NodeKind::View, false) => (format!("Eliminare la vista «{n}»?"), ddl::drop_view(&d, &container(kind, &path), &n), parent.clone(), path.clone()),
-            (NodeKind::Schema, false) => (format!("Eliminare lo schema «{n}»?"), ddl::drop_schema(&d, &n), parent.clone(), parent.clone()),
-            (NodeKind::Database, false) => (format!("Eliminare il database «{n}»?"), ddl::drop_database(&d, &n), parent.clone(), parent.clone()),
-            (NodeKind::Database, true) => (format!("Eliminare il database «{n}»?"), ddl::mongo_drop_database(&n), vec![], vec![]),
-            (NodeKind::Collection, true) => (format!("Eliminare la raccolta «{n}»?"), ddl::mongo_drop_collection(&mongo_db(&path), &n), parent.clone(), path.clone()),
-            (NodeKind::Index, true) if n != "_id_" => (format!("Eliminare l'indice «{n}»?"), ddl::mongo_drop_index(&mongo_db(&path), &mongo_coll(&path), &n), parent.clone(), path.clone()),
+        let (what, plan, refresh, run_path) = match (seg.kind, kind.is_mongo()) {
+            (NodeKind::Table, false) => (Obj::Table, ddl::drop_table(&d, &holder(kind, &path, &n)), parent.clone(), path.clone()),
+            (NodeKind::View, false) => (Obj::View, ddl::drop_view(&d, &container(kind, &path), &n), parent.clone(), path.clone()),
+            (NodeKind::Schema, false) => (Obj::Schema, ddl::drop_schema(&d, &n), parent.clone(), parent.clone()),
+            (NodeKind::Database, false) => (Obj::Database, ddl::drop_database(&d, &n), parent.clone(), parent.clone()),
+            (NodeKind::Database, true) => (Obj::Database, ddl::mongo_drop_database(&n), vec![], vec![]),
+            (NodeKind::Collection, true) => (Obj::Collection, ddl::mongo_drop_collection(&mongo_db(&path), &n), parent.clone(), path.clone()),
+            (NodeKind::Index, true) if n != "_id_" => (Obj::Index, ddl::mongo_drop_index(&mongo_db(&path), &mongo_coll(&path), &n), parent.clone(), path.clone()),
             _ => return,
         };
         let object = (seg.kind != NodeKind::Index).then(|| path.clone());
-        self.open_preview(conn, kind, title, plan, run_path, vec![refresh], object, true, &n);
+        self.open_preview(conn, kind, Change::Drop(what, n), plan, run_path, vec![refresh], object);
         if let Some(pv) = &mut self.ddl_preview {
             pv.drops = seg.kind != NodeKind::Index;
             if seg.kind == NodeKind::Index {
@@ -636,13 +725,13 @@ impl App {
     pub(super) fn ask_truncate(&mut self, conn: u64, kind: DriverKind, path: Vec<Seg>) {
         let Some(seg) = path.last().cloned() else { return };
         let parent = path[..path.len() - 1].to_vec();
-        let (title, plan) = if kind.is_mongo() {
-            (format!("Svuotare la raccolta «{}»?", seg.name), ddl::mongo_empty_collection(&mongo_db(&path), &seg.name))
+        let (what, plan) = if kind.is_mongo() {
+            (Obj::Collection, ddl::mongo_empty_collection(&mongo_db(&path), &seg.name))
         } else {
             let d = self.dialect_of(conn, kind);
-            (format!("Svuotare la tabella «{}»?", seg.name), ddl::truncate_table(&d, &holder(kind, &path, &seg.name)))
+            (Obj::Table, ddl::truncate_table(&d, &holder(kind, &path, &seg.name)))
         };
-        self.open_preview(conn, kind, title, plan, path.clone(), vec![parent], Some(path), true, &seg.name);
+        self.open_preview(conn, kind, Change::Empty(what, seg.name), plan, path.clone(), vec![parent], Some(path));
     }
 
     /// The Delete key on the navigator: drop the selected object (after the preview).
@@ -807,7 +896,7 @@ impl App {
         pv.failed = None;
         pv.cancel_asked = false;
         let (conn, path, plan) = (pv.conn, pv.path.clone(), pv.plan.clone());
-        crate::applog::write(&format!("Struttura: {} ({} istruzioni)", pv.title, plan.stmts.len()));
+        crate::applog::write(&format!("Struttura: {} ({} istruzioni)", pv.change.log(), plan.stmts.len()));
         self.send(ctx, conn, Job::Ddl { run, path, plan });
     }
 
@@ -898,14 +987,13 @@ impl App {
             for e in &pv.plan.errors {
                 ui.add(egui::Label::new(RichText::new(format!("⛔ {e}")).color(p.err)).wrap());
             }
-            let prod = pv.env == Some("Produzione");
             if !pv.plan.warnings.is_empty() {
                 ui.label(RichText::new("⚠ Attenzione: alcuni dati potrebbero andare persi").color(p.err).strong());
                 for w in &pv.plan.warnings {
                     ui.add(egui::Label::new(RichText::new(format!("•  {w}")).color(p.err)).wrap());
                 }
             }
-            if prod && !mongo && !pv.plan.stmts.is_empty() && !pv.title.starts_with("Eliminare") {
+            if pv.warns_lock() {
                 ui.add(egui::Label::new(RichText::new("⚠ Connessione di produzione: le modifiche di struttura possono bloccare la tabella per chi la sta usando finché non sono finite.").color(p.folder)).wrap());
             }
             for n in &pv.plan.notes {
@@ -944,7 +1032,7 @@ impl App {
                     }
                 });
             }
-            if let Some(name) = &pv.confirm {
+            if let Some(name) = pv.name_to_type().map(str::to_string) {
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("Connessione di produzione: per confermare scrivi il nome «{name}»")).color(p.err));
                 ui.add_enabled(!running, egui::TextEdit::singleline(&mut pv.typed).desired_width(f32::INFINITY));
@@ -970,10 +1058,10 @@ impl App {
                         }
                         return;
                     }
-                    let typed_ok = pv.confirm.as_ref().is_none_or(|n| pv.typed.trim() == n);
+                    let typed_ok = pv.name_to_type().is_none_or(|n| pv.typed.trim() == n);
                     let can = pv.plan.errors.is_empty() && !pv.plan.is_empty() && typed_ok;
-                    let label = if pv.failed.is_some() { "Riprova" } else if pv.destructive && pv.title.starts_with("Eliminare") { "Elimina" } else if pv.destructive { "Svuota" } else { "Esegui" };
-                    let fill = if pv.destructive { p.err } else { p.accent };
+                    let label = pv.button();
+                    let fill = if pv.change.destroys().is_some() { p.err } else { p.accent };
                     if ui.add_enabled(can, egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(fill)).clicked() {
                         go = true;
                     }
@@ -1135,7 +1223,7 @@ impl App {
         match dl.op {
             DlgOp::RenameTable => {
                 let plan = ddl::rename_table(&d, &holder(kind, &dl.path, &old), &name);
-                self.open_preview(conn, kind, format!("Rinominare «{old}» in «{name}»?"), plan, dl.path.clone(), vec![parent.clone()], Some(dl.path.clone()), false, "");
+                self.open_preview(conn, kind, Change::Rename(old, name.clone()), plan, dl.path.clone(), vec![parent.clone()], Some(dl.path.clone()));
                 let mut newp = dl.path.clone();
                 if let Some(l) = newp.last_mut() {
                     l.name = name;
@@ -1147,28 +1235,28 @@ impl App {
             DlgOp::DuplicateTable => {
                 let Some(Ok((def, d))) = dl.def else { return };
                 let plan = ddl::duplicate_table(&d, &def, &name, dl.flag);
-                self.open_preview(conn, kind, format!("Duplicare «{old}» in «{name}»?"), plan, dl.path.clone(), vec![parent], None, false, "");
+                self.open_preview(conn, kind, Change::Duplicate(old, name), plan, dl.path.clone(), vec![parent], None);
             }
             DlgOp::NewSchema => {
                 let plan = ddl::create_schema(&d, &name);
-                self.open_preview(conn, kind, format!("Creare lo schema «{name}»?"), plan, dl.path.clone(), vec![dl.path.clone()], None, false, "");
+                self.open_preview(conn, kind, Change::Create(Obj::Schema, name), plan, dl.path.clone(), vec![dl.path.clone()], None);
             }
             DlgOp::NewView => {
                 let plan = ddl::create_view(&d, &container(kind, &dl.path), &name, &dl.text);
-                self.open_preview(conn, kind, format!("Creare la vista «{name}»?"), plan, dl.path.clone(), vec![dl.path.clone()], None, false, "");
+                self.open_preview(conn, kind, Change::Create(Obj::View, name), plan, dl.path.clone(), vec![dl.path.clone()], None);
             }
             DlgOp::NewCollection => {
                 let db_name = mongo_db(&dl.path);
                 let plan = ddl::mongo_create_collection(&db_name, &name);
-                self.open_preview(conn, kind, format!("Creare la raccolta «{name}»?"), plan, dl.path.clone(), vec![dl.path.clone()], None, false, "");
+                self.open_preview(conn, kind, Change::Create(Obj::Collection, name), plan, dl.path.clone(), vec![dl.path.clone()], None);
             }
             DlgOp::NewMongoDb => {
                 let plan = ddl::mongo_create_collection(&name, dl.name2.trim());
-                self.open_preview(conn, kind, format!("Creare il database «{name}»?"), plan, vec![], vec![vec![]], None, false, "");
+                self.open_preview(conn, kind, Change::Create(Obj::Database, name), plan, vec![], vec![vec![]], None);
             }
             DlgOp::RenameCollection => {
                 let plan = ddl::mongo_rename_collection(&mongo_db(&dl.path), &old, &name);
-                self.open_preview(conn, kind, format!("Rinominare «{old}» in «{name}»?"), plan, dl.path.clone(), vec![parent], Some(dl.path.clone()), false, "");
+                self.open_preview(conn, kind, Change::Rename(old, name.clone()), plan, dl.path.clone(), vec![parent], Some(dl.path.clone()));
                 let mut newp = dl.path.clone();
                 if let Some(l) = newp.last_mut() {
                     l.name = name;
@@ -1179,7 +1267,7 @@ impl App {
             }
             DlgOp::DuplicateCollection => {
                 let plan = ddl::mongo_duplicate_collection(&mongo_db(&dl.path), &old, &name, dl.flag);
-                self.open_preview(conn, kind, format!("Duplicare «{old}» in «{name}»?"), plan, dl.path.clone(), vec![parent], None, false, "");
+                self.open_preview(conn, kind, Change::Duplicate(old, name), plan, dl.path.clone(), vec![parent], None);
             }
             DlgOp::NewIndex => {
                 let ix = MongoIndex {
@@ -1193,7 +1281,7 @@ impl App {
                 let plan = ddl::mongo_create_index(&mongo_db(&dl.path), &coll, &ix);
                 let mut folder = dl.path.clone();
                 folder.push(Seg::new(NodeKind::Folder, "indexes"));
-                self.open_preview(conn, kind, format!("Creare un indice su «{coll}»?"), plan, dl.path.clone(), vec![folder], Some(dl.path.clone()), false, "");
+                self.open_preview(conn, kind, Change::CreateIndex(coll), plan, dl.path.clone(), vec![folder], Some(dl.path.clone()));
             }
         }
     }
@@ -1266,9 +1354,9 @@ impl App {
             let mut table = folder.clone();
             table.push(Seg::new(NodeKind::Table, name.clone()));
             let old_path = ed.path.clone();
-            let title = if new { format!("Creare la tabella «{name}»?") } else { format!("Applicare le modifiche a «{}»?", ed.orig.as_ref().map(|o| o.name.clone()).unwrap_or_default()) };
+            let change = if new { Change::Create(Obj::Table, name) } else { Change::Alter(ed.orig.as_ref().map(|o| o.name.clone()).unwrap_or_default()) };
             let run_path = if new { folder.clone() } else { old_path.clone() };
-            self.open_preview(conn, kind, title, plan, run_path, vec![folder], (!new).then_some(old_path.clone()), false, "");
+            self.open_preview(conn, kind, change, plan, run_path, vec![folder], (!new).then_some(old_path.clone()));
             if let Some(pv) = &mut self.ddl_preview {
                 pv.editor_tab = Some(tab_id);
                 pv.editor_path = Some(table.clone());
@@ -1504,6 +1592,7 @@ fn clone_for_refresh(pv: &Preview) -> Preview {
     Preview {
         conn: pv.conn,
         kind: pv.kind,
+        change: pv.change.clone(),
         title: pv.title.clone(),
         plan: DdlPlan::default(),
         path: pv.path.clone(),
@@ -1511,8 +1600,6 @@ fn clone_for_refresh(pv: &Preview) -> Preview {
         object: pv.object.clone(),
         drops: false,
         renamed: None,
-        destructive: false,
-        confirm: None,
         typed: String::new(),
         editor_tab: None,
         editor_path: None,
@@ -1521,6 +1608,7 @@ fn clone_for_refresh(pv: &Preview) -> Preview {
         cancel_asked: false,
         failed: None,
         env: None,
+        prod: pv.prod,
         color: None,
         conn_name: String::new(),
     }
@@ -1690,18 +1778,18 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
             }
             for (i, f) in ed.cur.fks.iter_mut().enumerate() {
                 let state = match &orig {
-                    Some(o) if o.fks.contains(f) => "",
-                    Some(o) if o.fks.iter().any(|x| x.name == f.name) => "modificata",
-                    _ => "nuova",
+                    Some(o) if o.fks.contains(f) => None,
+                    Some(o) if o.fks.iter().any(|x| x.name == f.name) => Some(("modificata", p.folder)),
+                    _ => Some(("nuova", p.ok)),
                 };
-                egui::Frame::new().stroke(Stroke::new(1.0, if state.is_empty() { p.border } else if state == "nuova" { p.ok } else { p.folder })).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(8)).show(ui, |ui| {
+                egui::Frame::new().stroke(Stroke::new(1.0, state.map_or(p.border, |s| s.1))).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(8)).show(ui, |ui| {
                     ui.set_width(ui.available_width().min(820.0));
                     egui::Grid::new(("fk", i)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                         ui.label("Nome");
                         ui.horizontal(|ui| {
                             ui.add_enabled(editable, egui::TextEdit::singleline(&mut f.name).desired_width(220.0));
-                            if !state.is_empty() {
-                                ui.label(RichText::new(state).small().color(if state == "nuova" { p.ok } else { p.folder }));
+                            if let Some((t, col)) = state {
+                                ui.label(RichText::new(t).small().color(col));
                             }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.add_enabled(editable, egui::Button::new(RichText::new("Elimina").color(p.err))).clicked() {
@@ -1979,6 +2067,54 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn preview(environment: &str, change: Change) -> Preview {
+        let cfg = ConnectionConfig { name: "Vendite Europa".into(), environment: environment.into(), ..Default::default() };
+        let plan = DdlPlan { stmts: vec!["X".into()], ..Default::default() };
+        Preview::new(Some(&cfg), 1, DriverKind::Postgres, change, plan, vec![], vec![], None)
+    }
+
+    /// The name asked before deleting on production, the warning about the lock and the button
+    /// depend on the connection and on the change, not on the words shown.
+    #[test]
+    fn the_preview_decides_without_reading_its_own_words() {
+        let mut drop = preview("prod", Change::Drop(Obj::Table, "clienti".into()));
+        // the same window in English
+        drop.env = Some("Production");
+        drop.title = "Delete the table “clienti”?".into();
+        assert_eq!((drop.name_to_type(), drop.warns_lock(), drop.button()), (Some("clienti"), false, "Elimina"));
+
+        let mut empty = preview("prod", Change::Empty(Obj::Table, "clienti".into()));
+        empty.env = Some("Production");
+        empty.title = "Empty the table “clienti”?".into();
+        assert_eq!((empty.name_to_type(), empty.warns_lock(), empty.button()), (Some("clienti"), true, "Svuota"));
+
+        let mut alter = preview("prod", Change::Alter("clienti".into()));
+        alter.env = Some("Production");
+        assert_eq!((alter.name_to_type(), alter.warns_lock(), alter.button()), (None, true, "Esegui"));
+
+        // the words of production on a connection that isn't
+        let mut test = preview("dev", Change::Drop(Obj::Table, "clienti".into()));
+        test.env = Some("Produzione");
+        assert_eq!((test.name_to_type(), test.warns_lock()), (None, false));
+    }
+
+    /// Every change, as it's written in the log: "Copia diagnostica" hides all the names.
+    #[test]
+    fn log_lines_hide_every_name_in_the_diagnostics() {
+        let n = || "buste_paga".to_string();
+        let mut all: Vec<Change> = [Obj::Table, Obj::View, Obj::Schema, Obj::Database, Obj::Collection, Obj::Index]
+            .into_iter()
+            .flat_map(|o| [Change::Drop(o, n()), Change::Empty(o, n()), Change::Create(o, n())])
+            .collect();
+        all.extend([Change::CreateIndex(n()), Change::Rename(n(), n() + "_old"), Change::Duplicate(n(), n() + "_copia"), Change::Alter(n())]);
+        let mut anon = crate::diagnostics::Anon::new(&Store::default());
+        for c in &all {
+            let line = anon.apply(&format!("2026-11-20 10:00:00 Struttura: {} (1 istruzioni)", c.log()));
+            assert!(!line.contains("buste_paga"), "{c:?}: {line}");
+        }
+        assert_eq!(Change::Drop(Obj::Index, "ix".into()).log(), "Eliminare l'indice «ix»?");
+    }
 
     #[test]
     fn templates_quote_every_name() {

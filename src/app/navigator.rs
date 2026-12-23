@@ -232,7 +232,7 @@ impl App {
             charset: "utf8mb4".into(),
             collation: String::new(),
             owner: String::new(),
-            encoding: "predefinita".into(),
+            encoding: String::new(),
             collection: "dati".into(),
         });
     }

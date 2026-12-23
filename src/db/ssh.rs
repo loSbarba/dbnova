@@ -364,7 +364,7 @@ impl Tunnel {
         let handle = rt.block_on(async {
             let tcp = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr))
                 .await
-                .map_err(|_| SshError::Unreachable(format!("{addr}: tempo scaduto")))?
+                .map_err(|_| SshError::Unreachable(format!("{addr}: {}", super::own::TIMED_OUT)))?
                 .map_err(|e| SshError::Unreachable(format!("{addr}: {e}")))?;
             tcp.set_nodelay(true).ok();
             let mut h = match tokio::time::timeout(timeout, client::connect_stream(config, tcp, checker)).await {

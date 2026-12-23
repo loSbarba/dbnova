@@ -40,9 +40,10 @@ impl App {
                             ui.add(egui::TextEdit::singleline(&mut cd.owner).hint_text("(l'utente della connessione)").desired_width(280.0));
                             ui.end_row();
                             ui.label(RichText::new("Codifica:").color(p.weak));
-                            egui::ComboBox::from_id_salt("encoding").selected_text(cd.encoding.clone()).show_ui(ui, |ui| {
-                                for e in ["predefinita", "UTF8", "LATIN1", "SQL_ASCII"] {
-                                    ui.selectable_value(&mut cd.encoding, e.to_string(), e);
+                            let label = |e: &str| if e.is_empty() { "predefinita".to_string() } else { e.to_string() };
+                            egui::ComboBox::from_id_salt("encoding").selected_text(label(&cd.encoding)).show_ui(ui, |ui| {
+                                for e in ["", "UTF8", "LATIN1", "SQL_ASCII"] {
+                                    ui.selectable_value(&mut cd.encoding, e.to_string(), label(e));
                                 }
                             });
                             ui.end_row();
@@ -295,5 +296,30 @@ impl App {
                 self.toast(ctx, "Esecuzione annullata: niente è stato inviato al database", true);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The word for the server's default never gets into the statement.
+    #[test]
+    fn the_default_encoding_is_not_written() {
+        let mut cd = CreateDb {
+            conn: 1,
+            kind: DriverKind::Postgres,
+            refresh: vec![],
+            in_db: None,
+            name: "vendite".into(),
+            charset: String::new(),
+            collation: String::new(),
+            owner: String::new(),
+            encoding: String::new(),
+            collection: String::new(),
+        };
+        assert_eq!(cd.sql(), "CREATE DATABASE \"vendite\"");
+        cd.encoding = "UTF8".into();
+        assert_eq!(cd.sql(), "CREATE DATABASE \"vendite\" TEMPLATE template0 ENCODING 'UTF8'");
     }
 }

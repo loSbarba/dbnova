@@ -11,12 +11,33 @@
 
 use crate::model::{ado_pairs, ado_quote, libpq_pairs, pct_decode, pct_encode, AdoPair, ConnectionConfig, DriverKind};
 
+/// A setting of the "Avanzate" tab that an address can carry.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Moved {
+    Ssl,
+    Timeout,
+    CaFile,
+    AnyCertificate,
+}
+
+impl Moved {
+    /// How the note under the address calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Moved::Ssl => "connessione cifrata (SSL)",
+            Moved::Timeout => "timeout di connessione",
+            Moved::CaFile => "file dell'autorità di certificazione",
+            Moved::AnyCertificate => "accetta qualsiasi certificato",
+        }
+    }
+}
+
 /// The fields read from an address.
 pub struct Parsed {
     /// The connection with the fields filled in (Host mode).
     pub cfg: ConnectionConfig,
     /// The settings of the "Avanzate" tab that the address set (to tell the person).
-    pub moved: Vec<&'static str>,
+    pub moved: Vec<Moved>,
 }
 
 /// The address of the connection made from its fields, without the password.
@@ -157,7 +178,7 @@ fn ado_string(c: &ConnectionConfig) -> String {
 
 struct Reader {
     c: ConnectionConfig,
-    moved: Vec<&'static str>,
+    moved: Vec<Moved>,
     bad: Vec<String>,
 }
 
@@ -231,7 +252,7 @@ fn bool_value(v: &str) -> Option<bool> {
 }
 
 impl Reader {
-    fn moved(&mut self, what: &'static str) {
+    fn moved(&mut self, what: Moved) {
         if !self.moved.contains(&what) {
             self.moved.push(what);
         }
@@ -280,14 +301,14 @@ impl Reader {
             _ => return self.value(key, v),
         };
         self.c.ssl_mode = mode.into();
-        self.moved("connessione cifrata (SSL)");
+        self.moved(Moved::Ssl);
     }
 
     fn timeout(&mut self, key: &str, v: &str) {
         match v.trim().parse::<u64>() {
             Ok(s) if s >= 1 => {
                 self.c.connect_timeout_ms = s * 1000;
-                self.moved("timeout di connessione");
+                self.moved(Moved::Timeout);
             }
             _ => self.value(key, v),
         }
@@ -295,7 +316,7 @@ impl Reader {
 
     fn ca_file(&mut self, v: &str) {
         self.c.ca_file = v.to_string();
-        self.moved("file dell'autorità di certificazione");
+        self.moved(Moved::CaFile);
     }
 
     fn mysql(&mut self, url: &str) {
@@ -398,7 +419,7 @@ impl Reader {
                         if b {
                             self.c.cert_sha256 = None;
                         }
-                        self.moved("accetta qualsiasi certificato");
+                        self.moved(Moved::AnyCertificate);
                     }
                     None => self.value("TrustServerCertificate", &v),
                 },
@@ -413,7 +434,7 @@ impl Reader {
                         }
                     };
                     self.c.ssl_mode = mode.into();
-                    self.moved("connessione cifrata (SSL)");
+                    self.moved(Moved::Ssl);
                 }
                 _ => self.option(&key),
             }
@@ -557,7 +578,7 @@ mod tests {
         let p = from_url(&c).unwrap();
         assert_eq!((p.cfg.user.as_str(), p.cfg.password.as_str(), p.cfg.port, p.cfg.ssl_mode.as_str()), ("u", "p&w", 5432, "require"));
         assert_eq!((p.cfg.connect_timeout_ms, p.cfg.ca_file.as_str()), (7000, "ca.pem"));
-        assert_eq!(p.moved, ["connessione cifrata (SSL)", "timeout di connessione", "file dell'autorità di certificazione"]);
+        assert_eq!(p.moved, [Moved::Ssl, Moved::Timeout, Moved::CaFile]);
         c.url = "host=pg.example.internal port=5433 dbname='ordini 2025' user=u password='a b' sslmode=disable".into();
         let p = from_url(&c).unwrap().cfg;
         assert_eq!((p.host.as_str(), p.port, p.database.as_str(), p.user.as_str(), p.password.as_str(), p.ssl_mode.as_str()), ("pg.example.internal", 5433, "ordini 2025", "u", "a b", "disable"));
@@ -579,7 +600,7 @@ mod tests {
         u.url = "Data Source=tcp:sql.example.internal;Initial Catalog=master;User ID=sa;Password=\"a;b}\";TrustServerCertificate=true;Encrypt=true".into();
         let p = from_url(&u).unwrap();
         assert_eq!((p.cfg.port, p.cfg.database.as_str(), p.cfg.password.as_str(), p.cfg.trust_server_cert, p.cfg.ssl_mode.as_str()), (1433, "master", "a;b}", true, "require"));
-        assert_eq!(p.moved, ["accetta qualsiasi certificato", "connessione cifrata (SSL)"]);
+        assert_eq!(p.moved, [Moved::AnyCertificate, Moved::Ssl]);
     }
 
     #[test]
@@ -617,7 +638,7 @@ mod tests {
         c.url = "mongodb://u:p@h/ordini?ssl=true&tlsCAFile=ca.pem".into();
         let p = from_url(&c).unwrap();
         assert_eq!((p.cfg.auth_db.as_str(), p.cfg.tls, p.cfg.port, p.cfg.password.as_str(), p.cfg.ca_file.as_str()), ("ordini", true, 27017, "p", "ca.pem"));
-        assert_eq!(p.moved, ["file dell'autorità di certificazione"]);
+        assert_eq!(p.moved, [Moved::CaFile]);
     }
 
     #[test]

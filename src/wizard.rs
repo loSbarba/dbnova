@@ -39,7 +39,7 @@ pub enum ModeNote {
     #[default]
     None,
     /// URL → Host done; these settings of the "Avanzate" tab came from the address
-    Moved(Vec<&'static str>),
+    Moved(Vec<crate::connurl::Moved>),
     /// URL → Host refused: the parts of the address the fields can't hold
     StaysUrl(Vec<String>),
     /// Host → URL refused: what of the fields the address can't hold
@@ -99,7 +99,7 @@ impl Wizard {
             match crate::connurl::from_url(&self.cfg) {
                 Ok(p) => {
                     self.cfg = p.cfg;
-                    if p.moved.contains(&"connessione cifrata (SSL)") {
+                    if p.moved.contains(&crate::connurl::Moved::Ssl) {
                         self.ssl_touched = true;
                     }
                     if !p.moved.is_empty() {
@@ -583,7 +583,7 @@ fn mode_note(ui: &mut Ui, p: &Palette, note: &ModeNote) {
     let (title, parts, end, warn) = match note {
         ModeNote::None => return,
         ModeNote::Moved(what) => {
-            let text = format!("Dall'indirizzo: {} ora nella scheda Avanzate.", what.join(", "));
+            let text = format!("Dall'indirizzo: {} ora nella scheda Avanzate.", what.iter().map(|m| m.label()).collect::<Vec<_>>().join(", "));
             (text, &[][..], "", false)
         }
         ModeNote::StaysUrl(parts) => (
@@ -992,6 +992,28 @@ mod ssl_tests {
         w.cfg = ConnectionConfig::for_driver(crate::model::driver(driver));
         w.cfg.host = host.into();
         w
+    }
+
+    /// URL → Host: an encryption written in the address counts as the person's own choice (it
+    /// isn't changed any more), other settings don't. It depends on the setting, not on how the
+    /// note calls it.
+    #[test]
+    fn encryption_in_an_address_is_the_persons_choice() {
+        use crate::connurl::Moved;
+        let read = |query: &str| {
+            let mut w = new_wizard("postgres", "");
+            w.cfg.use_url = true;
+            w.cfg.url = format!("postgresql://app@db.example.com:5432/vendite?{query}");
+            w.set_use_url(false);
+            let moved = match &w.mode_note {
+                ModeNote::Moved(m) => m.clone(),
+                _ => Vec::new(),
+            };
+            (w.ssl_touched, moved)
+        };
+        assert_eq!(read("sslmode=disable"), (true, vec![Moved::Ssl]));
+        assert_eq!(read("connect_timeout=5"), (false, vec![Moved::Timeout]));
+        assert_eq!(read("connect_timeout=5&sslmode=require"), (true, vec![Moved::Timeout, Moved::Ssl]));
     }
 
     /// New connections towards another computer: "Obbligatoria"; towards this one or through the

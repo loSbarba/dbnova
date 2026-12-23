@@ -313,6 +313,7 @@ struct CreateDb {
     charset: String,
     collation: String,
     owner: String,
+    /// PostgreSQL; empty: the server's default
     encoding: String,
     collection: String,
 }
@@ -335,7 +336,7 @@ impl CreateDb {
                 if !self.owner.trim().is_empty() {
                     s.push_str(&format!(" OWNER {}", q(self.owner.trim())));
                 }
-                if self.encoding != "predefinita" {
+                if !self.encoding.is_empty() {
                     s.push_str(&format!(" TEMPLATE template0 ENCODING '{}'", self.encoding));
                 }
                 s

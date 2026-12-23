@@ -168,11 +168,23 @@ pub struct Anon {
     counts: Vec<(&'static str, usize)>,
 }
 
-/// The kind of object a name in «» is, from the words in front of it
-/// ("Eliminare la vista «v»" → "vista"); tables when the words don't say.
+/// The kind of object a name in «» or “” is, from the words in front of it
+/// ("Eliminare la vista «v»", "Delete the view “v”" → "vista"); tables when the words don't say.
 fn object_kind(before: &str) -> &'static str {
     let b = before.trim_end().to_lowercase();
-    ["vista", "schema", "database", "raccolta", "indice"].into_iter().find(|k| b.ends_with(k)).unwrap_or("tabella")
+    [
+        ("vista", "vista"),
+        ("view", "vista"),
+        ("schema", "schema"),
+        ("database", "database"),
+        ("raccolta", "raccolta"),
+        ("collection", "raccolta"),
+        ("indice", "indice"),
+        ("index", "indice"),
+    ]
+    .into_iter()
+    .find(|(word, _)| b.ends_with(word))
+    .map_or("tabella", |k| k.1)
 }
 
 /// Hosts that say nothing about anyone.
@@ -287,22 +299,33 @@ impl Anon {
     }
 
     /// "Struttura: Rinominare «clienti» in «clienti_old»?" → "… «<tabella-1>» in «<tabella-2>»?".
-    /// Only these lines: elsewhere «» holds connection names, already handled.
-    fn structure_names(&mut self, text: &str) -> String {
-        let Some(at) = text.find("Struttura: ") else { return text.to_string() };
-        let mut out = text[..at].to_string();
-        let mut rest = &text[at..];
-        while let Some(open) = rest.find('«') {
-            let Some(len) = rest[open..].find('»') else { break };
-            let name = &rest[open + '«'.len_utf8()..open + len];
-            out.push_str(&rest[..open]);
-            let kind = object_kind(&out);
-            out.push('«');
-            out.push_str(&self.object(kind, name));
-            out.push('»');
-            rest = &rest[open + len + '»'.len_utf8()..];
+    /// «» only in these lines: elsewhere they hold connection names, already handled. “” in every
+    /// line: the log's own words are in Italian and never use them, so they come from an error
+    /// in English quoted there.
+    fn quoted_names(&mut self, text: &str) -> String {
+        let structure = text.find("Struttura: ").unwrap_or(usize::MAX);
+        let mut out = String::with_capacity(text.len());
+        let mut from = 0;
+        while let Some((n, open)) = text[from..].char_indices().find(|&(n, c)| c == '“' || (c == '«' && from + n > structure)) {
+            let start = from + n + open.len_utf8();
+            let end = match text[start..].find(if open == '«' { '»' } else { '”' }) {
+                Some(len) => start + len,
+                // never closed: nothing after it is shown
+                None => text.len(),
+            };
+            let name = &text[start..end];
+            let kind = object_kind(&text[..from + n]);
+            out.push_str(&text[from..start]);
+            // in “” also connections, hosts, users…: `apply` puts their own placeholder
+            let known = open == '“' && (public_host(name) || self.words.iter().any(|(w, _)| *w == name.trim().to_ascii_lowercase()));
+            if known {
+                out.push_str(name);
+            } else {
+                out.push_str(&self.object(kind, name));
+            }
+            from = end;
         }
-        out.push_str(rest);
+        out.push_str(&text[from..]);
         out
     }
 
@@ -328,7 +351,7 @@ impl Anon {
 
     /// The text with the placeholders. IP addresses not in the connections become hosts too.
     pub fn apply(&mut self, text: &str) -> String {
-        let text = home_segments(&self.structure_names(text));
+        let text = home_segments(&self.quoted_names(text));
         let lower = text.to_ascii_lowercase();
         let (b, lb) = (text.as_bytes(), lower.as_bytes());
         // letters of any alphabet belong to a word; "«", "\" or "." don't
@@ -579,6 +602,32 @@ mod tests {
         assert_eq!(line(&mut a, "Creare il database «archivio»? (1 istruzioni)"), "2026-11-20 10:00:00 Struttura: Creare il database «<database-3>»? (1 istruzioni)");
         // other lines: «» is a connection name, the structure rule doesn't apply
         assert_eq!(clean(&mut a, "Connessione a «Clienti ACME» non riuscita"), "Connessione a «<connessione-1>» non riuscita");
+    }
+
+    /// The app in English: errors quoted in the log have the names in “”. None of them passes,
+    /// whatever the object and wherever the line comes from.
+    #[test]
+    fn names_in_english_errors_never_pass() {
+        let store = sample_store();
+        let mut a = anon(&store);
+        for (words, kind) in [("table", "tabella"), ("view", "vista"), ("collection", "raccolta"), ("index", "indice"), ("schema", "schema"), ("database", "database")] {
+            for before in ["Errore «Clienti ACME»: ", "Connessione a «Clienti ACME» non riuscita: ", "Test di connessione non riuscito: ", "Struttura: "] {
+                let l = clean(&mut a, &format!("2026-11-20 10:00:00 {before}The {words} “buste_paga” doesn't exist"));
+                assert!(!l.contains("buste_paga") && !l.contains("ACME"), "{l}");
+                assert!(l.contains(&format!("{words} “<{kind}-")), "{l}");
+            }
+        }
+        // a title in English, should one ever get there
+        let l = clean(&mut a, "2026-11-20 10:00:00 Struttura: Rename “fatture” to “fatture_old”? (1 istruzioni)");
+        assert!(!l.contains("fatture"), "{l}");
+        // a name with spaces and accents, one never closed, «» and “” together
+        for l in ["Errore: table “Città è grande” is missing", "Errore: table “Città è grande", "Struttura: Eliminare la vista «Città è grande»? the view “Città è grande”"] {
+            let l = clean(&mut a, l);
+            assert!(!l.contains("Citt") && !l.contains("grande"), "{l}");
+        }
+        // names the diagnostics already know keep their own placeholder
+        assert_eq!(clean(&mut a, "can't open “Clienti ACME” on “db1.acme.local”"), "can't open “<connessione-1>” on “<host-1>”");
+        assert_eq!(clean(&mut a, "no answer from “localhost”"), "no answer from “localhost”");
     }
 
     #[test]

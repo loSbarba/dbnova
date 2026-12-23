@@ -12,6 +12,7 @@ pub mod mssql;
 pub mod mysql;
 pub mod mysql_tls;
 pub mod net;
+pub mod own;
 pub mod postgres;
 pub mod shell;
 pub mod sqlite;
@@ -812,23 +813,40 @@ pub enum DefFor {
     Update,
 }
 
-/// Between the plain-language message and the driver's own text in an error ("Dettagli").
+/// Between the plain-language message and the driver's own text in an error ("Dettagli"). The
+/// two parts are told apart by the invisible character after the line break, whatever the word
+/// (an error made before the language changed is still divided).
 pub const DETAILS: &str = "\n\u{2063}Dettagli:\n";
+const DETAILS_MARK: &str = "\n\u{2063}";
+/// The same for the question to go on without encryption: the second invisible character says so.
+const DETAILS_PLAIN: &str = "\n\u{2063}\u{2063}Dettagli:\n";
+const PLAIN_MARK: &str = "\n\u{2063}\u{2063}";
 
 /// "Se disponibile" towards another computer, and the encryption isn't available or failed:
 /// nothing of the login was sent, the person is asked (Annulla / Continua questa volta /
-/// Continua sempre). The words of the question, also how the app recognises the error.
+/// Continua sempre). The words of the question; the app recognises the error with `asks_plain`.
 pub const PLAIN_ASK: &str = "Il server non accetta una connessione cifrata: la password viaggerebbe leggibile sulla rete.";
 
 /// The error that asks to go on without encryption, with the driver's own text as details.
 pub fn plain_ask_error(raw: &str) -> String {
-    format!("{PLAIN_ASK} Nome utente e password non sono stati inviati.{DETAILS}{raw}")
+    format!("{PLAIN_ASK} Nome utente e password non sono stati inviati.{DETAILS_PLAIN}{raw}")
+}
+
+/// The error is the question to go on without encryption (`plain_ask_error`).
+pub fn asks_plain(e: &str) -> bool {
+    e.contains(PLAIN_MARK)
+}
+
+/// The error already has a plain-language message in front of the technical text.
+fn has_details(e: &str) -> bool {
+    e.contains(DETAILS_MARK)
 }
 
 /// (message, technical details) of an error text.
 pub fn split_details(e: &str) -> (&str, Option<&str>) {
-    match e.split_once(DETAILS) {
-        Some((m, d)) => (m, Some(d)),
+    match e.split_once(DETAILS_MARK) {
+        // the rest of the line is the word "Dettagli"
+        Some((m, d)) => (m, Some(d.split_once('\n').map_or("", |x| x.1))),
         None => (e, None),
     }
 }
@@ -840,12 +858,14 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
     }
     let l = raw.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    // the lists hold what servers and systems say, in Italian too: they are always the same
+    let ours = |m: &[&str]| m.iter().any(|m| own::says(raw, m));
     let (host, port) = tls::endpoint(cfg).unwrap_or_else(|_| (cfg.host.clone(), cfg.port));
     let at = if port == 0 { host.clone() } else { format!("{host}:{port}") };
     if tls::is_cert_error(raw) {
         return Some("Il certificato del server non è verificato: nella finestra del certificato puoi controllarlo e scegliere cosa fare.".into());
     }
-    if has(&["password authentication failed", "access denied for user", "login failed for user", "authentication failed", "auth failed", "accesso non riuscito", "invalid password", "password is incorrect", "28p01", "18456"]) {
+    if has(&["password authentication failed", "access denied for user", "login failed for user", "authentication failed", "auth failed", "accesso non riuscito", "invalid password", "password is incorrect", "28p01", "18456"]) || ours(&[own::LOGIN_FAILED]) {
         let user = if cfg.user.trim().is_empty() { "questo utente".to_string() } else { cfg.user.trim().to_string() };
         return Some(format!("Utente o password non validi per {user}."));
     }
@@ -869,13 +889,13 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
             ));
         }
     }
-    if has(&["no such host", "failed to lookup address", "name or service not known", "nodename nor servname", "11001", "no address associated", "indirizzo non trovato", "host sconosciuto", "unknown host", "dns error"]) {
+    if has(&["no such host", "failed to lookup address", "name or service not known", "nodename nor servname", "11001", "no address associated", "indirizzo non trovato", "host sconosciuto", "unknown host", "dns error"]) || ours(&[own::NOT_FOUND]) {
         return Some(format!("Il nome {host} non è stato trovato. Controlla di averlo scritto correttamente."));
     }
-    if has(&["connection refused", "actively refused", "os error 10061", "os error 111)", "os error 61)", "rifiutata", "nessuna risposta su localhost"]) {
+    if has(&["connection refused", "actively refused", "os error 10061", "os error 111)", "os error 61)", "rifiutata"]) || ours(&[own::NO_LOCALHOST]) {
         return Some(format!("Nessun database in ascolto su {at}. Controlla la porta e che il servizio sia avviato."));
     }
-    if has(&["timed out", "timeout", "tempo scaduto", "os error 10060", "os error 110)", "os error 60)"]) {
+    if has(&["timed out", "timeout", "tempo scaduto", "os error 10060", "os error 110)", "os error 60)"]) || ours(&[own::CONNECT_TIMEOUT, own::TIMED_OUT]) {
         return Some(format!("Il server non risponde su {at}. Controlla che il database sia avviato, che la porta sia giusta e che firewall o VPN non la blocchino."));
     }
     if is_conn_lost(raw) {
@@ -895,7 +915,7 @@ pub enum ErrWhen {
 /// An error in plain words for the common cases, with the driver's text kept as details
 /// (always written to the log too).
 pub fn humanize(cfg: &ConnectionConfig, raw: &str, when: ErrWhen) -> String {
-    if raw.contains(DETAILS) {
+    if has_details(raw) {
         return raw.to_string();
     }
     let msg = match when {
@@ -1066,7 +1086,7 @@ pub fn spawn_worker(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Contex
             Err(OpenError { text: error, ssh_key }) => {
                 let cert = if ssh_key.is_none() { cert_problem(&cfg, &error) } else { None };
                 crate::applog::write(&format!("Connessione a «{}» non riuscita: {error}", cfg.name));
-                let plain_ask = error.contains(PLAIN_ASK);
+                let plain_ask = asks_plain(&error);
                 let error = humanize(&cfg, &error, ErrWhen::Connect);
                 let _ = out.send(Reply::ConnectFailed { conn, error, cert, ssh_key, plain_ask });
                 ctx.request_repaint();
@@ -1222,7 +1242,7 @@ fn reply_error(r: &Reply) -> Option<&str> {
 
 /// The same reply with another error message (the server's text stays in the details).
 fn with_error(r: Reply, msg: String) -> Reply {
-    let m = |e: String| -> String { if msg.contains(DETAILS) { msg.clone() } else { format!("{msg}{DETAILS}{e}") } };
+    let m = |e: String| -> String { if has_details(&msg) { msg.clone() } else { format!("{msg}{DETAILS}{e}") } };
     match r {
         Reply::Children { conn, path, result: Err(e) } => Reply::Children { conn, path, result: Err(m(e)) },
         Reply::Results { tab, run, result: Err(e), elapsed_ms } => Reply::Results { tab, run, result: Err(m(e)), elapsed_ms },
@@ -1255,7 +1275,9 @@ fn retry_safe(job: &Job, kind: DriverKind) -> bool {
 }
 
 /// The error says the connection to the server is gone (closed, reset, timed out), in the words
-/// of every driver and system (Windows os errors 10053/10054 in any language).
+/// of every driver and system (Windows os errors 10053/10054 in any language), or it's Dbnova's
+/// own message. The list holds also the words of Windows in Italian: it's the same whatever the
+/// app's language.
 pub fn is_conn_lost(e: &str) -> bool {
     let l = e.to_lowercase();
     const WORDS: &[&str] = &[
@@ -1291,7 +1313,7 @@ pub fn is_conn_lost(e: &str) -> bool {
         "os error 60)",
         "os error 61)",
     ];
-    WORDS.iter().any(|w| l.contains(w))
+    WORDS.iter().any(|w| l.contains(w)) || own::says(e, own::LOST)
 }
 
 /// The connection failed because the server's certificate isn't trusted: read it (without
@@ -1339,7 +1361,7 @@ pub fn test_connection(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Con
             Err(OpenError { text: e, ssh_key }) => {
                 let cert = if ssh_key.is_none() { cert_problem(&cfg, &e) } else { None };
                 crate::applog::write(&format!("Test di connessione non riuscito: {e}"));
-                Reply::TestResult { ok: false, message: humanize(&cfg, &e, ErrWhen::Connect), cert, ssh_key, plain_ask: e.contains(PLAIN_ASK) }
+                Reply::TestResult { ok: false, message: humanize(&cfg, &e, ErrWhen::Connect), cert, ssh_key, plain_ask: asks_plain(&e) }
             }
         };
         let _ = out.send(reply);
@@ -1728,6 +1750,36 @@ mod tests {
         assert!(humanize(&pg, "os error 10054", ErrWhen::Action).starts_with("Connessione persa con Vendite: il server non risponde più."));
         // an unknown failure is shown as it is
         assert_eq!(h("qualcosa di strano"), "qualcosa di strano");
+    }
+
+    #[test]
+    fn details_and_plain_question_dont_depend_on_the_words() {
+        // the words of another language: the invisible characters are what counts
+        let e = "Connection lost with Sales.\n\u{2063}Details:\nos error 10054\nsecond line";
+        assert_eq!(split_details(e), ("Connection lost with Sales.", Some("os error 10054\nsecond line")));
+        assert_eq!(humanize(&ConnectionConfig::default(), e, ErrWhen::Lost), e, "it already has its details");
+        assert!(!asks_plain(e));
+        let q = plain_ask_error("no TLS");
+        assert_eq!(split_details(&q).1, Some("no TLS"));
+        assert!(asks_plain(&q) && asks_plain(&q.replace(PLAIN_ASK, "The server doesn't accept encryption.").replace("Dettagli", "Details")));
+        // the words alone aren't the question
+        assert!(!asks_plain(PLAIN_ASK));
+    }
+
+    #[test]
+    fn our_own_messages_are_recognised() {
+        let cfg = ConnectionConfig { kind: DriverKind::MongoDb, host: "db.example".into(), port: 27017, user: "app".into(), ..Default::default() };
+        let plain = |raw: String| split_details(&humanize(&cfg, &raw, ErrWhen::Connect)).0.to_string();
+        assert!(is_conn_lost(&own::fill(own::LOST, &[("errore", &"failed to fill whole buffer")])));
+        assert!(plain(own::fill(own::LOGIN_FAILED, &[("motivo", &"x")])).starts_with("Utente o password non validi"));
+        assert!(plain(own::fill(own::NOT_FOUND, &[("host", &"db.example")])).starts_with("Il nome db.example non è stato trovato"));
+        assert!(plain(own::fill(own::NO_LOCALHOST, &[("porta", &1), ("motivo", &own::TIMED_OUT)])).starts_with("Nessun database in ascolto"));
+        assert!(plain(own::CONNECT_TIMEOUT.into()).starts_with("Il server non risponde su db.example:27017"));
+        for m in [own::CERT_CHANGED, own::CA_UNREADABLE, own::CA_EMPTY] {
+            assert!(tls::is_cert_error(m) && plain(m.into()).contains("finestra del certificato"), "{m}");
+        }
+        // Windows in Italian, whatever the app's language
+        assert!(is_conn_lost("Connessione interrotta dal software del computer host."));
     }
 
     #[test]

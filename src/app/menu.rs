@@ -148,8 +148,8 @@ impl App {
             if let Some(t) = tip {
                 r = r.on_hover_text(theme::kbd(t));
             }
-            if let Some(why) = &off {
-                r = r.on_disabled_hover_text(why);
+            if let Some(off) = &off {
+                r = r.on_disabled_hover_text(off.why);
             }
             if r.clicked() {
                 app.run_cmd(&ctx, c);

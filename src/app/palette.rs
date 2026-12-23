@@ -156,6 +156,15 @@ const NO_TAB: &str = "Nessuna scheda aperta";
 /// Editor SQL actions outside an editor.
 const NOT_EDITOR: &str = "Disponibile in un editor SQL";
 
+/// Why an action can't be used now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Off {
+    /// only shown: nothing is decided from its words
+    pub why: &'static str,
+    /// because the connection (or the kind of file) can only be read: shown with a padlock
+    pub read_only: bool,
+}
+
 /// A palette group, in the order shown when nothing is typed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub(super) enum Group {
@@ -206,9 +215,26 @@ pub(super) struct PItem {
     key: String,
     act: PAct,
     /// why it can't be used now
-    disabled: Option<String>,
+    disabled: Option<Off>,
     /// connections: the driver, for its logo
     driver: Option<&'static model::DriverInfo>,
+}
+
+impl PItem {
+    /// Everything but the connections with their driver's logo.
+    fn icon(&self) -> Icon {
+        match self.group {
+            Group::Actions if self.disabled.is_some_and(|o| o.read_only) => Icon::Lock,
+            Group::Actions => Icon::Play,
+            Group::Tables => Icon::Table,
+            Group::Views => Icon::View,
+            Group::Collections => Icon::Collection,
+            Group::Databases | Group::Connections => Icon::Database,
+            Group::Schemas => Icon::Schema,
+            Group::Scripts => Icon::Script,
+            Group::Snippets => Icon::Snippet,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -393,7 +419,7 @@ pub(super) fn rank(items: &[PItem], query: &str, recent: &[String]) -> Vec<Row> 
 
 impl App {
     /// Why an action can't be used now (None: it can).
-    pub(super) fn cmd_off(&self, cmd: Cmd) -> Option<String> {
+    pub(super) fn cmd_off(&self, cmd: Cmd) -> Option<Off> {
         let has_tab = !self.tabs.is_empty();
         let sel = self.selected.clone();
         let sel_conn = sel.as_ref().map(|s| s.0);
@@ -402,12 +428,11 @@ impl App {
         let kind = conn.map(|c| c.kind).unwrap_or_default();
         let last = sel.as_ref().and_then(|s| s.1.last().cloned());
         let st = sel_conn.map(|c| self.state(c)).unwrap_or(ConnState::Disconnected);
-        let need = |ok: bool, why: &str| (!ok).then(|| why.to_string());
-        let structure = |ok: bool, what: &str| -> Option<String> {
-            if !ok {
-                return Some(what.to_string());
-            }
-            sel_conn.and_then(|c| self.structure_off(c, kind)).map(String::from)
+        let need = |ok: bool, why: &'static str| (!ok).then_some(Off { why, read_only: false });
+        let writable = |ro: bool| ro.then_some(Off { why: READ_ONLY, read_only: true });
+        let structure = |ok: bool, what: &'static str| -> Option<Off> {
+            // off because of the connection, or of CSV files: both can only be read
+            need(ok, what).or_else(|| sel_conn.and_then(|c| self.structure_off(c, kind)).map(|why| Off { why, read_only: true }))
         };
         match cmd {
             Save | SaveAs | CloseTab | ExportCsv | CopyValue => need(has_tab, NO_TAB),
@@ -425,7 +450,7 @@ impl App {
             ClearHistory => need(self.history.available(), "Cronologia non disponibile"),
             CreateDb => {
                 let server = matches!(kind, DriverKind::MySql | DriverKind::Postgres | DriverKind::SqlServer | DriverKind::MongoDb);
-                need(conn.is_some(), SELECT_CONN).or_else(|| need(server, "Non disponibile per questo tipo di database")).or_else(|| need(!ro, READ_ONLY))
+                need(conn.is_some(), SELECT_CONN).or_else(|| need(server, "Non disponibile per questo tipo di database")).or_else(|| writable(ro))
             }
             NewTable => structure(
                 !kind.is_mongo() && last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Database | NodeKind::Schema) || (s.kind == NodeKind::Folder && s.name == "tables")),
@@ -437,11 +462,11 @@ impl App {
             ),
             EditStructure => need(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), "Seleziona una tabella nel navigatore"),
             RenameTable | TruncateTable | DropTable => structure(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), "Seleziona una tabella nel navigatore"),
-            ImportData => need(last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::Collection)), "Seleziona una tabella o una collezione nel navigatore").or_else(|| need(!ro, READ_ONLY)),
+            ImportData => need(last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::Collection)), "Seleziona una tabella o una collezione nel navigatore").or_else(|| writable(ro)),
             SaveEdits => {
                 let tab = self.tabs.get(self.active_tab).filter(|t| matches!(t.kind, TabKind::Data { .. }));
                 let tab_ro = tab.and_then(|t| t.conn).and_then(|c| self.conn(c)).is_some_and(|c| c.read_only);
-                need(tab.is_some_and(|t| !t.edits.is_empty()), "Nessuna modifica da salvare nella scheda in primo piano").or_else(|| need(!tab_ro, READ_ONLY))
+                need(tab.is_some_and(|t| !t.edits.is_empty()), "Nessuna modifica da salvare nella scheda in primo piano").or_else(|| writable(tab_ro))
             }
             _ => None,
         }
@@ -737,8 +762,8 @@ impl App {
     }
 
     fn palette_activate(&mut self, ctx: &egui::Context, it: PItem) {
-        if let Some(why) = &it.disabled {
-            self.toast(ctx, format!("{}: {why}", it.title), false);
+        if let Some(off) = &it.disabled {
+            self.toast(ctx, format!("{}: {}", it.title, off.why), false);
             return;
         }
         self.palette = None;
@@ -890,19 +915,7 @@ impl App {
                             match it.driver {
                                 Some(d) => crate::logos::db_icon(ui.painter(), icon_rect, d, &p, false),
                                 None => {
-                                    let icon = match (it.group, &it.disabled) {
-                                        (Group::Actions, Some(w)) if w.starts_with(READ_ONLY) || w.contains("sola lettura") => Icon::Lock,
-                                        (Group::Actions, _) => Icon::Play,
-                                        (Group::Tables, _) => Icon::Table,
-                                        (Group::Views, _) => Icon::View,
-                                        (Group::Collections, _) => Icon::Collection,
-                                        (Group::Databases, _) => Icon::Database,
-                                        (Group::Schemas, _) => Icon::Schema,
-                                        (Group::Scripts, _) => Icon::Script,
-                                        (Group::Snippets, _) => Icon::Snippet,
-                                        (Group::Connections, _) => Icon::Database,
-                                    };
-                                    icons::paint(ui.painter(), icon_rect.shrink(1.0), icon, &p);
+                                    icons::paint(ui.painter(), icon_rect.shrink(1.0), it.icon(), &p);
                                 }
                             }
                             let off = it.disabled.is_some();
@@ -920,7 +933,7 @@ impl App {
                             let clip = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(left + title_w, rect.bottom()));
                             ui.painter().with_clip_rect(clip).galley(egui::pos2(left, rect.center().y - tg.size().y / 2.0), tg, title_col);
                             let (detail, dcol) = match &it.disabled {
-                                Some(why) => (why.clone(), p.folder),
+                                Some(off) => (off.why.to_string(), p.folder),
                                 None => (it.detail.clone(), p.weak),
                             };
                             let dl = left + title_w + 10.0;
@@ -930,7 +943,7 @@ impl App {
                                 ui.painter().with_clip_rect(clip).galley(egui::pos2(dl, rect.center().y - dg.size().y / 2.0), dg, dcol);
                             }
                             let resp = match &it.disabled {
-                                Some(why) => resp.on_hover_text(why),
+                                Some(off) => resp.on_hover_text(off.why),
                                 None => resp,
                             };
                             if resp.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
@@ -965,6 +978,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The padlock comes from the reason's kind, whatever its words are.
+    #[test]
+    fn read_only_actions_have_a_padlock_in_any_language() {
+        let mut it = item(Group::Actions, "Nuova tabella…", "Struttura", "cmd:NewTable");
+        assert!(it.icon() == Icon::Play);
+        it.disabled = Some(Off { why: "Read-only connection", read_only: true });
+        assert!(it.icon() == Icon::Lock);
+        it.disabled = Some(Off { why: "sola lettura", read_only: false });
+        assert!(it.icon() == Icon::Play);
+    }
 
     fn item(group: Group, title: &str, detail: &str, key: &str) -> PItem {
         PItem { group, title: title.into(), detail: detail.into(), shortcut: String::new(), key: key.into(), act: PAct::Conn(0), disabled: None, driver: None }

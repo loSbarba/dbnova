@@ -6,6 +6,7 @@
 //! - Login: SCRAM-SHA-256 (4.0+), SCRAM-SHA-1 (3.0+), MONGODB-CR (2.6 / 3.0 with old users).
 //! - Optional TLS (rustls; servers that only speak TLS 1.0/1.1 are not supported).
 
+use super::own;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use hmac::{Hmac, KeyInit, Mac};
@@ -243,6 +244,40 @@ pub fn check_ok(d: &Document) -> Result<(), String> {
     Ok(())
 }
 
+/// Why a request failed. What the app does next depends on the kind, never on the words.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WireError {
+    /// the connection broke (closed by the server, network): a new one can be opened
+    Lost(String),
+    Other(String),
+}
+
+impl WireError {
+    fn lost(e: std::io::Error) -> Self {
+        WireError::Lost(own::fill(own::LOST, &[("errore", &e)]))
+    }
+}
+
+impl From<String> for WireError {
+    fn from(e: String) -> Self {
+        WireError::Other(e)
+    }
+}
+
+impl From<&str> for WireError {
+    fn from(e: &str) -> Self {
+        WireError::Other(e.into())
+    }
+}
+
+impl From<WireError> for String {
+    fn from(e: WireError) -> Self {
+        match e {
+            WireError::Lost(t) | WireError::Other(t) => t,
+        }
+    }
+}
+
 impl WireClient {
     /// `tls`: the TLS settings (verified, a pinned certificate, or any), or None for no TLS.
     pub fn connect(host: &str, port: u16, timeout: Duration, tls: Option<Arc<rustls::ClientConfig>>) -> Result<Self, String> {
@@ -273,7 +308,7 @@ impl WireClient {
         Ok(c)
     }
 
-    fn send(&mut self, op: i32, body: &[u8]) -> Result<i32, String> {
+    fn send(&mut self, op: i32, body: &[u8]) -> Result<i32, WireError> {
         self.req_id = self.req_id.wrapping_add(1);
         let id = self.req_id;
         let len = 16 + body.len() as i32;
@@ -283,23 +318,23 @@ impl WireClient {
         msg.extend_from_slice(&0i32.to_le_bytes());
         msg.extend_from_slice(&op.to_le_bytes());
         msg.extend_from_slice(body);
-        self.stream.write_all(&msg).map_err(|e| format!("Connessione interrotta: {e}"))?;
+        self.stream.write_all(&msg).map_err(WireError::lost)?;
         self.stream.flush().map_err(|e| e.to_string())?;
         Ok(id)
     }
 
-    fn receive(&mut self) -> Result<(i32, Vec<u8>), String> {
+    fn receive(&mut self) -> Result<(i32, Vec<u8>), WireError> {
         let mut head = [0u8; 16];
-        self.stream.read_exact(&mut head).map_err(|e| format!("Connessione interrotta: {e}"))?;
+        self.stream.read_exact(&mut head).map_err(WireError::lost)?;
         let len = check_message_len(read_i32(&head, 0))?;
         let op = read_i32(&head, 12);
         let mut body = vec![0u8; len - 16];
-        self.stream.read_exact(&mut body).map_err(|e| format!("Connessione interrotta: {e}"))?;
+        self.stream.read_exact(&mut body).map_err(WireError::lost)?;
         Ok((op, body))
     }
 
     /// OP_QUERY: returns the documents of the reply.
-    fn op_query(&mut self, ns: &str, skip: i32, n_return: i32, query: &Document, fields: Option<&Document>) -> Result<Vec<Document>, String> {
+    fn op_query(&mut self, ns: &str, skip: i32, n_return: i32, query: &Document, fields: Option<&Document>) -> Result<Vec<Document>, WireError> {
         let mut body = Vec::new();
         body.extend_from_slice(&4i32.to_le_bytes()); // SlaveOk: reads also work on secondaries
         body.extend_from_slice(ns.as_bytes());
@@ -313,23 +348,23 @@ impl WireClient {
         self.send(OP_QUERY, &body)?;
         let (op, b) = self.receive()?;
         if op != OP_REPLY {
-            return Err(format!("risposta inattesa ({op})"));
+            return Err(format!("risposta inattesa ({op})").into());
         }
         let (flags, docs) = parse_reply(&b)?;
         if flags & 2 != 0 {
             // QueryFailure
             let msg = docs.first().and_then(|d| d.get_str("$err").ok()).unwrap_or("query non riuscita");
-            return Err(msg.to_string());
+            return Err(msg.into());
         }
         Ok(docs)
     }
 
-    fn query_cmd(&mut self, db: &str, cmd: Document) -> Result<Document, String> {
+    fn query_cmd(&mut self, db: &str, cmd: Document) -> Result<Document, WireError> {
         let docs = self.op_query(&format!("{db}.$cmd"), 0, -1, &cmd, None)?;
         docs.into_iter().next().ok_or_else(|| "risposta vuota".into())
     }
 
-    fn msg_cmd(&mut self, db: &str, mut cmd: Document) -> Result<Document, String> {
+    fn msg_cmd(&mut self, db: &str, mut cmd: Document) -> Result<Document, WireError> {
         cmd.insert("$db", db);
         let mut body = Vec::new();
         body.extend_from_slice(&0u32.to_le_bytes());
@@ -338,7 +373,7 @@ impl WireClient {
         self.send(OP_MSG, &body)?;
         let (op, b) = self.receive()?;
         if op != OP_MSG {
-            return Err(format!("risposta inattesa ({op})"));
+            return Err(format!("risposta inattesa ({op})").into());
         }
         if b.len() < 5 || b[4] != 0 {
             return Err("risposta del server non valida".into());
@@ -347,7 +382,7 @@ impl WireClient {
     }
 
     /// Runs a command; the reply is checked for errors.
-    pub fn command(&mut self, db: &str, cmd: Document) -> Result<Document, String> {
+    pub fn command(&mut self, db: &str, cmd: Document) -> Result<Document, WireError> {
         let r = if self.max_wire >= 6 { self.msg_cmd(db, cmd)? } else { self.query_cmd(db, cmd)? };
         check_ok(&r)?;
         Ok(r)
@@ -363,7 +398,7 @@ impl WireClient {
         sort: Option<Document>,
         skip: i64,
         limit: i64,
-    ) -> Result<Vec<Document>, String> {
+    ) -> Result<Vec<Document>, WireError> {
         let query = match sort {
             Some(s) if !s.is_empty() => doc! {"$query": filter, "$orderby": s},
             _ => filter,
@@ -395,7 +430,7 @@ impl WireClient {
                 Err(e) => last = format!("{m}: {e}"),
             }
         }
-        Err(format!("Accesso non riuscito ({last})"))
+        Err(own::fill(own::LOGIN_FAILED, &[("motivo", &last)]))
     }
 
     fn auth_cr(&mut self, user: &str, pass: &str, source: &str) -> Result<(), String> {

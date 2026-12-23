@@ -1,4 +1,5 @@
 use super::*;
+use crate::complete::Kind;
 
 /// An open suggestion list: the word being replaced starts at `start`, the cursor is at `cursor`.
 pub(super) struct Ac {
@@ -71,7 +72,7 @@ pub(super) fn ac_popup(ui: &Ui, ac: &Ac, anchor: egui::Pos2, p: &Palette, id: eg
         .iter()
         .map(|s| measure(&s.text, FontId::monospace(13.0)) + if s.detail.is_empty() { 0.0 } else { measure(&s.detail, FontId::proportional(12.0)) + 10.0 })
         .fold(0.0_f32, f32::max);
-    let kind_w = ac.items.iter().map(|s| measure(s.kind, FontId::proportional(11.0))).fold(0.0_f32, f32::max);
+    let kind_w = ac.items.iter().map(|s| measure(s.kind.label(), FontId::proportional(11.0))).fold(0.0_f32, f32::max);
     let hint = "Tab o Invio per inserire · ↑↓ per scegliere · Esc chiude";
     let hint_w = measure(hint, FontId::proportional(11.0));
     let max_w = (screen.width() * 0.6).min(screen.width() - 24.0).max(200.0);
@@ -95,11 +96,11 @@ pub(super) fn ac_popup(ui: &Ui, ac: &Ac, anchor: egui::Pos2, p: &Palette, id: eg
                         ui.painter().rect_filled(rect, CornerRadius::same(5), p.hover);
                     }
                     let col = match s.kind {
-                        "tabella" | "raccolta" => Color32::from_rgb(59, 130, 246),
-                        "colonna" | "campo" => Color32::from_rgb(20, 184, 166),
-                        "metodo" => Color32::from_rgb(168, 85, 247),
-                        "operatore" => Color32::from_rgb(217, 119, 6),
-                        "database" | "schema" => Color32::from_rgb(14, 116, 230),
+                        Kind::Table | Kind::Collection => Color32::from_rgb(59, 130, 246),
+                        Kind::Column | Kind::Field => Color32::from_rgb(20, 184, 166),
+                        Kind::Method => Color32::from_rgb(168, 85, 247),
+                        Kind::Operator => Color32::from_rgb(217, 119, 6),
+                        Kind::Database | Kind::Schema => Color32::from_rgb(14, 116, 230),
                         _ => p.weak,
                     };
                     if s.snippet.is_some() {
@@ -108,7 +109,7 @@ pub(super) fn ac_popup(ui: &Ui, ac: &Ac, anchor: egui::Pos2, p: &Palette, id: eg
                         ui.painter().circle_filled(rect.left_center() + vec2(10.0, 0.0), 4.0, col);
                     }
                     // the kind in its own column on the right, the name in the space left of it
-                    let kind = ui.painter().layout_no_wrap(s.kind.to_string(), FontId::proportional(11.0), p.weak);
+                    let kind = ui.painter().layout_no_wrap(s.kind.label().to_string(), FontId::proportional(11.0), p.weak);
                     let kpos = egui::pos2(rect.right() - AC_PAD_R - kind.size().x, rect.center().y - kind.size().y / 2.0);
                     let room = (rect.width() - AC_NAME_X - AC_GAP - kind_w - AC_PAD_R).max(40.0);
                     let name = crate::fit::fit(ui.painter(), &s.text, FontId::monospace(13.0), p.text, room, 1, false);

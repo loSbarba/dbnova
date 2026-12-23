@@ -3,10 +3,48 @@
 
 use crate::db::Names;
 
+/// What a suggestion is: its colour and the word on the right of the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Table,
+    Collection,
+    Column,
+    Field,
+    Method,
+    Operator,
+    Database,
+    Schema,
+    Keyword,
+    /// a word of the MongoDB shell (db, show, use)
+    ShellWord,
+    /// what follows "show"
+    Command,
+    Snippet,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Table => "tabella",
+            Kind::Collection => "raccolta",
+            Kind::Column => "colonna",
+            Kind::Field => "campo",
+            Kind::Method => "metodo",
+            Kind::Operator => "operatore",
+            Kind::Database => "database",
+            Kind::Schema => "schema",
+            Kind::Keyword => "parola chiave",
+            Kind::ShellWord => "parola",
+            Kind::Command => "comando",
+            Kind::Snippet => "snippet",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
     pub text: String,
-    pub kind: &'static str,
+    pub kind: Kind,
     /// Text placed after the suggestion (e.g. "(" for methods).
     pub suffix: &'static str,
     /// A snippet (its id): choosing it writes the snippet; `detail` is its name.
@@ -15,7 +53,7 @@ pub struct Suggestion {
 }
 
 impl Suggestion {
-    pub fn new(text: String, kind: &'static str, suffix: &'static str) -> Suggestion {
+    pub fn new(text: String, kind: Kind, suffix: &'static str) -> Suggestion {
         Suggestion { text, kind, suffix, snippet: None, detail: String::new() }
     }
 }
@@ -38,7 +76,7 @@ pub fn with_snippets(text: &str, cursor: usize, base: Option<(usize, Vec<Suggest
     if found.is_empty() {
         return base;
     }
-    let item = |s: &crate::snippets::Snippet| Suggestion { text: s.abbrev.clone(), kind: "snippet", suffix: "", snippet: Some(s.id), detail: s.name.clone() };
+    let item = |s: &crate::snippets::Snippet| Suggestion { text: s.abbrev.clone(), kind: Kind::Snippet, suffix: "", snippet: Some(s.id), detail: s.name.clone() };
     let (mut exact, rest): (Vec<_>, Vec<_>) = found.into_iter().partition(|s| s.abbrev.eq_ignore_ascii_case(&word) && !word.is_empty());
     let mut out: Vec<Suggestion> = exact.drain(..).map(item).collect();
     match base {
@@ -79,7 +117,7 @@ fn is_ident(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '$'
 }
 
-fn matches(cands: impl IntoIterator<Item = (String, &'static str, &'static str)>, prefix: &str, out: &mut Vec<Suggestion>) {
+fn matches(cands: impl IntoIterator<Item = (String, Kind, &'static str)>, prefix: &str, out: &mut Vec<Suggestion>) {
     let p = prefix.to_lowercase();
     let mut starts = Vec::new();
     let mut contains = Vec::new();
@@ -146,25 +184,25 @@ fn suggest_mongo(prefix: &str, prev: Option<char>, line: &str, before: &str, nam
         let head = &line[..line.len().saturating_sub(1)];
         let head_t = head.trim_end();
         if head_t.ends_with("db") && !head_t[..head_t.len() - 2].ends_with(|c: char| is_ident(c)) {
-            matches(colls.iter().map(|c| (c.clone(), "raccolta", "")), prefix, out);
-            matches(MONGO_DB_METHODS.iter().map(|m| (m.to_string(), "metodo", "(")), prefix, out);
+            matches(colls.iter().map(|c| (c.clone(), Kind::Collection, "")), prefix, out);
+            matches(MONGO_DB_METHODS.iter().map(|m| (m.to_string(), Kind::Method, "(")), prefix, out);
         } else if head_t.ends_with(')') {
-            matches(MONGO_CURSOR_METHODS.iter().map(|m| (m.to_string(), "metodo", "(")), prefix, out);
+            matches(MONGO_CURSOR_METHODS.iter().map(|m| (m.to_string(), Kind::Method, "(")), prefix, out);
         } else {
-            matches(MONGO_COLL_METHODS.iter().map(|m| (m.to_string(), "metodo", "(")), prefix, out);
+            matches(MONGO_COLL_METHODS.iter().map(|m| (m.to_string(), Kind::Method, "(")), prefix, out);
         }
         return;
     }
     if trimmed.starts_with("use ") || trimmed == "use" {
-        matches(names.mongo_dbs.keys().map(|d| (d.clone(), "database", "")), prefix, out);
+        matches(names.mongo_dbs.keys().map(|d| (d.clone(), Kind::Database, "")), prefix, out);
         return;
     }
     if trimmed.starts_with("show ") {
-        matches(["dbs", "collections"].iter().map(|s| (s.to_string(), "comando", "")), prefix, out);
+        matches(["dbs", "collections"].iter().map(|s| (s.to_string(), Kind::Command, "")), prefix, out);
         return;
     }
     if prefix.starts_with('$') {
-        matches(MONGO_OPERATORS.iter().map(|m| (m.to_string(), "operatore", ": ")), prefix, out);
+        matches(MONGO_OPERATORS.iter().map(|m| (m.to_string(), Kind::Operator, ": ")), prefix, out);
         return;
     }
     // inside { … }: field names of the collection in this statement
@@ -176,12 +214,12 @@ fn suggest_mongo(prefix: &str, prev: Option<char>, line: &str, before: &str, nam
             None => String::new(),
         };
         if let Some(fields) = names.mongo_fields.get(&coll) {
-            matches(fields.iter().map(|f| (f.clone(), "campo", ": ")), prefix, out);
+            matches(fields.iter().map(|f| (f.clone(), Kind::Field, ": ")), prefix, out);
         }
-        matches(MONGO_OPERATORS.iter().map(|m| (m.to_string(), "operatore", ": ")), prefix, out);
+        matches(MONGO_OPERATORS.iter().map(|m| (m.to_string(), Kind::Operator, ": ")), prefix, out);
         return;
     }
-    matches(["db", "show", "use"].iter().map(|s| (s.to_string(), "parola", "")), prefix, out);
+    matches(["db", "show", "use"].iter().map(|s| (s.to_string(), Kind::ShellWord, "")), prefix, out);
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -215,9 +253,9 @@ fn suggest_sql(prefix: &str, prev: Option<char>, chars: &[char], start: usize, t
         let owner: String = chars[s..start - 1].iter().collect();
         let table = if names.columns.contains_key(&owner.to_lowercase()) { Some(owner.to_lowercase()) } else { alias_table(text, &owner, names) };
         if let Some(t) = table {
-            matches(names.columns[&t].iter().map(|c| (c.clone(), "colonna", "")), prefix, out);
+            matches(names.columns[&t].iter().map(|c| (c.clone(), Kind::Column, "")), prefix, out);
         } else if names.schemas.iter().any(|x| x.eq_ignore_ascii_case(&owner)) {
-            matches(names.tables.iter().map(|t| (t.clone(), "tabella", "")), prefix, out);
+            matches(names.tables.iter().map(|t| (t.clone(), Kind::Table, "")), prefix, out);
         }
         return;
     }
@@ -226,17 +264,17 @@ fn suggest_sql(prefix: &str, prev: Option<char>, chars: &[char], start: usize, t
     let upper = prefix.chars().all(|c| !c.is_lowercase());
     let kw = |k: &str| if upper { k.to_string() } else { k.to_lowercase() };
     if ["FROM", "JOIN", "INTO", "UPDATE", "TABLE", "DESCRIBE"].contains(&last_kw.as_str()) {
-        matches(names.tables.iter().map(|t| (t.clone(), "tabella", "")), prefix, out);
-        matches(names.schemas.iter().map(|t| (t.clone(), "schema", ".")), prefix, out);
+        matches(names.tables.iter().map(|t| (t.clone(), Kind::Table, "")), prefix, out);
+        matches(names.schemas.iter().map(|t| (t.clone(), Kind::Schema, ".")), prefix, out);
         return;
     }
     // columns of the tables named in this script come first
     let mentioned: Vec<String> = words(text).into_iter().map(|w| w.rsplit('.').next().unwrap_or("").to_lowercase()).filter(|w| names.columns.contains_key(w)).collect();
     for t in &mentioned {
-        matches(names.columns[t].iter().map(|c| (c.clone(), "colonna", "")), prefix, out);
+        matches(names.columns[t].iter().map(|c| (c.clone(), Kind::Column, "")), prefix, out);
     }
-    matches(SQL_KEYWORDS.iter().map(|k| (kw(k), "parola chiave", " ")), prefix, out);
-    matches(names.tables.iter().map(|t| (t.clone(), "tabella", "")), prefix, out);
+    matches(SQL_KEYWORDS.iter().map(|k| (kw(k), Kind::Keyword, " ")), prefix, out);
+    matches(names.tables.iter().map(|t| (t.clone(), Kind::Table, "")), prefix, out);
 }
 
 /// Inserts a suggestion, returning the new text and the cursor position after it.
@@ -295,7 +333,7 @@ mod tests {
         let t = "db.users.find({ age: { $g";
         let (_, v) = suggest(t, t.len(), true, &n, "shop", false).unwrap();
         assert!(v.iter().any(|x| x.text == "$gt"));
-        let (txt, pos) = apply("db.users.fi", 9, 11, &Suggestion::new("find".into(), "metodo", "("));
+        let (txt, pos) = apply("db.users.fi", 9, 11, &Suggestion::new("find".into(), Kind::Method, "("));
         assert_eq!(txt, "db.users.find(");
         assert_eq!(pos, 14);
     }

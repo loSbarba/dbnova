@@ -5,6 +5,7 @@
 //! The certificate is read with a short separate connection (a "probe") that stops right after
 //! the TLS handshake: no password or query is ever sent on it.
 
+use super::own;
 use crate::model::{ConnectionConfig, DriverKind};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -74,7 +75,8 @@ pub fn is_cert_error(e: &str) -> bool {
         "-2146893019", "-2146893022", "-2146893016", "-2146762487", "-2146762481", "-2146762495", "0x80090325", "0x80090322", "0x80090328", "0x800b0109",
         "0x800b010f", "0x800b0101",
     ];
-    words.iter().any(|w| l.contains(w)) || codes.iter().any(|c| l.contains(c))
+    let ours = [own::CERT_CHANGED, own::CA_UNREADABLE, own::CA_EMPTY];
+    words.iter().any(|w| l.contains(w)) || codes.iter().any(|c| l.contains(c)) || ours.iter().any(|m| own::says(e, m))
 }
 
 // ------------------------------------------------------------------------------------- X.509
@@ -277,11 +279,7 @@ impl ServerCertVerifier for PinVerify {
         if same_fingerprint(&fingerprint(end.as_ref()), &self.sha256) {
             Ok(ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General(format!(
-                "il certificato del server è cambiato: impronta {} invece di quella fidata {}",
-                fingerprint(end.as_ref()),
-                self.sha256
-            )))
+            Err(rustls::Error::General(own::fill(own::CERT_CHANGED, &[("nuova", &fingerprint(end.as_ref())), ("fidata", &self.sha256)])))
         }
     }
     signatures!();
@@ -299,7 +297,7 @@ pub fn pem_certs(path: &str) -> Result<Vec<CertificateDer<'static>>, String> {
             cur = Some(String::new());
         } else if l == "-----END CERTIFICATE-----" {
             if let Some(b) = cur.take() {
-                let der = base64::engine::general_purpose::STANDARD.decode(b).map_err(|_| format!("File CA {path}: certificato non leggibile"))?;
+                let der = base64::engine::general_purpose::STANDARD.decode(b).map_err(|_| own::fill(own::CA_UNREADABLE, &[("file", &path)]))?;
                 out.push(CertificateDer::from(der));
             }
         } else if let Some(b) = cur.as_mut() {
@@ -307,7 +305,7 @@ pub fn pem_certs(path: &str) -> Result<Vec<CertificateDer<'static>>, String> {
         }
     }
     if out.is_empty() {
-        return Err(format!("File CA {path}: nessun certificato PEM trovato"));
+        return Err(own::fill(own::CA_EMPTY, &[("file", &path)]));
     }
     Ok(out)
 }

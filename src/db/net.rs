@@ -5,6 +5,7 @@
 //! at the same time and the first that answers is used (the connection keeps "localhost" as its
 //! name, also for TLS where the driver allows it).
 
+use super::own;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -132,8 +133,8 @@ pub fn race_localhost(port: u16, timeout: Duration) -> Result<IpAddr, String> {
         }
     }
     crate::applog::write(&format!("localhost:{port}: né 127.0.0.1 né ::1 rispondono"));
-    let why = failed.first().map(|f| f.1.clone()).unwrap_or_else(|| "tempo scaduto".into());
-    Err(format!("Nessuna risposta su localhost:{port} (provati 127.0.0.1 e ::1): {why}"))
+    let why = failed.first().map(|f| f.1.clone()).unwrap_or_else(|| own::TIMED_OUT.into());
+    Err(own::fill(own::NO_LOCALHOST, &[("porta", &port), ("motivo", &why)]))
 }
 
 /// The address to open for `host:port`: for "localhost" the one that answers first, otherwise
@@ -146,7 +147,7 @@ pub fn connect_addr(host: &str, port: u16, timeout: Duration) -> Result<SocketAd
         .to_socket_addrs()
         .map_err(|e| format!("Indirizzo non valido {host}:{port}: {e}"))?
         .next()
-        .ok_or_else(|| format!("Indirizzo non trovato: {host}"))
+        .ok_or_else(|| own::fill(own::NOT_FOUND, &[("host", &host)]))
 }
 
 /// For "localhost": the address that answers (None for other hosts, left to the driver).

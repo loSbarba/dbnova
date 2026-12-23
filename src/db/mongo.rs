@@ -7,7 +7,7 @@
 //! - our own wire client (`mongo_wire`) for single servers outside that range: 2.6, 3.x, 4.0, 4.2
 //!   and versions newer than the driver.
 
-use super::mongo_wire::{self, WireClient};
+use super::mongo_wire::{self, WireClient, WireError};
 use super::shell::{self, ShellCmd};
 use super::*;
 use mongodb::bson::oid::ObjectId;
@@ -217,15 +217,22 @@ impl Backend {
                 mongo_wire::check_ok(&r)?;
                 Ok(r)
             }
-            Backend::Wire { client, target, timeout } => match client.command(db, cmd.clone()) {
-                Err(e) if e.starts_with("Connessione interrotta") => {
-                    // the server closed an idle connection: open a new one and try once more
+            Backend::Wire { client, target, timeout } => {
+                let first = client.command(db, cmd.clone());
+                again_if_lost(first, || {
                     *client = wire_connect(target, *timeout)?.0;
-                    client.command(db, cmd)
-                }
-                r => r,
-            },
+                    Ok(client.command(db, cmd)?)
+                })
+            }
         }
+    }
+}
+
+/// The server closed an idle connection: open a new one and try once more.
+fn again_if_lost<T>(first: Result<T, WireError>, retry: impl FnOnce() -> DbResult<T>) -> DbResult<T> {
+    match first {
+        Err(WireError::Lost(_)) => retry(),
+        r => Ok(r?),
     }
 }
 
@@ -674,7 +681,7 @@ impl MongoSession {
             }
         } else {
             let Backend::Wire { client, .. } = &mut self.be else { return Ok(vec![]) };
-            client.legacy_find(db, "system.indexes", doc! {"ns": format!("{db}.{coll}")}, None, None, 0, 10_000)
+            Ok(client.legacy_find(db, "system.indexes", doc! {"ns": format!("{db}.{coll}")}, None, None, 0, 10_000)?)
         }
     }
 
@@ -695,7 +702,7 @@ impl MongoSession {
             self.drain(db, r, limit as usize)
         } else {
             let Backend::Wire { client, .. } = &mut self.be else { return Err("find non disponibile".into()) };
-            client.legacy_find(db, coll, filter, projection, sort, skip as i64, limit)
+            Ok(client.legacy_find(db, coll, filter, projection, sort, skip as i64, limit)?)
         }
     }
 
@@ -1238,6 +1245,19 @@ impl Session for MongoSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lost connection is opened again because of the kind of the error, whatever it says.
+    #[test]
+    fn a_lost_connection_is_retried_whatever_the_words() {
+        assert_eq!(again_if_lost(Err(WireError::Lost("Connection lost: end of stream".into())), || Ok(7)), Ok(7));
+        assert_eq!(again_if_lost(Ok(1), || Ok(7)), Ok(1));
+        // the same words in another error (a command refused by the server) don't
+        let refused = "Connessione interrotta: testo del server".to_string();
+        assert_eq!(again_if_lost::<i32>(Err(WireError::Other(refused.clone())), || panic!("retried")), Err(refused));
+        // a second loss is reported, with the message the rest of the app recognises
+        let again: DbResult<i32> = again_if_lost(Err(WireError::Lost("x".into())), || Err(super::super::own::fill(super::super::own::LOST, &[("errore", &"eof")])));
+        assert!(super::super::is_conn_lost(&again.unwrap_err()));
+    }
 
     /// The JSON views stop at the same depth as the server's replies, with a placeholder.
     #[test]
