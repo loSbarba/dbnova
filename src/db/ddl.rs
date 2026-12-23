@@ -107,8 +107,8 @@ impl Dialect {
     /// Why the order of columns can't be changed here.
     pub fn reorder_note(&self) -> &'static str {
         match self.kind {
-            DriverKind::Postgres => "PostgreSQL non permette di spostare le colonne: l'ordine resta quello di creazione",
-            DriverKind::SqlServer => "SQL Server non permette di spostare le colonne con ALTER TABLE",
+            DriverKind::Postgres => t!("PostgreSQL non permette di spostare le colonne: l'ordine resta quello di creazione"),
+            DriverKind::SqlServer => t!("SQL Server non permette di spostare le colonne con ALTER TABLE"),
             _ => "",
         }
     }
@@ -458,50 +458,50 @@ pub fn create_table_plan(d: &Dialect, t: &TableDef) -> DdlPlan {
 
 fn mysql_note(d: &Dialect, p: &mut DdlPlan) {
     if d.kind == DriverKind::MySql && p.stmts.len() > 1 {
-        p.notes.push("MySQL/MariaDB conferma ogni istruzione di struttura da sola: se una fallisce, quelle prima restano applicate.".into());
+        p.notes.push(t!("MySQL/MariaDB conferma ogni istruzione di struttura da sola: se una fallisce, quelle prima restano applicate.").into());
     }
 }
 
 /// Things that can't work, whatever the database says.
 fn validate(d: &Dialect, t: &TableDef, p: &mut DdlPlan) {
     if t.name.trim().is_empty() {
-        p.errors.push("La tabella non ha un nome.".into());
+        p.errors.push(t!("La tabella non ha un nome.").into());
     }
     if t.columns.is_empty() {
-        p.errors.push("La tabella non ha colonne.".into());
+        p.errors.push(t!("La tabella non ha colonne.").into());
     }
     let mut seen = std::collections::HashSet::new();
     for c in &t.columns {
         if c.name.trim().is_empty() {
-            p.errors.push("C'è una colonna senza nome.".into());
+            p.errors.push(t!("C'è una colonna senza nome.").into());
         } else if !seen.insert(c.name.to_lowercase()) {
-            p.errors.push(format!("La colonna «{}» compare due volte.", c.name));
+            p.errors.push(tf!("La colonna «{colonna}» compare due volte.", colonna = c.name));
         }
         if c.auto_inc && !is_integer_type(&c.data_type) {
-            p.errors.push(format!("L'autoincremento richiede un tipo intero (colonna «{}»).", c.name));
+            p.errors.push(tf!("L'autoincremento richiede un tipo intero (colonna «{colonna}»).", colonna = c.name));
         }
         if !type_is_safe(d.kind, &c.data_type) {
-            p.errors.push(format!("Il tipo della colonna «{}» non è valido: non può contenere ; né commenti, e le parentesi devono essere bilanciate.", c.name));
+            p.errors.push(tf!("Il tipo della colonna «{colonna}» non è valido: non può contenere ; né commenti, e le parentesi devono essere bilanciate.", colonna = c.name));
         }
     }
     let autos: Vec<&ColumnDef> = t.columns.iter().filter(|c| c.auto_inc).collect();
     if autos.len() > 1 && matches!(d.kind, DriverKind::MySql | DriverKind::SqlServer | DriverKind::Sqlite) {
-        p.errors.push("Questo database ammette una sola colonna con autoincremento.".into());
+        p.errors.push(t!("Questo database ammette una sola colonna con autoincremento.").into());
     }
     if d.kind == DriverKind::Sqlite && autos.len() == 1 && (!autos[0].pk || t.columns.iter().filter(|c| c.pk).count() > 1) {
-        p.errors.push("In SQLite l'autoincremento è possibile solo sulla chiave primaria fatta da una sola colonna INTEGER.".into());
+        p.errors.push(t!("In SQLite l'autoincremento è possibile solo sulla chiave primaria fatta da una sola colonna INTEGER.").into());
     }
     if d.kind == DriverKind::MySql && autos.len() == 1 && !autos[0].pk && !t.indexes.iter().any(|i| i.columns.first() == Some(&autos[0].name)) {
-        p.errors.push(format!("In MySQL la colonna con AUTO_INCREMENT («{}») deve essere chiave primaria o avere un indice.", autos[0].name));
+        p.errors.push(tf!("In MySQL la colonna con AUTO_INCREMENT («{colonna}») deve essere chiave primaria o avere un indice.", colonna = autos[0].name));
     }
     for i in &t.indexes {
         if i.name.trim().is_empty() || i.columns.is_empty() {
-            p.errors.push("Ogni indice ha bisogno di un nome e di almeno una colonna.".into());
+            p.errors.push(t!("Ogni indice ha bisogno di un nome e di almeno una colonna.").into());
         }
     }
     for f in &t.fks {
         if f.columns.is_empty() || f.ref_table.trim().is_empty() || f.columns.len() != f.ref_columns.len() {
-            p.errors.push(format!("La chiave esterna «{}» deve avere le colonne, la tabella di riferimento e lo stesso numero di colonne di riferimento.", f.name));
+            p.errors.push(tf!("La chiave esterna «{nome}» deve avere le colonne, la tabella di riferimento e lo stesso numero di colonne di riferimento.", nome = f.name));
         }
     }
 }
@@ -575,16 +575,16 @@ fn column_warnings(old: &ColumnDef, new: &ColumnDef, out: &mut Vec<String>) {
         let (ob, ol) = type_len(&old.data_type);
         let (nb, nl) = type_len(&new.data_type);
         if ob == nb && matches!((ol, nl), (Some(a), Some(b)) if b < a) {
-            out.push(format!("La colonna «{}» passa da {} a {}: i valori più lunghi possono essere troncati o far fallire l'operazione.", new.name, old.data_type, new.data_type));
+            out.push(tf!("La colonna «{colonna}» passa da {vecchio} a {nuovo}: i valori più lunghi possono essere troncati o far fallire l'operazione.", colonna = new.name, vecchio = old.data_type, nuovo = new.data_type));
         } else {
-            out.push(format!("Cambio di tipo di «{}» ({} → {}): i valori che non si possono convertire fanno fallire l'operazione o vengono persi.", new.name, old.data_type, new.data_type));
+            out.push(tf!("Cambio di tipo di «{colonna}» ({vecchio} → {nuovo}): i valori che non si possono convertire fanno fallire l'operazione o vengono persi.", colonna = new.name, vecchio = old.data_type, nuovo = new.data_type));
         }
     }
     if new.not_null && !old.not_null && !new.pk {
         if new.default.trim().is_empty() {
-            out.push(format!("«{}» diventa obbligatoria (NOT NULL): se contiene valori nulli l'operazione fallisce. Indica un valore predefinito: le righe vuote lo riceveranno.", new.name));
+            out.push(tf!("«{colonna}» diventa obbligatoria (NOT NULL): se contiene valori nulli l'operazione fallisce. Indica un valore predefinito: le righe vuote lo riceveranno.", colonna = new.name));
         } else {
-            out.push(format!("«{}» diventa obbligatoria (NOT NULL): le righe con valore nullo ricevono il valore predefinito {}.", new.name, new.default.trim()));
+            out.push(tf!("«{colonna}» diventa obbligatoria (NOT NULL): le righe con valore nullo ricevono il valore predefinito {valore}.", colonna = new.name, valore = new.default.trim()));
         }
     }
 }
@@ -660,14 +660,14 @@ fn server_alter(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
     }
     if pk_changed && !old_pk.is_empty() && k != DriverKind::MySql {
         if old.pk_name.is_empty() {
-            p.errors.push("Non trovo il nome del vincolo di chiave primaria da sostituire.".into());
+            p.errors.push(t!("Non trovo il nome del vincolo di chiave primaria da sostituire.").into());
         } else {
             p.stmts.push(alter(format!("DROP CONSTRAINT {}", q(k, &old.pk_name))));
         }
     }
     if k != DriverKind::MySql {
         for c in &gone {
-            p.warnings.push(format!("La colonna «{}» viene eliminata con tutti i suoi dati.", c.name));
+            p.warnings.push(tf!("La colonna «{colonna}» viene eliminata con tutti i suoi dati.", colonna = c.name));
             if k == DriverKind::SqlServer {
                 p.stmts.push(mssql_drop_default(d, old, &c.name));
             }
@@ -725,7 +725,7 @@ fn server_alter(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
             } else {
                 // SQL Server
                 if c.auto_inc != o.auto_inc {
-                    p.errors.push(format!("SQL Server non permette di aggiungere o togliere IDENTITY a una colonna esistente («{}»): crea una nuova colonna.", c.name));
+                    p.errors.push(tf!("SQL Server non permette di aggiungere o togliere IDENTITY a una colonna esistente («{colonna}»): crea una nuova colonna.", colonna = c.name));
                 }
                 if !same_type(&o.data_type, &c.data_type) || c.not_null != o.not_null {
                     if fills_nulls(o, c) {
@@ -746,7 +746,7 @@ fn server_alter(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
         }
         for c in new.columns.iter().filter(|c| c.orig.is_none()) {
             if c.not_null && c.default.trim().is_empty() && !c.auto_inc {
-                p.warnings.push(format!("La nuova colonna «{}» è obbligatoria senza valore predefinito: se la tabella ha già righe l'aggiunta fallisce.", c.name));
+                p.warnings.push(tf!("La nuova colonna «{colonna}» è obbligatoria senza valore predefinito: se la tabella ha già righe l'aggiunta fallisce.", colonna = c.name));
             }
             let def = column_sql(d, new, c);
             p.stmts.push(match k {
@@ -816,7 +816,7 @@ fn mysql_columns(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
     let new_pk_by_orig: Vec<String> = new.columns.iter().filter(|c| c.pk).map(|c| c.orig.clone().unwrap_or_default()).collect();
     let pk_changed = old_pk != new_pk_by_orig;
     for c in dropped(old, new) {
-        p.warnings.push(format!("La colonna «{}» viene eliminata con tutti i suoi dati.", c.name));
+        p.warnings.push(tf!("La colonna «{colonna}» viene eliminata con tutti i suoi dati.", colonna = c.name));
         clauses.push(format!("DROP COLUMN {}", q(k, &c.name)));
     }
     let mut prev: Option<String> = None;
@@ -828,7 +828,7 @@ fn mysql_columns(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
         match kept(old, c) {
             None => {
                 if c.not_null && c.default.trim().is_empty() && !c.auto_inc {
-                    p.warnings.push(format!("La nuova colonna «{}» è obbligatoria senza valore predefinito: le righe esistenti ricevono il valore vuoto del tipo.", c.name));
+                    p.warnings.push(tf!("La nuova colonna «{colonna}» è obbligatoria senza valore predefinito: le righe esistenti ricevono il valore vuoto del tipo.", colonna = c.name));
                 }
                 clauses.push(format!("ADD COLUMN {}{place}", column_sql(d, new, c)));
             }
@@ -865,7 +865,7 @@ fn sqlite_alter(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) {
     let k = d.kind;
     let gone = dropped(old, new);
     for c in &gone {
-        p.warnings.push(format!("La colonna «{}» viene eliminata con tutti i suoi dati.", c.name));
+        p.warnings.push(tf!("La colonna «{colonna}» viene eliminata con tutti i suoi dati.", colonna = c.name));
     }
     let mut simple = !order_changed(old, new) && old.fks == new.fks && new.name == old.name;
     let mut stmts: Vec<String> = Vec::new();
@@ -932,9 +932,9 @@ fn sqlite_rebuild(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) 
     p.rebuild = true;
     p.transactional = true;
     let target = if new.name.is_empty() { old.name.clone() } else { new.name.clone() };
-    p.notes.push(format!(
-        "SQLite non può fare queste modifiche con ALTER TABLE: la tabella «{}» verrà ricostruita (nuova tabella, copia dei dati, eliminazione della vecchia, cambio di nome), tutto in una transazione.",
-        old.name
+    p.notes.push(tf!(
+        "SQLite non può fare queste modifiche con ALTER TABLE: la tabella «{nome}» verrà ricostruita (nuova tabella, copia dei dati, eliminazione della vecchia, cambio di nome), tutto in una transazione.",
+        nome = old.name,
     ));
     let tmp = format!("_dbnova_nuova_{target}");
     p.pre.push("PRAGMA foreign_keys = OFF".into());
@@ -956,7 +956,7 @@ fn sqlite_rebuild(d: &Dialect, old: &TableDef, new: &TableDef, p: &mut DdlPlan) 
         st.push(index_sql(d, &renamed, i));
     }
     if !old.triggers.is_empty() {
-        p.notes.push("I trigger della tabella vengono ricreati dopo la ricostruzione.".into());
+        p.notes.push(t!("I trigger della tabella vengono ricreati dopo la ricostruzione.").into());
         st.extend(old.triggers.iter().cloned());
     }
     p.stmts = st;
@@ -978,15 +978,15 @@ pub fn rename_table_stmts(d: &Dialect, t: &TableDef, new_name: &str) -> Vec<Stri
 pub fn rename_table(d: &Dialect, t: &TableDef, new_name: &str) -> DdlPlan {
     let mut p = DdlPlan::simple(d.kind, rename_table_stmts(d, t, new_name));
     if new_name.trim().is_empty() {
-        p.errors.push("Scrivi il nuovo nome.".into());
+        p.errors.push(t!("Scrivi il nuovo nome.").into());
     }
-    p.notes.push("Viste, procedure e query salvate che usano il vecchio nome smettono di funzionare.".into());
+    p.notes.push(t!("Viste, procedure e query salvate che usano il vecchio nome smettono di funzionare.").into());
     p
 }
 
 pub fn drop_table(d: &Dialect, t: &TableDef) -> DdlPlan {
     let mut p = DdlPlan::simple(d.kind, vec![format!("DROP TABLE {}", qualified(d, t, &t.name))]);
-    p.warnings.push(format!("La tabella «{}» viene eliminata con tutti i suoi dati, indici e vincoli.", t.name));
+    p.warnings.push(tf!("La tabella «{nome}» viene eliminata con tutti i suoi dati, indici e vincoli.", nome = t.name));
     p
 }
 
@@ -997,9 +997,9 @@ pub fn truncate_table(d: &Dialect, t: &TableDef) -> DdlPlan {
         _ => format!("TRUNCATE TABLE {}", qualified(d, t, &t.name)),
     };
     let mut p = DdlPlan::simple(d.kind, vec![s]);
-    p.warnings.push(format!("Tutte le righe di «{}» vengono eliminate.", t.name));
+    p.warnings.push(tf!("Tutte le righe di «{nome}» vengono eliminate.", nome = t.name));
     if d.kind == DriverKind::SqlServer {
-        p.notes.push("SQL Server non svuota con TRUNCATE una tabella a cui puntano chiavi esterne.".into());
+        p.notes.push(t!("SQL Server non svuota con TRUNCATE una tabella a cui puntano chiavi esterne.").into());
     }
     p
 }
@@ -1028,10 +1028,10 @@ pub fn duplicate_table(d: &Dialect, t: &TableDef, new_name: &str, with_data: boo
         }
     }
     if !t.fks.is_empty() {
-        p.notes.push("Le chiavi esterne non vengono copiate: aggiungile dall'editor della nuova tabella se servono.".into());
+        p.notes.push(t!("Le chiavi esterne non vengono copiate: aggiungile dall'editor della nuova tabella se servono.").into());
     }
     if new_name.trim().is_empty() {
-        p.errors.push("Scrivi il nome della nuova tabella.".into());
+        p.errors.push(t!("Scrivi il nome della nuova tabella.").into());
     }
     p
 }
@@ -1051,10 +1051,10 @@ pub fn create_view(d: &Dialect, container: &str, name: &str, select: &str) -> Dd
     let body = select.trim().trim_end_matches(';').trim();
     let mut p = DdlPlan::simple(d.kind, vec![format!("CREATE VIEW {} AS\n{body}", qualified(d, &t, name))]);
     if name.trim().is_empty() {
-        p.errors.push("Scrivi il nome della vista.".into());
+        p.errors.push(t!("Scrivi il nome della vista.").into());
     }
     if body.is_empty() {
-        p.errors.push("Scrivi la query (SELECT …) della vista.".into());
+        p.errors.push(t!("Scrivi la query (SELECT …) della vista.").into());
     }
     p
 }
@@ -1074,14 +1074,14 @@ pub fn replace_view_sql(d: &Dialect, container: &str, name: &str, select: &str) 
 pub fn drop_view(d: &Dialect, container: &str, name: &str) -> DdlPlan {
     let t = holder(d, container, name);
     let mut p = DdlPlan::simple(d.kind, vec![format!("DROP VIEW {}", qualified(d, &t, name))]);
-    p.warnings.push(format!("La vista «{name}» viene eliminata (i dati delle tabelle restano)."));
+    p.warnings.push(tf!("La vista «{nome}» viene eliminata (i dati delle tabelle restano).", nome = name));
     p
 }
 
 pub fn create_schema(d: &Dialect, name: &str) -> DdlPlan {
     let mut p = DdlPlan::simple(d.kind, vec![format!("CREATE SCHEMA {}", q(d.kind, name))]);
     if name.trim().is_empty() {
-        p.errors.push("Scrivi il nome dello schema.".into());
+        p.errors.push(t!("Scrivi il nome dello schema.").into());
     }
     p
 }
@@ -1089,13 +1089,13 @@ pub fn create_schema(d: &Dialect, name: &str) -> DdlPlan {
 pub fn drop_schema(d: &Dialect, name: &str) -> DdlPlan {
     // without CASCADE a schema that still holds objects is refused by the database
     let mut p = DdlPlan::simple(d.kind, vec![format!("DROP SCHEMA {}", q(d.kind, name))]);
-    p.warnings.push(format!("Lo schema «{name}» viene eliminato. Se contiene ancora tabelle o viste il database rifiuta l'operazione."));
+    p.warnings.push(tf!("Lo schema «{nome}» viene eliminato. Se contiene ancora tabelle o viste il database rifiuta l'operazione.", nome = name));
     p
 }
 
 pub fn drop_database(d: &Dialect, name: &str) -> DdlPlan {
     let mut p = DdlPlan { stmts: vec![format!("DROP DATABASE {}", q(d.kind, name))], transactional: false, admin: true, ..Default::default() };
-    p.warnings.push(format!("Il database «{name}» viene eliminato con tutte le tabelle e i dati."));
+    p.warnings.push(tf!("Il database «{nome}» viene eliminato con tutte le tabelle e i dati.", nome = name));
     p
 }
 
@@ -1112,8 +1112,9 @@ fn mongo(db: &str, cmds: Vec<String>) -> DdlPlan {
     stmts.extend(cmds);
     let mut p = DdlPlan { stmts, transactional: false, database: Some(db.to_string()), ..Default::default() };
     if !mongo_db_name_reads_back(db) {
-        p.errors.push(format!(
-            "Il nome del database «{db}» contiene caratteri (spazi, punto e virgola…) che i comandi non rileggono uguali: per sicurezza questa operazione non si fa da Dbnova."
+        p.errors.push(tf!(
+            "Il nome del database «{nome}» contiene caratteri (spazi, punto e virgola…) che i comandi non rileggono uguali: per sicurezza questa operazione non si fa da Dbnova.",
+            nome = db,
         ));
     }
     p
@@ -1128,10 +1129,10 @@ pub fn mongo_db_name_reads_back(db: &str) -> bool {
 pub fn mongo_create_collection(db: &str, name: &str) -> DdlPlan {
     let mut p = mongo(db, vec![format!("db.createCollection({})", js(name))]);
     if name.trim().is_empty() {
-        p.errors.push("Scrivi il nome della raccolta.".into());
+        p.errors.push(t!("Scrivi il nome della raccolta.").into());
     }
     if db.trim().is_empty() || db.contains([' ', '.', '/', '\\', '"', '$']) {
-        p.errors.push("Il nome del database non può essere vuoto né contenere spazi, punti, barre, virgolette o $.".into());
+        p.errors.push(t!("Il nome del database non può essere vuoto né contenere spazi, punti, barre, virgolette o $.").into());
     }
     p
 }
@@ -1139,7 +1140,7 @@ pub fn mongo_create_collection(db: &str, name: &str) -> DdlPlan {
 pub fn mongo_rename_collection(db: &str, name: &str, new_name: &str) -> DdlPlan {
     let mut p = mongo(db, vec![format!("db.getCollection({}).renameCollection({})", js(name), js(new_name))]);
     if new_name.trim().is_empty() {
-        p.errors.push("Scrivi il nuovo nome.".into());
+        p.errors.push(t!("Scrivi il nuovo nome.").into());
     }
     p
 }
@@ -1151,28 +1152,28 @@ pub fn mongo_duplicate_collection(db: &str, name: &str, new_name: &str, with_doc
         format!("db.createCollection({})", js(new_name))
     };
     let mut p = mongo(db, vec![cmd]);
-    p.notes.push("Gli indici (tranne _id) non vengono copiati: aggiungili dalla nuova raccolta se servono.".into());
+    p.notes.push(t!("Gli indici (tranne _id) non vengono copiati: aggiungili dalla nuova raccolta se servono.").into());
     if new_name.trim().is_empty() {
-        p.errors.push("Scrivi il nome della nuova raccolta.".into());
+        p.errors.push(t!("Scrivi il nome della nuova raccolta.").into());
     }
     p
 }
 
 pub fn mongo_empty_collection(db: &str, name: &str) -> DdlPlan {
     let mut p = mongo(db, vec![format!("db.getCollection({}).deleteMany({{}})", js(name))]);
-    p.warnings.push(format!("Tutti i documenti di «{name}» vengono eliminati (gli indici restano)."));
+    p.warnings.push(tf!("Tutti i documenti di «{nome}» vengono eliminati (gli indici restano).", nome = name));
     p
 }
 
 pub fn mongo_drop_collection(db: &str, name: &str) -> DdlPlan {
     let mut p = mongo(db, vec![format!("db.getCollection({}).drop()", js(name))]);
-    p.warnings.push(format!("La raccolta «{name}» viene eliminata con tutti i documenti e gli indici."));
+    p.warnings.push(tf!("La raccolta «{nome}» viene eliminata con tutti i documenti e gli indici.", nome = name));
     p
 }
 
 pub fn mongo_drop_database(db: &str) -> DdlPlan {
     let mut p = mongo(db, vec!["db.dropDatabase()".into()]);
-    p.warnings.push(format!("Il database «{db}» viene eliminato con tutte le raccolte."));
+    p.warnings.push(tf!("Il database «{nome}» viene eliminato con tutte le raccolte.", nome = db));
     p
 }
 
@@ -1204,13 +1205,13 @@ pub fn mongo_create_index(db: &str, coll: &str, ix: &MongoIndex) -> DdlPlan {
     }
     let mut p = mongo(db, vec![format!("db.getCollection({}).createIndex({{ {keys} }}, {{ {} }})", js(coll), opts.join(", "))]);
     if ix.fields.is_empty() || ix.fields.iter().any(|f| f.0.trim().is_empty()) {
-        p.errors.push("Indica almeno un campo (con nome).".into());
+        p.errors.push(t!("Indica almeno un campo (con nome).").into());
     }
     if ix.ttl_secs.is_some() && ix.fields.len() != 1 {
-        p.errors.push("Un indice TTL deve avere un solo campo (una data).".into());
+        p.errors.push(t!("Un indice TTL deve avere un solo campo (una data).").into());
     }
     if ix.unique {
-        p.notes.push("Se la raccolta ha già valori ripetuti in questi campi, la creazione fallisce.".into());
+        p.notes.push(t!("Se la raccolta ha già valori ripetuti in questi campi, la creazione fallisce.").into());
     }
     p
 }
@@ -1218,7 +1219,7 @@ pub fn mongo_create_index(db: &str, coll: &str, ix: &MongoIndex) -> DdlPlan {
 pub fn mongo_drop_index(db: &str, coll: &str, name: &str) -> DdlPlan {
     let mut p = mongo(db, vec![format!("db.getCollection({}).dropIndex({})", js(coll), js(name))]);
     if name == "_id_" {
-        p.errors.push("L'indice _id non si può eliminare.".into());
+        p.errors.push(t!("L'indice _id non si può eliminare.").into());
     }
     p
 }

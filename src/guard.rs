@@ -129,43 +129,44 @@ pub fn classify(stmt: &str) -> (Risk, String) {
     let Some(first) = ws.first().map(|w| w.w.clone()) else { return (Risk::Read, String::new()) };
     let top = |name: &str| ws.iter().skip(1).any(|w| w.depth <= ws[0].depth && w.w == name);
     let any = |name: &str| ws.iter().any(|w| w.w == name);
-    let write = |what: &str| (Risk::Write, format!("{what}: modifica i dati o la struttura"));
+    let write = |word: &str| (Risk::Write, tf!("{istruzione}: modifica i dati o la struttura", istruzione = word));
+    let read = || (Risk::Read, String::new());
     match first.as_str() {
         "UPDATE" | "DELETE" => {
             if top("WHERE") {
                 write(&first)
             } else {
-                let what = if first == "UPDATE" { "cambia tutte le righe della tabella" } else { "elimina tutte le righe della tabella" };
-                (Risk::NoWhere, format!("{first} senza WHERE: {what}"))
+                let why = if first == "UPDATE" { t!("UPDATE senza WHERE: cambia tutte le righe della tabella") } else { t!("DELETE senza WHERE: elimina tutte le righe della tabella") };
+                (Risk::NoWhere, why.into())
             }
         }
-        "DROP" => (Risk::Destroy, "DROP: elimina l'oggetto e tutti i suoi dati".into()),
-        "TRUNCATE" => (Risk::Destroy, "TRUNCATE: svuota la tabella".into()),
+        "DROP" => (Risk::Destroy, t!("DROP: elimina l'oggetto e tutti i suoi dati").into()),
+        "TRUNCATE" => (Risk::Destroy, t!("TRUNCATE: svuota la tabella").into()),
         "WITH" => {
             // a CTE that writes: WITH x AS (DELETE … RETURNING …) SELECT …, or WITH … UPDATE …
             let writes = ws.iter().enumerate().any(|(i, w)| {
                 matches!(w.w.as_str(), "DELETE" | "INSERT" | "MERGE") || (w.w == "UPDATE" && (i == 0 || ws[i - 1].w != "FOR" && ws[i - 1].w != "KEY"))
             });
-            if writes { write("WITH con INSERT, UPDATE o DELETE") } else { (Risk::Read, String::new()) }
+            if writes { (Risk::Write, t!("WITH con INSERT, UPDATE o DELETE: modifica i dati o la struttura").into()) } else { read() }
         }
         "SELECT" => {
             // SELECT … INTO new_table (SQL Server, PostgreSQL), SELECT … INTO OUTFILE (MySQL)
-            if ws.iter().any(|w| w.w == "INTO" && w.depth <= ws[0].depth) { write("SELECT … INTO") } else { (Risk::Read, String::new()) }
+            if ws.iter().any(|w| w.w == "INTO" && w.depth <= ws[0].depth) { write("SELECT … INTO") } else { read() }
         }
         "EXPLAIN" => {
             // EXPLAIN ANALYZE really runs the statement
             if any("ANALYZE") && ws.iter().any(|w| matches!(w.w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE")) {
-                write("EXPLAIN ANALYZE di una modifica")
+                (Risk::Write, t!("EXPLAIN ANALYZE di una modifica: modifica i dati o la struttura").into())
             } else {
-                (Risk::Read, String::new())
+                read()
             }
         }
         // PRAGMA name = value changes the database file
         "PRAGMA" => {
-            if any("=") { write("PRAGMA con assegnazione") } else { (Risk::Read, String::new()) }
+            if any("=") { (Risk::Write, t!("PRAGMA con assegnazione: modifica i dati o la struttura").into()) } else { read() }
         }
-        "CALL" | "EXEC" | "EXECUTE" | "DO" => write("Chiamata a una procedura"),
-        w if READS.contains(&w) => (Risk::Read, String::new()),
+        "CALL" | "EXEC" | "EXECUTE" | "DO" => (Risk::Write, t!("Chiamata a una procedura: modifica i dati o la struttura").into()),
+        w if READS.contains(&w) => read(),
         // INSERT, MERGE, REPLACE, UPSERT, CREATE, ALTER, GRANT, REVOKE, COPY, RENAME, COMMENT,
         // LOAD, VACUUM, REINDEX… and anything not recognised
         w => write(w),
@@ -209,29 +210,29 @@ pub fn classify_mongo(stmt: &str) -> (Risk, String) {
         ShellCmd::Coll { name, calls } => {
             let (m, args) = (&calls[0].0, &calls[0].1);
             match m.as_str() {
-                "drop" => (Risk::Destroy, format!("drop: elimina la raccolta {name} e tutti i suoi documenti")),
-                "deleteMany" | "remove" if empty_filter(args.first()) => (Risk::NoWhere, format!("{m} senza filtro: elimina tutti i documenti di {name}")),
-                "updateMany" if empty_filter(args.first()) => (Risk::NoWhere, format!("updateMany senza filtro: cambia tutti i documenti di {name}")),
+                "drop" => (Risk::Destroy, tf!("drop: elimina la raccolta {nome} e tutti i suoi documenti", nome = name)),
+                "deleteMany" | "remove" if empty_filter(args.first()) => (Risk::NoWhere, tf!("{metodo} senza filtro: elimina tutti i documenti di {nome}", metodo = m, nome = name)),
+                "updateMany" if empty_filter(args.first()) => (Risk::NoWhere, tf!("{metodo} senza filtro: cambia tutti i documenti di {nome}", metodo = m, nome = name)),
                 "update" if empty_filter(args.first()) && args.get(2).and_then(|o| o.get("multi")).and_then(|v| v.as_bool()) == Some(true) => {
-                    (Risk::NoWhere, format!("update senza filtro: cambia tutti i documenti di {name}"))
+                    (Risk::NoWhere, tf!("{metodo} senza filtro: cambia tutti i documenti di {nome}", metodo = m, nome = name))
                 }
                 "aggregate" => {
                     let text = args.first().map(|a| a.to_string()).unwrap_or_default();
                     if text.contains("\"$out\"") || text.contains("\"$merge\"") {
-                        (Risk::Write, "aggregate con $out o $merge: scrive una raccolta".into())
+                        (Risk::Write, t!("aggregate con $out o $merge: scrive una raccolta").into())
                     } else {
                         (Risk::Read, String::new())
                     }
                 }
-                m if MONGO_WRITES.contains(&m) => (Risk::Write, format!("{m}: modifica i documenti")),
+                m if MONGO_WRITES.contains(&m) => (Risk::Write, tf!("{metodo}: modifica i documenti", metodo = m)),
                 _ => (Risk::Read, String::new()),
             }
         }
         ShellCmd::RunCommand { cmd, .. } => {
             let first = cmd.as_object().and_then(|o| o.keys().next().cloned()).unwrap_or_default();
             match first.as_str() {
-                "drop" | "dropDatabase" => (Risk::Destroy, format!("{first}: elimina tutti i dati")),
-                f if MONGO_WRITE_COMMANDS.contains(&f) => (Risk::Write, format!("comando {f}: modifica il database")),
+                "drop" | "dropDatabase" => (Risk::Destroy, tf!("{comando}: elimina tutti i dati", comando = first)),
+                f if MONGO_WRITE_COMMANDS.contains(&f) => (Risk::Write, tf!("comando {comando}: modifica il database", comando = f)),
                 _ => (Risk::Read, String::new()),
             }
         }
@@ -294,6 +295,27 @@ mod tests {
         // a SELECT … FOR UPDATE only locks; a function call inside a SELECT reads
         assert_eq!(risk("WITH x AS (SELECT 1) SELECT * FROM t FOR UPDATE"), Risk::Read);
         assert_eq!(risk("SELECT (SELECT max(a) FROM t) AS m"), Risk::Read);
+    }
+
+    /// What is blocked or asked first never depends on the language, only its words do.
+    #[test]
+    fn same_risks_in_every_language() {
+        use crate::i18n::{with_lang, Lang};
+        let sql = "UPDATE t SET a = 1; DELETE FROM t; DROP TABLE t; TRUNCATE TABLE t; INSERT INTO t VALUES (1); WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d; \
+                   EXPLAIN ANALYZE DELETE FROM t; PRAGMA user_version = 3; CALL p(1); SELECT * INTO u FROM t; SELECT 1";
+        let mongo = "db.t.drop()\ndb.t.deleteMany({})\ndb.t.updateMany({}, {$set: {a: 1}})\ndb.t.insertOne({a: 1})\ndb.runCommand({dropDatabase: 1})\ndb.runCommand({create: 'x'})\ndb.t.aggregate([{$out: 'x'}])\ndb.t.find({})";
+        for all in [|s: &str| analyze_sql(s), |s: &str| analyze_mongo(s)] {
+            for text in [sql, mongo] {
+                let (it, en) = (with_lang(Lang::It, || all(text)), with_lang(Lang::En, || all(text)));
+                assert_eq!(it.len(), en.len());
+                for (a, b) in it.iter().zip(&en) {
+                    assert_eq!((&a.text, a.risk), (&b.text, b.risk));
+                    assert_eq!(a.why.is_empty(), !a.risk.writes(), "{}", a.text);
+                    assert!(a.why.is_empty() || a.why != b.why, "not translated: {}", a.why);
+                }
+            }
+        }
+        assert_eq!(with_lang(Lang::En, || classify("DELETE FROM t")), (Risk::NoWhere, "DELETE without WHERE: deletes all the rows of the table".into()));
     }
 
     #[test]
