@@ -10,6 +10,9 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Miglioramenti
+- Snippet: il punto in cui finisce il cursore si può scrivere sia `${cursore}` sia `${cursor}`.
+
 ### Correzioni
 - Quando c'è una cosa sola i testi sono al singolare: "1 riga", "1 modifica in sospeso", "Fatto: 1
   istruzione eseguita", "Importa 1 riga", "1 connessione" e così via. I riepiloghi con più numeri

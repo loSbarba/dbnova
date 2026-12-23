@@ -1,6 +1,6 @@
 //! Snippet: frammenti di SQL (o comandi MongoDB) con nome, abbreviazione, descrizione, testo e
 //! ambito. Scritti nell'editor con abbreviazione + Tab o scelti dai suggerimenti; i segnaposto
-//! `${nome}` si percorrono con Tab, `${cursore}` è dove finisce il cursore.
+//! `${nome}` si percorrono con Tab, `${cursore}` (o `${cursor}`) è dove finisce il cursore.
 //!
 //! Stanno in `snippets.json`, accanto a connections.json (che non cambia): un file che manca
 //! dà i predefiniti, uno illeggibile viene messo da parte e non sovrascritto in silenzio.
@@ -79,7 +79,7 @@ fn snip(name: &str, abbrev: &str, description: &str, scope: &str, text: &str) ->
 
 /// The snippets of a new installation (they can be changed or deleted like the others), in the
 /// language on screen: once in `snippets.json` they are the user's and keep their language.
-/// `${cursore}` is part of how snippets are written: the same in every language.
+/// The English ones end with `${cursor}`, the Italian ones with `${cursore}` (see `CURSOR`).
 pub fn defaults() -> Vec<Snippet> {
     defaults_in(crate::i18n::lang())
 }
@@ -114,7 +114,16 @@ fn defaults_in(l: Lang) -> Vec<Snippet> {
 
 /// The same snippet as one of the predefined ones, in any language (not exported unless changed).
 pub fn is_default(s: &Snippet) -> bool {
-    [Lang::It, Lang::En].into_iter().flat_map(defaults_in).any(|d| d.abbrev == s.abbrev && d.scope == s.scope && d.text == s.text && d.name == s.name)
+    [Lang::It, Lang::En].into_iter().flat_map(defaults_in).any(|d| d.abbrev == s.abbrev && d.scope == s.scope && same_text(&d.text, &s.text) && d.name == s.name)
+}
+
+/// The placeholder for where the cursor ends, in Italian and in English: both always work.
+const CURSOR: [&str; 2] = ["cursore", "cursor"];
+
+/// The same text, however the cursor is written.
+fn same_text(a: &str, b: &str) -> bool {
+    let one = |t: &str| t.replace("${cursor}", "${cursore}");
+    a == b || one(a) == one(b)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -204,7 +213,7 @@ impl Library {
 
     /// A snippet that does the same is already there.
     fn has(&self, s: &Snippet) -> bool {
-        self.snippets.iter().any(|x| x.abbrev.eq_ignore_ascii_case(&s.abbrev) && x.scope == s.scope && x.text == s.text)
+        self.snippets.iter().any(|x| x.abbrev.eq_ignore_ascii_case(&s.abbrev) && x.scope == s.scope && same_text(&x.text, &s.text))
     }
 
     pub fn get(&self, id: u64) -> Option<&Snippet> {
@@ -298,7 +307,7 @@ impl Library {
 // --------------------------------------------------------------------------------- placeholders
 
 /// A snippet's text ready to insert: `${nome}` becomes "nome" (a stop, selected when reached),
-/// `${cursore}` is where the cursor ends. Positions are characters from the start of `text`.
+/// `${cursore}` or `${cursor}` is where the cursor ends. Positions are characters from the start of `text`.
 #[derive(Debug, PartialEq)]
 pub struct Expansion {
     pub text: String,
@@ -319,7 +328,7 @@ pub fn expand(template: &str, indent: &str) -> Expansion {
             if let Some(close) = c[i + 2..].iter().take(41).position(|&x| x == '}') {
                 let name: String = c[i + 2..i + 2 + close].iter().collect();
                 if !name.is_empty() && name.chars().all(|x| x.is_alphanumeric() || x == '_') {
-                    if name == "cursore" {
+                    if CURSOR.contains(&name.as_str()) {
                         end.get_or_insert(n);
                     } else {
                         let len = name.chars().count();
@@ -463,8 +472,12 @@ mod tests {
     fn defaults_are_known_in_both_languages() {
         let (it, en) = (defaults_in(Lang::It), defaults_in(Lang::En));
         assert_eq!((it[0].name.as_str(), it[0].text.as_str()), ("Seleziona righe", "SELECT *\nFROM ${tabella}${cursore};"));
-        assert_eq!((en[0].name.as_str(), en[0].text.as_str()), ("Select rows", "SELECT *\nFROM ${table}${cursore};"));
+        assert_eq!((en[0].name.as_str(), en[0].text.as_str()), ("Select rows", "SELECT *\nFROM ${table}${cursor};"));
+        assert!(it.iter().all(|s| s.text.contains("${cursore}")) && en.iter().all(|s| s.text.contains("${cursor}")));
         assert!(it.iter().chain(&en).all(is_default));
+        // the other way to write the cursor doesn't make it another snippet
+        let other = Snippet { text: en[0].text.replace("${cursor}", "${cursore}"), ..en[0].clone() };
+        assert!(is_default(&other) && Library::with(vec![other]).has(&en[0]));
         assert!(!is_default(&Snippet { text: "SELECT 1".into(), ..en[0].clone() }));
         for (a, b) in it.iter().zip(&en) {
             assert_eq!((&a.abbrev, &a.scope), (&b.abbrev, &b.scope));
@@ -495,6 +508,9 @@ mod tests {
         assert_eq!(e.text, "UPDATE tabella\n  SET colonna = valore\n  WHERE condizione;");
         assert_eq!(e.stops, vec![(7, 14), (21, 28), (31, 37), (46, 56)]);
         assert_eq!(e.end, Some(56));
+        // the cursor in English; both: the first one
+        assert_eq!(expand("SELECT ${column}${cursor};", ""), Expansion { text: "SELECT column;".into(), stops: vec![(7, 13)], end: Some(13) });
+        assert_eq!(expand("a${cursor}b${cursore}", ""), Expansion { text: "ab".into(), stops: vec![], end: Some(1) });
         // the same name twice: one stop; "$" before a placeholder stays; no cursore: the end
         let e = expand("\"$${campo}\" ${campo} ${x", "");
         assert_eq!(e.text, "\"$campo\" campo ${x");

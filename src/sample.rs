@@ -99,15 +99,34 @@ pub fn ensure_sample() -> Result<std::path::PathBuf, String> {
     Ok(path)
 }
 
+/// The connection to it, named in the language on screen (then the name is the user's: it doesn't
+/// change with the language). The file's name is always the same.
 pub fn sample_connection(id: u64) -> Option<ConnectionConfig> {
     let path = ensure_sample().ok()?;
     Some(ConnectionConfig {
         id,
-        name: "Database di esempio (SQLite)".into(),
+        name: t!("Database di esempio (SQLite)").into(),
         driver_id: "sqlite".into(),
         kind: DriverKind::Sqlite,
         file_path: path.to_string_lossy().to_string(),
         sample: true,
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{Lang, with_lang};
+
+    #[test]
+    fn the_name_follows_the_language_and_the_file_does_not() {
+        // the copy in the temporary folder, never the person's own
+        crate::model::TEST_LOOK_ONLY.with(|t| t.set(true));
+        let [it, en] = [Lang::It, Lang::En].map(|l| with_lang(l, || sample_connection(1)).unwrap());
+        crate::model::TEST_LOOK_ONLY.with(|t| t.set(false));
+        assert_eq!((it.name.as_str(), en.name.as_str()), ("Database di esempio (SQLite)", "Sample database (SQLite)"));
+        assert_eq!(it.file_path, en.file_path);
+        assert!(it.file_path.ends_with("database-esempio.sqlite") && it.sample && en.sample);
+    }
 }
