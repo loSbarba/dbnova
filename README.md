@@ -99,7 +99,7 @@ Dopo la prima installazione Dbnova controlla gli aggiornamenti a ogni avvio (si 
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-Cosa viene firmato, chi approva le firme e quali dati escono dal computer: [Code signing policy](CODE_SIGNING.md). La richiesta a SignPath è in corso: finché non è approvata, l'installer per Windows non è firmato.
+Cosa viene firmato, chi approva le firme e quali dati escono dal computer: [Code signing policy](CODE_SIGNING.md). La domanda a SignPath non è ancora stata presentata: per ora l'installer per Windows non è firmato.
 
 ## Sviluppo
 

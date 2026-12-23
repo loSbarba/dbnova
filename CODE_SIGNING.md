@@ -4,7 +4,7 @@
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-> Stato: domanda in corso. Finché non viene approvata, le release non sono ancora firmate.
+> Stato: la domanda a SignPath non è ancora stata presentata e le release non sono firmate. Questa pagina descrive come verranno firmate dopo l'approvazione.
 
 ## Cosa viene firmato
 
@@ -22,7 +22,7 @@ Le librerie di terze parti incluse nel programma non vengono firmate come codice
 | Revisori (reviewers) | [Samuele Sbarbaro (@loSbarba)](https://github.com/loSbarba) |
 | Approvatori (approvers) | [Samuele Sbarbaro (@loSbarba)](https://github.com/loSbarba) |
 
-Tutti gli account usano l'autenticazione a due fattori sia su GitHub sia su SignPath.
+L'account GitHub usa l'autenticazione a due fattori. Su SignPath verrà attivata insieme all'account.
 
 ## Privacy
 
