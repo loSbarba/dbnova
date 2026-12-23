@@ -299,8 +299,8 @@ fn every_text_has_its_english() {
             }
             let simple = |n: &String| !n.is_empty() && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
             // `t!` and `tc!` give the text as it is: their braces are only braces (`{ campo: 1 }`,
-            // a snippet's `${tabella}`)
-            if is_word(&t, from, "t") || is_word(&t, from, "tc") {
+            // a snippet's `${tabella}`, which may be in a `tn!` too)
+            if is_word(&t, from, "t") || is_word(&t, from, "tc") || text.contains("${") {
                 if names(&text.replace("${", "$")).iter().any(simple) {
                     bad("un segnaposto senza valore: serve tf!");
                 }

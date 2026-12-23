@@ -138,10 +138,10 @@ impl App {
     pub(super) fn history_open(&mut self, ctx: &egui::Context, e: &Entry, run: bool) {
         let conn = self.history_conn(e);
         if conn.is_none() {
-            self.toast(ctx, format!("La connessione «{}» non esiste più: scegli una connessione nell'editor", e.conn_name), false);
+            self.toast(ctx, tf!("La connessione «{nome}» non esiste più: scegli una connessione nell'editor", nome = e.conn_name), false);
         }
         let name = conn.and_then(|c| self.conn(c)).map(|c| c.name.clone()).unwrap_or_default();
-        let title = if name.is_empty() { "Cronologia".to_string() } else { format!("<{name}> Cronologia") };
+        let title = if name.is_empty() { t!("Cronologia").to_string() } else { tf!("<{nome}> Cronologia", nome = name) };
         let mut text = e.text.clone();
         // the database it ran in, when the editor would start elsewhere
         let kind = conn.and_then(|c| self.conn(c)).map(|c| c.kind);
@@ -159,7 +159,7 @@ impl App {
             return;
         }
         if hist::has_hidden_password(&text) {
-            self.toast(ctx, "La password era stata nascosta (***) nella cronologia: scrivila nell'editor prima di eseguire", false);
+            self.toast(ctx, t!("La password era stata nascosta (***) nella cronologia: scrivila nell'editor prima di eseguire"), false);
             return;
         }
         self.run_text(ctx, idx, text, false);
@@ -179,10 +179,10 @@ impl App {
                 return;
             }
             if !self.store.history_enabled {
-                ui.add(egui::Label::new(RichText::new("La cronologia è disattivata: le nuove query non vengono registrate (Finestra > Preferenze).").small().color(p.folder)).wrap());
+                ui.add(egui::Label::new(RichText::new(t!("La cronologia è disattivata: le nuove query non vengono registrate (Finestra > Preferenze).")).small().color(p.folder)).wrap());
                 ui.add_space(4.0);
             }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.hist.search).hint_text("Cerca nel testo delle query").desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.hist.search).hint_text(t!("Cerca nel testo delle query")).desired_width(f32::INFINITY));
             if std::mem::take(&mut self.hist.focus_search) {
                 r.request_focus();
             }
@@ -190,38 +190,38 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 let mut conns: Vec<(u64, String)> = self.store.connections.iter().map(|c| (c.id, c.name.clone())).collect();
                 conns.sort_by_key(|c| c.1.to_lowercase());
-                let label = self.hist.conn.and_then(|id| conns.iter().find(|c| c.0 == id)).map(|c| c.1.clone()).unwrap_or_else(|| "Tutte le connessioni".into());
+                let label = self.hist.conn.and_then(|id| conns.iter().find(|c| c.0 == id)).map(|c| c.1.clone()).unwrap_or_else(|| t!("Tutte le connessioni").into());
                 egui::ComboBox::from_id_salt("hist-conn").selected_text(label).width(150.0).truncate().show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.hist.conn, None, "Tutte le connessioni");
+                    ui.selectable_value(&mut self.hist.conn, None, t!("Tutte le connessioni"));
                     for (id, name) in &conns {
                         ui.selectable_value(&mut self.hist.conn, Some(*id), name);
                     }
                 });
-                let period = hist::PERIODS.get(self.hist.period).map(|x| x.0).unwrap_or("Sempre");
+                let period = hist::PERIODS.get(self.hist.period).map(|x| crate::i18n::tr(x.0)).unwrap_or_default();
                 egui::ComboBox::from_id_salt("hist-period").selected_text(period).width(110.0).show_ui(ui, |ui| {
                     for (i, (label, _)) in hist::PERIODS.iter().enumerate() {
-                        ui.selectable_value(&mut self.hist.period, i, *label);
+                        ui.selectable_value(&mut self.hist.period, i, crate::i18n::tr(label));
                     }
                 });
                 let outcome = match self.hist.outcome {
-                    None => "Tutti gli esiti",
-                    Some(Outcome::Ok) => "Riuscite",
-                    Some(Outcome::Error) => "Con errore",
-                    Some(Outcome::Cancelled) => "Annullate",
+                    None => t!("Tutti gli esiti"),
+                    Some(Outcome::Ok) => t!("Riuscite"),
+                    Some(Outcome::Error) => t!("Con errore"),
+                    Some(Outcome::Cancelled) => t!("Annullate"),
                 };
                 egui::ComboBox::from_id_salt("hist-outcome").selected_text(outcome).width(100.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.hist.outcome, None, "Tutti gli esiti");
-                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Ok), "Riuscite");
-                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Error), "Con errore");
-                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Cancelled), "Annullate");
+                    ui.selectable_value(&mut self.hist.outcome, None, t!("Tutti gli esiti"));
+                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Ok), t!("Riuscite"));
+                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Error), t!("Con errore"));
+                    ui.selectable_value(&mut self.hist.outcome, Some(Outcome::Cancelled), t!("Annullate"));
                 });
             });
             ui.horizontal(|ui| {
                 let n = self.hist.entries.len();
-                let count = if self.hist.total > n { format!("{n} più recenti di {}", self.hist.total) } else if n == 1 { "1 query".into() } else { format!("{n} query") };
+                let count = if self.hist.total > n { tf!("{n} più recenti di {totale}", n = n, totale = self.hist.total) } else if n == 1 { t!("1 query").into() } else { tf!("{n} query", n = n) };
                 ui.label(RichText::new(count).small().color(p.weak));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add_enabled(!self.hist.clear_ask, egui::Button::new("Svuota cronologia").small()).on_hover_text("Elimina tutte le query della cronologia").clicked() {
+                    if ui.add_enabled(!self.hist.clear_ask, egui::Button::new(t!("Svuota cronologia")).small()).on_hover_text(t!("Elimina tutte le query della cronologia")).clicked() {
                         self.hist.clear_ask = true;
                     }
                 });
@@ -229,22 +229,22 @@ impl App {
             if self.hist.clear_ask {
                 egui::Frame::new().fill(p.surface2).stroke(Stroke::new(1.0, p.err)).corner_radius(CornerRadius::same(6)).inner_margin(8).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(RichText::new("Eliminare tutta la cronologia delle query? Non si può annullare.").color(p.text)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t!("Eliminare tutta la cronologia delle query? Non si può annullare.")).color(p.text)).wrap());
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Svuota").color(Color32::WHITE)).fill(p.err)).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(tc!("cronologia", "Svuota")).color(Color32::WHITE)).fill(p.err)).clicked() {
                             self.history.clear();
                             self.hist.clear_ask = false;
                             self.hist.selected = None;
-                            self.toast(&ctx, "Cronologia svuotata", true);
+                            self.toast(&ctx, t!("Cronologia svuotata"), true);
                         }
-                        if ui.button("Annulla").clicked() {
+                        if ui.button(t!("Annulla")).clicked() {
                             self.hist.clear_ask = false;
                         }
                     });
                 });
             }
             if let Some(e) = &self.hist.error {
-                ui.add(egui::Label::new(RichText::new(format!("Ricerca non riuscita: {e}")).color(p.err)).wrap());
+                ui.add(egui::Label::new(RichText::new(tf!("Ricerca non riuscita: {errore}", errore = e)).color(p.err)).wrap());
             }
             ui.add_space(4.0);
             let mut open: Option<(Entry, bool)> = None;
@@ -253,7 +253,7 @@ impl App {
             egui::ScrollArea::vertical().id_salt("hist-list").auto_shrink(false).show(ui, |ui| {
                 if entries.is_empty() && self.hist.waiting.is_none() {
                     let filtered = self.hist.asked.as_ref().is_some_and(|(f, _)| *f != Filter::default());
-                    ui.label(RichText::new(if filtered { "Nessuna query trovata con questi filtri." } else { "Le query eseguite compariranno qui." }).color(p.weak));
+                    ui.label(RichText::new(if filtered { t!("Nessuna query trovata con questi filtri.") } else { t!("Le query eseguite compariranno qui.") }).color(p.weak));
                 }
                 for e in &entries {
                     let selected = self.hist.selected == Some(e.id);
@@ -277,7 +277,7 @@ impl App {
                                 job.append(e.outcome.label(), 0.0, small(col));
                                 let mut info = format!("   {}   {} ms", hist::when(e.at), e.ms);
                                 if let Some(n) = e.rows {
-                                    info.push_str(&if n == 1 { "   1 riga".to_string() } else { format!("   {n} righe") });
+                                    info = format!("{info}   {}", if n == 1 { t!("1 riga").to_string() } else { tf!("{n} righe", n = n) });
                                 }
                                 job.append(&info, 0.0, small(p.weak));
                                 ui.add(egui::Label::new(job).wrap());
@@ -297,16 +297,16 @@ impl App {
                                 if selected {
                                     ui.add_space(4.0);
                                     ui.horizontal_wrapped(|ui| {
-                                        if ui.small_button("Apri").on_hover_text("Apre la query in un nuovo editor con la sua connessione").clicked() {
+                                        if ui.small_button(t!("Apri")).on_hover_text(t!("Apre la query in un nuovo editor con la sua connessione")).clicked() {
                                             open = Some((e.clone(), false));
                                         }
-                                        if ui.small_button("Esegui di nuovo").on_hover_text("Apre la query in un nuovo editor e la esegue").clicked() {
+                                        if ui.small_button(t!("Esegui di nuovo")).on_hover_text(t!("Apre la query in un nuovo editor e la esegue")).clicked() {
                                             open = Some((e.clone(), true));
                                         }
-                                        if ui.small_button("Copia").clicked() {
+                                        if ui.small_button(t!("Copia")).clicked() {
                                             ui.ctx().copy_text(e.text.clone());
                                         }
-                                        if ui.small_button("Elimina").on_hover_text("Toglie questa query dalla cronologia").clicked() {
+                                        if ui.small_button(t!("Elimina")).on_hover_text(t!("Toglie questa query dalla cronologia")).clicked() {
                                             delete = Some(e.id);
                                         }
                                     });
@@ -314,7 +314,7 @@ impl App {
                             });
                         })
                         .response;
-                    let r = r.on_hover_text("Doppio clic: apri in un nuovo editor con la sua connessione");
+                    let r = r.on_hover_text(t!("Doppio clic: apri in un nuovo editor con la sua connessione"));
                     if r.clicked() {
                         self.hist.selected = Some(e.id);
                     }
@@ -322,19 +322,19 @@ impl App {
                         open = Some((e.clone(), false));
                     }
                     r.context_menu(|ui| {
-                        if ui.button("Apri in un nuovo editor").clicked() {
+                        if ui.button(t!("Apri in un nuovo editor")).clicked() {
                             open = Some((e.clone(), false));
                             ui.close();
                         }
-                        if ui.button("Esegui di nuovo").clicked() {
+                        if ui.button(t!("Esegui di nuovo")).clicked() {
                             open = Some((e.clone(), true));
                             ui.close();
                         }
-                        if ui.button("Copia").clicked() {
+                        if ui.button(t!("Copia")).clicked() {
                             ui.ctx().copy_text(e.text.clone());
                             ui.close();
                         }
-                        if ui.button("Elimina").clicked() {
+                        if ui.button(t!("Elimina")).clicked() {
                             delete = Some(e.id);
                             ui.close();
                         }

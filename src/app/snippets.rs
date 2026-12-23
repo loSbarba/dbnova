@@ -130,19 +130,19 @@ impl App {
         let kind = self.tabs.get(self.active_tab).and_then(|t| t.conn).and_then(|c| self.conn(c)).map(|c| c.kind);
         let script = self.tabs.get(self.active_tab).is_some_and(|t| matches!(t.kind, TabKind::Script));
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.snip_search).hint_text("Cerca negli snippet").desired_width(ui.available_width() - 80.0));
-            if ui.button("Nuovo…").on_hover_text("Crea uno snippet").clicked() {
+            ui.add(egui::TextEdit::singleline(&mut self.snip_search).hint_text(t!("Cerca negli snippet")).desired_width(ui.available_width() - 80.0));
+            if ui.button(t!("Nuovo…")).on_hover_text(t!("Crea uno snippet")).clicked() {
                 let scope = kind.map(sn::scope_of).unwrap_or("sql").to_string();
                 self.snip_dlg = Some(SnipDlg { s: Snippet { scope, ..Default::default() }, error: None });
             }
         });
-        ui.label(RichText::new(theme::kbd("Nell'editor: abbreviazione + Tab, oppure dai suggerimenti (Ctrl+Spazio). Tab passa al segnaposto successivo, Esc esce.")).small().color(p.weak));
+        ui.label(RichText::new(theme::kbd(t!("Nell'editor: abbreviazione + Tab, oppure dai suggerimenti (Ctrl+Spazio). Tab passa al segnaposto successivo, Esc esce."))).small().color(p.weak));
         ui.add_space(6.0);
         // the ones for this editor's database first
         let mut list: Vec<Snippet> = self.snippets.search(&self.snip_search).into_iter().cloned().collect();
         list.sort_by_key(|s| !s.applies(kind));
         if list.is_empty() {
-            ui.label(RichText::new(if self.snippets.snippets.is_empty() { "Nessuno snippet." } else { "Nessuno snippet trovato." }).color(p.weak));
+            ui.label(RichText::new(if self.snippets.snippets.is_empty() { t!("Nessuno snippet.") } else { t!("Nessuno snippet trovato.") }).color(p.weak));
         }
         let mut insert: Option<Snippet> = None;
         for s in &list {
@@ -164,32 +164,32 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(preview).monospace().size(11.5).color(p.weak)).wrap()).on_hover_text(RichText::new(&s.text).monospace());
                 ui.horizontal(|ui| {
                     if self.snip_delete == Some(s.id) {
-                        ui.label(RichText::new("Eliminare?").color(p.err));
-                        if ui.small_button("Elimina").clicked() {
+                        ui.label(RichText::new(t!("Eliminare?")).color(p.err));
+                        if ui.small_button(t!("Elimina")).clicked() {
                             self.snippets.remove(s.id);
                             self.snippets.save();
                             self.snip_delete = None;
                         }
-                        if ui.small_button("Annulla").clicked() {
+                        if ui.small_button(t!("Annulla")).clicked() {
                             self.snip_delete = None;
                         }
                         return;
                     }
                     let tip = if !script {
-                        "Apri un editor SQL per inserirlo"
+                        t!("Apri un editor SQL per inserirlo")
                     } else if !usable {
-                        "Non è per il database di questo editor"
+                        t!("Non è per il database di questo editor")
                     } else {
-                        "Lo scrive nell'editor, dove si trova il cursore"
+                        t!("Lo scrive nell'editor, dove si trova il cursore")
                     };
-                    if ui.add_enabled(script, egui::Button::new("Inserisci").small()).on_hover_text(tip).clicked() {
+                    if ui.add_enabled(script, egui::Button::new(t!("Inserisci")).small()).on_hover_text(tip).clicked() {
                         insert = Some(s.clone());
                     }
-                    if ui.small_button("Modifica…").clicked() {
+                    if ui.small_button(t!("Modifica…")).clicked() {
                         self.snip_dlg = Some(SnipDlg { s: s.clone(), error: None });
                     }
-                    if ui.small_button("Duplica").clicked() {
-                        let mut c = Snippet { id: 0, name: format!("{} (copia)", s.name), ..s.clone() };
+                    if ui.small_button(t!("Duplica")).clicked() {
+                        let mut c = Snippet { id: 0, name: tf!("{nome} (copia)", nome = s.name), ..s.clone() };
                         let mut k = 2;
                         while self.snippets.clash(&c).is_some() {
                             c.abbrev = format!("{}{k}", s.abbrev);
@@ -197,7 +197,7 @@ impl App {
                         }
                         self.snip_dlg = Some(SnipDlg { s: c, error: None });
                     }
-                    if ui.small_button("Elimina").clicked() {
+                    if ui.small_button(t!("Elimina")).clicked() {
                         self.snip_delete = Some(s.id);
                     }
                 });
@@ -205,10 +205,10 @@ impl App {
             ui.add_space(4.0);
         }
         ui.add_space(6.0);
-        if ui.small_button("Ripristina i predefiniti mancanti").on_hover_text("Aggiunge gli snippet predefiniti che sono stati eliminati (quelli modificati restano)").clicked() {
-            let (added, _) = self.snippets.merge(&sn::defaults());
+        if ui.small_button(t!("Ripristina i predefiniti mancanti")).on_hover_text(t!("Aggiunge gli snippet predefiniti che sono stati eliminati (quelli modificati restano)")).clicked() {
+            let added = self.snippets.restore_defaults();
             self.snippets.save();
-            self.toast(&ctx, format!("Snippet predefiniti aggiunti: {added}"), true);
+            self.toast(&ctx, tf!("Snippet predefiniti aggiunti: {n}", n = added), true);
         }
         if let Some(s) = insert {
             let idx = self.active_tab;
@@ -230,47 +230,47 @@ impl App {
     pub(super) fn dialog_snippet(&mut self, ctx: &egui::Context, p: Palette) {
         let Some(d) = &mut self.snip_dlg else { return };
         let (mut save, mut close) = (false, false);
-        let title = if d.s.id == 0 { "Nuovo snippet" } else { "Modifica snippet" };
+        let title = if d.s.id == 0 { t!("Nuovo snippet") } else { t!("Modifica snippet") };
         egui::Modal::new(egui::Id::new("snippet-edit")).show(ctx, |ui| {
             ui.set_width(560.0);
             ui.label(RichText::new(title).font(semibold(16.0)));
             ui.add_space(6.0);
             egui::Grid::new("snippet-grid").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-                ui.label("Nome");
-                ui.add(egui::TextEdit::singleline(&mut d.s.name).hint_text("es. Ordini aperti").desired_width(f32::INFINITY));
+                ui.label(t!("Nome"));
+                ui.add(egui::TextEdit::singleline(&mut d.s.name).hint_text(t!("es. Ordini aperti")).desired_width(f32::INFINITY));
                 ui.end_row();
-                ui.label("Abbreviazione");
+                ui.label(t!("Abbreviazione"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut d.s.abbrev).hint_text("es. ordap").font(egui::TextStyle::Monospace).desired_width(140.0));
-                    ui.label(RichText::new("lettere, cifre e _ · si scrive nell'editor seguita da Tab").small().color(p.weak));
+                    ui.add(egui::TextEdit::singleline(&mut d.s.abbrev).hint_text(t!("es. ordap")).font(egui::TextStyle::Monospace).desired_width(140.0));
+                    ui.label(RichText::new(t!("lettere, cifre e _ · si scrive nell'editor seguita da Tab")).small().color(p.weak));
                 });
                 ui.end_row();
-                ui.label("Descrizione");
-                ui.add(egui::TextEdit::singleline(&mut d.s.description).hint_text("facoltativa").desired_width(f32::INFINITY));
+                ui.label(t!("Descrizione"));
+                ui.add(egui::TextEdit::singleline(&mut d.s.description).hint_text(t!("facoltativa")).desired_width(f32::INFINITY));
                 ui.end_row();
-                ui.label("Ambito");
+                ui.label(t!("Ambito"));
                 egui::ComboBox::from_id_salt("snippet-scope").selected_text(sn::scope_label(&d.s.scope).to_string()).width(240.0).show_ui(ui, |ui| {
                     for (v, label) in sn::SCOPES {
-                        ui.selectable_value(&mut d.s.scope, v.to_string(), *label);
+                        ui.selectable_value(&mut d.s.scope, v.to_string(), crate::i18n::tr(label));
                     }
                 });
                 ui.end_row();
             });
             ui.add_space(4.0);
-            ui.label("Testo");
+            ui.label(t!("Testo"));
             egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut d.s.text).code_editor().desired_rows(8).desired_width(f32::INFINITY));
             });
-            ui.label(RichText::new("Segnaposto: ${tabella}, ${condizione}… (dopo l'inserimento Tab passa al successivo) · ${cursore}: dove finisce il cursore").small().color(p.weak));
+            ui.label(RichText::new(t!("Segnaposto: ${tabella}, ${condizione}… (dopo l'inserimento Tab passa al successivo) · ${cursore}: dove finisce il cursore")).small().color(p.weak));
             if let Some(e) = &d.error {
                 ui.label(RichText::new(e).color(p.err));
             }
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("Salva").color(Color32::WHITE)).fill(p.accent)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t!("Salva")).color(Color32::WHITE)).fill(p.accent)).clicked() {
                     save = true;
                 }
-                if ui.button("Annulla").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.button(t!("Annulla")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     close = true;
                 }
             });
@@ -279,11 +279,11 @@ impl App {
             d.s.abbrev = d.s.abbrev.trim().to_string();
             d.s.name = d.s.name.trim().to_string();
             let err = if !sn::valid_abbrev(&d.s.abbrev) {
-                Some("L'abbreviazione deve contenere solo lettere, cifre e _ (senza spazi)".to_string())
+                Some(t!("L'abbreviazione deve contenere solo lettere, cifre e _ (senza spazi)").to_string())
             } else if d.s.text.trim().is_empty() {
-                Some("Scrivi il testo dello snippet".to_string())
+                Some(t!("Scrivi il testo dello snippet").to_string())
             } else {
-                self.snippets.clash(&d.s).map(|o| format!("L'abbreviazione «{}» è già usata da «{}» con lo stesso ambito", o.abbrev, o.name))
+                self.snippets.clash(&d.s).map(|o| tf!("L'abbreviazione «{abbreviazione}» è già usata da «{nome}» con lo stesso ambito", abbreviazione = o.abbrev, nome = o.name))
             };
             match err {
                 Some(e) => d.error = Some(e),

@@ -5,6 +5,7 @@
 //! Stanno in `snippets.json`, accanto a connections.json (che non cambia): un file che manca
 //! dà i predefiniti, uno illeggibile viene messo da parte e non sovrascritto in silenzio.
 
+use crate::i18n::{Lang, tr_in};
 use crate::model::DriverKind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -76,27 +77,34 @@ fn snip(name: &str, abbrev: &str, description: &str, scope: &str, text: &str) ->
     Snippet { id: 0, name: name.into(), abbrev: abbrev.into(), description: description.into(), text: text.into(), scope: scope.into() }
 }
 
-/// The snippets of a new installation (they can be changed or deleted like the others).
+/// The snippets of a new installation (they can be changed or deleted like the others), in the
+/// language on screen: once in `snippets.json` they are the user's and keep their language.
+/// `${cursore}` is part of how snippets are written: the same in every language.
 pub fn defaults() -> Vec<Snippet> {
+    defaults_in(crate::i18n::lang())
+}
+
+fn defaults_in(l: Lang) -> Vec<Snippet> {
+    let snip = |name, abbrev, description, scope, text| snip(tr_in(l, name), abbrev, tr_in(l, description), scope, tr_in(l, text));
     let mut v = vec![
-        snip("Seleziona righe", "sel", "SELECT * da una tabella", "sql", "SELECT *\nFROM ${tabella}${cursore};"),
-        snip("Conta righe", "selc", "SELECT COUNT(*) con condizione", "sql", "SELECT COUNT(*)\nFROM ${tabella}\nWHERE ${condizione}${cursore};"),
-        snip("Inserisci riga", "ins", "INSERT INTO … VALUES", "sql", "INSERT INTO ${tabella} (${colonne})\nVALUES (${valori})${cursore};"),
-        snip("Aggiorna righe", "upd", "UPDATE con WHERE", "sql", "UPDATE ${tabella}\nSET ${colonna} = ${valore}\nWHERE ${condizione}${cursore};"),
-        snip("Elimina righe", "del", "DELETE con WHERE", "sql", "DELETE FROM ${tabella}\nWHERE ${condizione}${cursore};"),
-        snip("Prime righe", "top", "Le prime 100 righe (LIMIT)", "sql", "SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};"),
-        snip("Prime righe", "top", "Le prime 100 righe (TOP)", "sqlserver", "SELECT TOP 100 *\nFROM ${tabella}${cursore};"),
-        snip("Prime righe", "limit", "Le prime 100 righe (LIMIT)", "sql", "SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};"),
-        snip("Prime righe", "limit", "Le prime 100 righe (TOP)", "sqlserver", "SELECT TOP 100 *\nFROM ${tabella}${cursore};"),
-        snip("Cerca documenti", "find", "find con filtro", "mongodb", "db.${raccolta}.find({ ${filtro} })${cursore}"),
+        snip(tn!("Seleziona righe"), "sel", tn!("SELECT * da una tabella"), "sql", tn!("SELECT *\nFROM ${tabella}${cursore};")),
+        snip(tn!("Conta righe"), "selc", tn!("SELECT COUNT(*) con condizione"), "sql", tn!("SELECT COUNT(*)\nFROM ${tabella}\nWHERE ${condizione}${cursore};")),
+        snip(tn!("Inserisci riga"), "ins", tn!("INSERT INTO … VALUES"), "sql", tn!("INSERT INTO ${tabella} (${colonne})\nVALUES (${valori})${cursore};")),
+        snip(tn!("Aggiorna righe"), "upd", tn!("UPDATE con WHERE"), "sql", tn!("UPDATE ${tabella}\nSET ${colonna} = ${valore}\nWHERE ${condizione}${cursore};")),
+        snip(tn!("Elimina righe"), "del", tn!("DELETE con WHERE"), "sql", tn!("DELETE FROM ${tabella}\nWHERE ${condizione}${cursore};")),
+        snip(tn!("Prime righe"), "top", tn!("Le prime 100 righe (LIMIT)"), "sql", tn!("SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};")),
+        snip(tn!("Prime righe"), "top", tn!("Le prime 100 righe (TOP)"), "sqlserver", tn!("SELECT TOP 100 *\nFROM ${tabella}${cursore};")),
+        snip(tn!("Prime righe"), "limit", tn!("Le prime 100 righe (LIMIT)"), "sql", tn!("SELECT *\nFROM ${tabella}\nLIMIT 100${cursore};")),
+        snip(tn!("Prime righe"), "limit", tn!("Le prime 100 righe (TOP)"), "sqlserver", tn!("SELECT TOP 100 *\nFROM ${tabella}${cursore};")),
+        snip(tn!("Cerca documenti"), "find", tn!("find con filtro"), "mongodb", tn!("db.${raccolta}.find({ ${filtro} })${cursore}")),
         snip(
-            "Aggregazione",
+            tn!("Aggregazione"),
             "aggregate",
-            "aggregate con $match e $group",
+            tn!("aggregate con $match e $group"),
             "mongodb",
-            "db.${raccolta}.aggregate([\n  { $match: { ${filtro} } },\n  { $group: { _id: \"$${campo}\", totale: { $sum: 1 } } }\n])${cursore}",
+            tn!("db.${raccolta}.aggregate([\n  { $match: { ${filtro} } },\n  { $group: { _id: \"$${campo}\", totale: { $sum: 1 } } }\n])${cursore}"),
         ),
-        snip("Aggiorna documenti", "updateMany", "updateMany con filtro e $set", "mongodb", "db.${raccolta}.updateMany(\n  { ${filtro} },\n  { $set: { ${campo}: ${valore} } }\n)${cursore}"),
+        snip(tn!("Aggiorna documenti"), "updateMany", tn!("updateMany con filtro e $set"), "mongodb", tn!("db.${raccolta}.updateMany(\n  { ${filtro} },\n  { $set: { ${campo}: ${valore} } }\n)${cursore}")),
     ];
     for (i, s) in v.iter_mut().enumerate() {
         s.id = i as u64 + 1;
@@ -104,9 +112,9 @@ pub fn defaults() -> Vec<Snippet> {
     v
 }
 
-/// The same snippet as one of the predefined ones (not exported unless changed).
+/// The same snippet as one of the predefined ones, in any language (not exported unless changed).
 pub fn is_default(s: &Snippet) -> bool {
-    defaults().iter().any(|d| d.abbrev == s.abbrev && d.scope == s.scope && d.text == s.text && d.name == s.name)
+    [Lang::It, Lang::En].into_iter().flat_map(defaults_in).any(|d| d.abbrev == s.abbrev && d.scope == s.scope && d.text == s.text && d.name == s.name)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -178,6 +186,27 @@ impl Library {
         }
     }
 
+    /// First start: the predefined snippets are written as they are now, so changing the
+    /// language later doesn't change them.
+    pub fn save_if_new(&self) {
+        if !Self::path().exists() {
+            self.save();
+        }
+    }
+
+    /// Adds the predefined snippets that are missing, in the language on screen (one that is
+    /// there in the other language isn't missing). Returns how many.
+    pub fn restore_defaults(&mut self) -> usize {
+        let known = [Lang::It, Lang::En].map(defaults_in);
+        let missing: Vec<Snippet> = defaults().into_iter().enumerate().filter(|(i, _)| !known.iter().any(|v| self.has(&v[*i]))).map(|(_, d)| d).collect();
+        self.merge(&missing).0
+    }
+
+    /// A snippet that does the same is already there.
+    fn has(&self, s: &Snippet) -> bool {
+        self.snippets.iter().any(|x| x.abbrev.eq_ignore_ascii_case(&s.abbrev) && x.scope == s.scope && x.text == s.text)
+    }
+
     pub fn get(&self, id: u64) -> Option<&Snippet> {
         self.snippets.iter().find(|s| s.id == id)
     }
@@ -246,7 +275,7 @@ impl Library {
                 skipped += 1;
                 continue;
             }
-            if self.snippets.iter().any(|x| x.abbrev.eq_ignore_ascii_case(&s.abbrev) && x.scope == s.scope && x.text == s.text) {
+            if self.has(s) {
                 skipped += 1;
                 continue;
             }
@@ -428,6 +457,26 @@ mod tests {
         assert!(lib.find_abbrev("sel", m).is_none());
         assert!(lib.find_abbrev("find", sql).is_none());
         assert!(lib.snippets.iter().all(|s| valid_abbrev(&s.abbrev) && is_default(s)));
+    }
+
+    #[test]
+    fn defaults_are_known_in_both_languages() {
+        let (it, en) = (defaults_in(Lang::It), defaults_in(Lang::En));
+        assert_eq!((it[0].name.as_str(), it[0].text.as_str()), ("Seleziona righe", "SELECT *\nFROM ${tabella}${cursore};"));
+        assert_eq!((en[0].name.as_str(), en[0].text.as_str()), ("Select rows", "SELECT *\nFROM ${table}${cursore};"));
+        assert!(it.iter().chain(&en).all(is_default));
+        assert!(!is_default(&Snippet { text: "SELECT 1".into(), ..en[0].clone() }));
+        for (a, b) in it.iter().zip(&en) {
+            assert_eq!((&a.abbrev, &a.scope), (&b.abbrev, &b.scope));
+            let (x, y) = (expand(&a.text, ""), expand(&b.text, ""));
+            assert_eq!((x.stops.len(), x.end.is_some()), (y.stops.len(), y.end.is_some()), "{}", a.abbrev);
+        }
+        // Italian snippets, interface in English: only the deleted one comes back, in English
+        let mut lib = Library::with(it);
+        assert_eq!(crate::i18n::with_lang(Lang::En, || lib.restore_defaults()), 0);
+        lib.remove(1);
+        assert_eq!(crate::i18n::with_lang(Lang::En, || lib.restore_defaults()), 1);
+        assert_eq!(lib.find_abbrev("sel", None).unwrap().name, "Select rows");
     }
 
     #[test]

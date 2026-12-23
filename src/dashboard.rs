@@ -87,13 +87,13 @@ fn charts(mongo: bool) -> Vec<Chart> {
     if mongo {
         vec![
             Chart {
-                title: "Connessioni",
+                title: t!("Connessioni"),
                 rate: false,
                 scale: 1.0,
-                lines: vec![l("Attive", "sessions_active", GREEN), l("Inattive", "sessions_idle", ORANGE), l("Totali", "sessions_total", BLUE)],
+                lines: vec![l(t!("Attive"), "sessions_active", GREEN), l(t!("Inattive"), "sessions_idle", ORANGE), l(t!("Totali"), "sessions_total", BLUE)],
             },
             Chart {
-                title: "Operazioni al secondo",
+                title: t!("Operazioni al secondo"),
                 rate: true,
                 scale: 1.0,
                 lines: vec![
@@ -101,26 +101,26 @@ fn charts(mongo: bool) -> Vec<Chart> {
                     l("Insert", "op_insert", GREEN),
                     l("Update", "op_update", ORANGE),
                     l("Delete", "op_delete", RED),
-                    l("Comandi", "op_command", PURPLE),
+                    l(t!("Comandi"), "op_command", PURPLE),
                 ],
             },
-            Chart { title: "Rete (KB al secondo)", rate: true, scale: 1.0 / 1024.0, lines: vec![l("Ricevuti", "net_in", TEAL), l("Inviati", "net_out", PURPLE)] },
+            Chart { title: t!("Rete (KB al secondo)"), rate: true, scale: 1.0 / 1024.0, lines: vec![l(t!("Ricevuti"), "net_in", TEAL), l(t!("Inviati"), "net_out", PURPLE)] },
         ]
     } else {
         vec![
             Chart {
-                title: "Sessioni del server",
+                title: t!("Sessioni del server"),
                 rate: false,
                 scale: 1.0,
-                lines: vec![l("Attive", "sessions_active", GREEN), l("Inattive", "sessions_idle", ORANGE), l("Totali", "sessions_total", BLUE)],
+                lines: vec![l(t!("Attive"), "sessions_active", GREEN), l(t!("Inattive"), "sessions_idle", ORANGE), l(t!("Totali"), "sessions_total", BLUE)],
             },
             Chart {
-                title: "Transazioni al secondo",
+                title: t!("Transazioni al secondo"),
                 rate: true,
                 scale: 1.0,
-                lines: vec![l("Totali", "tx_total", BLUE), l("Commit", "tx_commit", GREEN), l("Rollback", "tx_rollback", RED)],
+                lines: vec![l(t!("Totali"), "tx_total", BLUE), l("Commit", "tx_commit", GREEN), l("Rollback", "tx_rollback", RED)],
             },
-            Chart { title: "I/O dei blocchi al secondo", rate: true, scale: 1.0, lines: vec![l("Letture da disco", "io_read", ORANGE), l("Letture in cache", "io_hit", TEAL)] },
+            Chart { title: t!("I/O dei blocchi al secondo"), rate: true, scale: 1.0, lines: vec![l(t!("Letture da disco"), "io_read", ORANGE), l(t!("Letture in cache"), "io_hit", TEAL)] },
         ]
     }
 }
@@ -197,9 +197,9 @@ fn chart(ui: &mut Ui, p: &Palette, d: &Dash, c: &Chart, idx: usize) {
             }
             let span = KEEP as f32 * d.interval as f32;
             painter.text(pos2(plot.left(), rect.bottom() - 2.0), Align2::LEFT_BOTTOM, format!("-{}s", span as i32), FontId::proportional(10.0), p.weak);
-            painter.text(pos2(plot.right(), rect.bottom() - 2.0), Align2::RIGHT_BOTTOM, "ora", FontId::proportional(10.0), p.weak);
+            painter.text(pos2(plot.right(), rect.bottom() - 2.0), Align2::RIGHT_BOTTOM, t!("ora"), FontId::proportional(10.0), p.weak);
             if data.is_empty() || data.iter().all(|(_, v)| v.len() < 2) {
-                let msg = if d.error.is_some() { "Nessun dato" } else { "In attesa dei dati…" };
+                let msg = if d.error.is_some() { t!("Nessun dato") } else { t!("In attesa dei dati…") };
                 painter.text(plot.center(), Align2::CENTER_CENTER, msg, FontId::proportional(12.0), p.weak);
             }
             let step = plot.width() / (KEEP - 1) as f32;
@@ -226,7 +226,7 @@ fn chart(ui: &mut Ui, p: &Palette, d: &Dash, c: &Chart, idx: usize) {
                     .filter_map(|(l, v)| v.len().checked_sub(1 + back).map(|i| format!("{}: {}", l.label, fmt(v[i]))))
                     .collect();
                 if !lines.is_empty() {
-                    resp.on_hover_text(format!("{} s fa\n{}", (back as f64 * d.interval).round(), lines.join("\n")));
+                    resp.on_hover_text(format!("{}\n{}", tf!("{n} s fa", n = (back as f64 * d.interval).round()), lines.join("\n")));
                 }
             }
             let _ = idx;
@@ -244,24 +244,24 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &mut Dash) -> bool {
             let short: String = e.lines().next().unwrap_or("").chars().take(120).collect();
             ui.label(RichText::new(format!("⚠ {short}")).small().color(p.err));
         } else if d.paused {
-            ui.label(RichText::new("● in pausa").small().color(p.weak));
+            ui.label(RichText::new(t!("● in pausa")).small().color(p.weak));
         } else {
-            ui.label(RichText::new("● dal vivo").small().color(p.ok));
+            ui.label(RichText::new(t!("● dal vivo")).small().color(p.ok));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Chiudi").on_hover_text("Chiudi la dashboard").clicked() {
+            if ui.button(t!("Chiudi")).on_hover_text(t!("Chiudi la dashboard")).clicked() {
                 close = true;
             }
-            let label = if d.paused { "Riprendi" } else { "Pausa" };
+            let label = if d.paused { t!("Riprendi") } else { t!("Pausa") };
             if ui.button(label).clicked() {
                 d.paused = !d.paused;
                 if !d.paused {
                     d.error = None;
                 }
             }
-            egui::ComboBox::from_id_salt("dash-interval").width(70.0).selected_text(format!("ogni {} s", d.interval)).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("dash-interval").width(70.0).selected_text(tf!("ogni {n} s", n = d.interval)).show_ui(ui, |ui| {
                 for s in [1.0, 2.0, 5.0, 10.0] {
-                    ui.selectable_value(&mut d.interval, s, format!("ogni {} s", s as u32));
+                    ui.selectable_value(&mut d.interval, s, tf!("ogni {n} s", n = s as u32));
                 }
             });
         });

@@ -32,9 +32,9 @@ impl Outcome {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Outcome::Ok => "riuscita",
-            Outcome::Error => "errore",
-            Outcome::Cancelled => "annullata",
+            Outcome::Ok => t!("riuscita"),
+            Outcome::Error => t!("errore"),
+            Outcome::Cancelled => t!("annullata"),
         }
     }
 }
@@ -59,7 +59,7 @@ pub struct Entry {
 }
 
 /// Periods of the "Periodo" filter: (label, days; 0 = always).
-pub const PERIODS: &[(&str, i64)] = &[("Sempre", 0), ("Oggi", -1), ("Ultimi 7 giorni", 7), ("Ultimi 30 giorni", 30), ("Ultimi 90 giorni", 90)];
+pub const PERIODS: &[(&str, i64)] = &[(tn!("Sempre"), 0), (tn!("Oggi"), -1), (tn!("Ultimi 7 giorni"), 7), (tn!("Ultimi 30 giorni"), 30), (tn!("Ultimi 90 giorni"), 90)];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Filter {
@@ -158,8 +158,8 @@ impl History {
         let db = match open_db(file.as_ref()) {
             Ok(c) => c,
             Err(e) => {
-                let msg = format!("Cronologia non disponibile: {e}");
-                crate::applog::write(&msg);
+                crate::applog::write(&format!("Cronologia non disponibile: {e}"));
+                let msg = tf!("Cronologia non disponibile: {errore}", errore = e);
                 return History { tx: None, rx, version: 0, generation: 0, path: file, error: Some(msg) };
             }
         };
@@ -345,10 +345,11 @@ pub fn when(at: i64) -> String {
     use chrono::{Local, TimeZone};
     match Local.timestamp_millis_opt(at).single() {
         Some(d) => {
+            let time = d.format("%H:%M:%S");
             if d.date_naive() == Local::now().date_naive() {
-                d.format("oggi %H:%M:%S").to_string()
+                tf!("oggi {ora}", ora = time)
             } else {
-                d.format("%d/%m/%Y %H:%M:%S").to_string()
+                format!("{} {time}", crate::i18n::day(d.date_naive()))
             }
         }
         None => String::new(),

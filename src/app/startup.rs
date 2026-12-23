@@ -90,6 +90,7 @@ impl App {
         // the snippets (screenshot and demo runs never write their file)
         let mut snippets = crate::snippets::Library::load();
         snippets.no_save = look_only;
+        snippets.save_if_new();
         // the query history (screenshot and demo runs keep theirs in memory only)
         let hist_file = (!look_only).then(crate::history::path);
         let mut history = crate::history::History::open(hist_file, store.history_keep(), Some(cc.egui_ctx.clone()));
