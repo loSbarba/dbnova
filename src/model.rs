@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -43,15 +44,23 @@ impl DriverInfo {
     /// The small line under a short name ("API MongoDB" under "Cosmos DB"), or "".
     pub fn tag(&self) -> &'static str {
         match self.id {
-            "cosmos" => "API MongoDB",
+            "cosmos" => t!("API MongoDB"),
             _ => "",
         }
+    }
+    /// The name as shown on screen (only "File CSV" has words to translate).
+    pub fn title(&self) -> &'static str {
+        tr(self.name)
+    }
+    /// The small description, as shown on screen.
+    pub fn detail(&self) -> &'static str {
+        tr(self.subtitle)
     }
     /// The name with its tag, where there is room ("Cosmos DB · API MongoDB").
     pub fn label(&self) -> String {
         match self.tag() {
-            "" => self.name.to_string(),
-            t => format!("{} · {t}", self.name),
+            "" => self.title().to_string(),
+            t => format!("{} · {t}", self.title()),
         }
     }
 }
@@ -71,48 +80,48 @@ pub const CATEGORIES: &[&str] = &[
 
 // Default ports, users and URL templates of each driver (see MECHANICS.md).
 static DRIVERS: &[DriverInfo] = &[
-    DriverInfo { id: "sqlite", name: "SQLite", subtitle: "SQLite (file locale)", kind: Some(DriverKind::Sqlite), categories: &["Popular", "SQL", "Embedded", "Files"], score: 100, badge: "SL", color: [56, 132, 214], default_port: 0, default_user: "", default_db: "", url_template: "sqlite:{file}" },
+    DriverInfo { id: "sqlite", name: "SQLite", subtitle: tn!("SQLite (file locale)"), kind: Some(DriverKind::Sqlite), categories: &["Popular", "SQL", "Embedded", "Files"], score: 100, badge: "SL", color: [56, 132, 214], default_port: 0, default_user: "", default_db: "", url_template: "sqlite:{file}" },
     DriverInfo { id: "postgres", name: "PostgreSQL", subtitle: "PostgreSQL driver", kind: Some(DriverKind::Postgres), categories: &["Popular", "SQL"], score: 98, badge: "PG", color: [51, 103, 145], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
     DriverInfo { id: "mysql", name: "MySQL", subtitle: "MySQL driver", kind: Some(DriverKind::MySql), categories: &["Popular", "SQL"], score: 97, badge: "My", color: [0, 117, 143], default_port: 3306, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
     DriverInfo { id: "mariadb", name: "MariaDB", subtitle: "MariaDB driver", kind: Some(DriverKind::MySql), categories: &["Popular", "SQL"], score: 96, badge: "Ma", color: [192, 118, 94], default_port: 3306, default_user: "root", default_db: "", url_template: "mariadb://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "mongodb", name: "MongoDB", subtitle: "MongoDB 2.6 e successivi", kind: Some(DriverKind::MongoDb), categories: &["Popular", "NoSQL"], score: 95, badge: "Mg", color: [71, 162, 72], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "mongodb", name: "MongoDB", subtitle: tn!("MongoDB 2.6 e successivi"), kind: Some(DriverKind::MongoDb), categories: &["Popular", "NoSQL"], score: 95, badge: "Mg", color: [71, 162, 72], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
     DriverInfo { id: "sqlserver", name: "SQL Server", subtitle: "Microsoft SQL Server driver", kind: Some(DriverKind::SqlServer), categories: &["Popular", "SQL"], score: 94, badge: "MS", color: [204, 41, 39], default_port: 1433, default_user: "sa", default_db: "master", url_template: "sqlserver://{host}[:{port}][;databaseName={database}]" },
-    DriverInfo { id: "timescale", name: "TimescaleDB", subtitle: "compatibile PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["SQL", "Timeseries"], score: 60, badge: "Ts", color: [244, 186, 47], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "greenplum", name: "Greenplum", subtitle: "compatibile PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["SQL", "Analytical", "Hadoop / BigData"], score: 50, badge: "Gp", color: [64, 164, 136], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "cockroach", name: "CockroachDB", subtitle: "compatibile PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 55, badge: "Cr", color: [99, 82, 200], default_port: 26257, default_user: "root", default_db: "defaultdb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "tidb", name: "TiDB", subtitle: "compatibile MySQL", kind: Some(DriverKind::MySql), categories: &["SQL", "Analytical"], score: 52, badge: "Ti", color: [225, 64, 74], default_port: 4000, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "oracle", name: "Oracle", subtitle: "non ancora disponibile", kind: None, categories: &["Popular", "SQL"], score: 90, badge: "Or", color: [199, 70, 52], default_port: 1521, default_user: "", default_db: "", url_template: "" },
-    DriverInfo { id: "redis", name: "Redis", subtitle: "non ancora disponibile", kind: None, categories: &["NoSQL"], score: 58, badge: "Rd", color: [214, 52, 42], default_port: 6379, default_user: "", default_db: "", url_template: "" },
-    DriverInfo { id: "cassandra", name: "Cassandra", subtitle: "non ancora disponibile", kind: None, categories: &["NoSQL", "Hadoop / BigData"], score: 50, badge: "Cs", color: [30, 140, 190], default_port: 9042, default_user: "", default_db: "", url_template: "" },
-    DriverInfo { id: "elastic", name: "Elasticsearch", subtitle: "non ancora disponibile", kind: None, categories: &["NoSQL", "Full-text search"], score: 48, badge: "Es", color: [0, 160, 150], default_port: 9200, default_user: "", default_db: "", url_template: "" },
-    DriverInfo { id: "csv", name: "File CSV", subtitle: "cartella di file CSV, interrogabili in SQL", kind: Some(DriverKind::Csv), categories: &["Files", "Embedded", "Popular"], score: 80, badge: "CSV", color: [90, 160, 90], default_port: 0, default_user: "", default_db: "", url_template: "csv:{file}" },
+    DriverInfo { id: "timescale", name: "TimescaleDB", subtitle: tn!("compatibile PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["SQL", "Timeseries"], score: 60, badge: "Ts", color: [244, 186, 47], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "greenplum", name: "Greenplum", subtitle: tn!("compatibile PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["SQL", "Analytical", "Hadoop / BigData"], score: 50, badge: "Gp", color: [64, 164, 136], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "cockroach", name: "CockroachDB", subtitle: tn!("compatibile PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 55, badge: "Cr", color: [99, 82, 200], default_port: 26257, default_user: "root", default_db: "defaultdb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "tidb", name: "TiDB", subtitle: tn!("compatibile MySQL"), kind: Some(DriverKind::MySql), categories: &["SQL", "Analytical"], score: 52, badge: "Ti", color: [225, 64, 74], default_port: 4000, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "oracle", name: "Oracle", subtitle: tn!("non ancora disponibile"), kind: None, categories: &["Popular", "SQL"], score: 90, badge: "Or", color: [199, 70, 52], default_port: 1521, default_user: "", default_db: "", url_template: "" },
+    DriverInfo { id: "redis", name: "Redis", subtitle: tn!("non ancora disponibile"), kind: None, categories: &["NoSQL"], score: 58, badge: "Rd", color: [214, 52, 42], default_port: 6379, default_user: "", default_db: "", url_template: "" },
+    DriverInfo { id: "cassandra", name: "Cassandra", subtitle: tn!("non ancora disponibile"), kind: None, categories: &["NoSQL", "Hadoop / BigData"], score: 50, badge: "Cs", color: [30, 140, 190], default_port: 9042, default_user: "", default_db: "", url_template: "" },
+    DriverInfo { id: "elastic", name: "Elasticsearch", subtitle: tn!("non ancora disponibile"), kind: None, categories: &["NoSQL", "Full-text search"], score: 48, badge: "Es", color: [0, 160, 150], default_port: 9200, default_user: "", default_db: "", url_template: "" },
+    DriverInfo { id: "csv", name: tn!("File CSV"), subtitle: tn!("cartella di file CSV, interrogabili in SQL"), kind: Some(DriverKind::Csv), categories: &["Files", "Embedded", "Popular"], score: 80, badge: "CSV", color: [90, 160, 90], default_port: 0, default_user: "", default_db: "", url_template: "csv:{file}" },
     // PostgreSQL-compatible servers and services
-    DriverInfo { id: "redshift", name: "Amazon Redshift", subtitle: "compatibile PostgreSQL (SSL)", kind: Some(DriverKind::Postgres), categories: &["Analytical", "SQL"], score: 58, badge: "RS", color: [140, 79, 255], default_port: 5439, default_user: "awsuser", default_db: "dev", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "aurora-pg", name: "Aurora PostgreSQL", subtitle: "compatibile PostgreSQL (SSL)", kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 57, badge: "AP", color: [255, 153, 0], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "yugabyte", name: "YugabyteDB", subtitle: "compatibile PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 45, badge: "Yb", color: [255, 98, 0], default_port: 5433, default_user: "yugabyte", default_db: "yugabyte", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "neon", name: "Neon", subtitle: "PostgreSQL nel cloud (SSL)", kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 44, badge: "Ne", color: [0, 229, 153], default_port: 5432, default_user: "", default_db: "neondb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "supabase", name: "Supabase", subtitle: "PostgreSQL nel cloud (SSL)", kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 44, badge: "Sb", color: [62, 207, 142], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "citus", name: "Citus", subtitle: "compatibile PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["SQL", "Analytical"], score: 35, badge: "Ci", color: [52, 132, 197], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "questdb", name: "QuestDB", subtitle: "protocollo PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["Timeseries", "Analytical"], score: 40, badge: "Qd", color: [210, 40, 110], default_port: 8812, default_user: "admin", default_db: "qdb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "cratedb", name: "CrateDB", subtitle: "protocollo PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["Analytical", "Full-text search"], score: 36, badge: "Cr", color: [0, 158, 220], default_port: 5432, default_user: "crate", default_db: "doc", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "materialize", name: "Materialize", subtitle: "protocollo PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["Analytical"], score: 33, badge: "Mz", color: [120, 70, 230], default_port: 6875, default_user: "materialize", default_db: "materialize", url_template: "postgresql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "risingwave", name: "RisingWave", subtitle: "protocollo PostgreSQL", kind: Some(DriverKind::Postgres), categories: &["Analytical", "Timeseries"], score: 32, badge: "Rw", color: [0, 102, 255], default_port: 4566, default_user: "root", default_db: "dev", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "redshift", name: "Amazon Redshift", subtitle: tn!("compatibile PostgreSQL (SSL)"), kind: Some(DriverKind::Postgres), categories: &["Analytical", "SQL"], score: 58, badge: "RS", color: [140, 79, 255], default_port: 5439, default_user: "awsuser", default_db: "dev", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "aurora-pg", name: "Aurora PostgreSQL", subtitle: tn!("compatibile PostgreSQL (SSL)"), kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 57, badge: "AP", color: [255, 153, 0], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "yugabyte", name: "YugabyteDB", subtitle: tn!("compatibile PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 45, badge: "Yb", color: [255, 98, 0], default_port: 5433, default_user: "yugabyte", default_db: "yugabyte", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "neon", name: "Neon", subtitle: tn!("PostgreSQL nel cloud (SSL)"), kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 44, badge: "Ne", color: [0, 229, 153], default_port: 5432, default_user: "", default_db: "neondb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "supabase", name: "Supabase", subtitle: tn!("PostgreSQL nel cloud (SSL)"), kind: Some(DriverKind::Postgres), categories: &["SQL"], score: 44, badge: "Sb", color: [62, 207, 142], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "citus", name: "Citus", subtitle: tn!("compatibile PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["SQL", "Analytical"], score: 35, badge: "Ci", color: [52, 132, 197], default_port: 5432, default_user: "postgres", default_db: "postgres", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "questdb", name: "QuestDB", subtitle: tn!("protocollo PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["Timeseries", "Analytical"], score: 40, badge: "Qd", color: [210, 40, 110], default_port: 8812, default_user: "admin", default_db: "qdb", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "cratedb", name: "CrateDB", subtitle: tn!("protocollo PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["Analytical", "Full-text search"], score: 36, badge: "Cr", color: [0, 158, 220], default_port: 5432, default_user: "crate", default_db: "doc", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "materialize", name: "Materialize", subtitle: tn!("protocollo PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["Analytical"], score: 33, badge: "Mz", color: [120, 70, 230], default_port: 6875, default_user: "materialize", default_db: "materialize", url_template: "postgresql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "risingwave", name: "RisingWave", subtitle: tn!("protocollo PostgreSQL"), kind: Some(DriverKind::Postgres), categories: &["Analytical", "Timeseries"], score: 32, badge: "Rw", color: [0, 102, 255], default_port: 4566, default_user: "root", default_db: "dev", url_template: "postgresql://{host}[:{port}]/[{database}]" },
     // MySQL-compatible servers and services
-    DriverInfo { id: "percona", name: "Percona Server", subtitle: "compatibile MySQL", kind: Some(DriverKind::MySql), categories: &["SQL"], score: 50, badge: "Pc", color: [222, 70, 50], default_port: 3306, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "aurora-my", name: "Aurora MySQL", subtitle: "compatibile MySQL (SSL)", kind: Some(DriverKind::MySql), categories: &["SQL"], score: 56, badge: "AM", color: [255, 153, 0], default_port: 3306, default_user: "admin", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "planetscale", name: "PlanetScale", subtitle: "compatibile MySQL (SSL)", kind: Some(DriverKind::MySql), categories: &["SQL"], score: 40, badge: "PS", color: [40, 40, 40], default_port: 3306, default_user: "", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "singlestore", name: "SingleStore", subtitle: "compatibile MySQL", kind: Some(DriverKind::MySql), categories: &["SQL", "Analytical"], score: 38, badge: "S2", color: [170, 50, 230], default_port: 3306, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "starrocks", name: "StarRocks", subtitle: "protocollo MySQL", kind: Some(DriverKind::MySql), categories: &["Analytical"], score: 36, badge: "SR", color: [255, 110, 40], default_port: 9030, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "doris", name: "Apache Doris", subtitle: "protocollo MySQL", kind: Some(DriverKind::MySql), categories: &["Analytical", "Hadoop / BigData"], score: 35, badge: "Do", color: [80, 120, 240], default_port: 9030, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "oceanbase", name: "OceanBase", subtitle: "modalità MySQL", kind: Some(DriverKind::MySql), categories: &["SQL"], score: 34, badge: "OB", color: [0, 110, 255], default_port: 2881, default_user: "root@sys", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "clickhouse-my", name: "ClickHouse", subtitle: "tramite protocollo MySQL, porta 9004", kind: Some(DriverKind::MySql), categories: &["Analytical"], score: 66, badge: "CH", color: [230, 190, 40], default_port: 9004, default_user: "default", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "manticore", name: "Manticore Search", subtitle: "protocollo MySQL", kind: Some(DriverKind::MySql), categories: &["Full-text search"], score: 30, badge: "Mn", color: [40, 160, 120], default_port: 9306, default_user: "", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "percona", name: "Percona Server", subtitle: tn!("compatibile MySQL"), kind: Some(DriverKind::MySql), categories: &["SQL"], score: 50, badge: "Pc", color: [222, 70, 50], default_port: 3306, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "aurora-my", name: "Aurora MySQL", subtitle: tn!("compatibile MySQL (SSL)"), kind: Some(DriverKind::MySql), categories: &["SQL"], score: 56, badge: "AM", color: [255, 153, 0], default_port: 3306, default_user: "admin", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "planetscale", name: "PlanetScale", subtitle: tn!("compatibile MySQL (SSL)"), kind: Some(DriverKind::MySql), categories: &["SQL"], score: 40, badge: "PS", color: [40, 40, 40], default_port: 3306, default_user: "", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "singlestore", name: "SingleStore", subtitle: tn!("compatibile MySQL"), kind: Some(DriverKind::MySql), categories: &["SQL", "Analytical"], score: 38, badge: "S2", color: [170, 50, 230], default_port: 3306, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "starrocks", name: "StarRocks", subtitle: tn!("protocollo MySQL"), kind: Some(DriverKind::MySql), categories: &["Analytical"], score: 36, badge: "SR", color: [255, 110, 40], default_port: 9030, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "doris", name: "Apache Doris", subtitle: tn!("protocollo MySQL"), kind: Some(DriverKind::MySql), categories: &["Analytical", "Hadoop / BigData"], score: 35, badge: "Do", color: [80, 120, 240], default_port: 9030, default_user: "root", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "oceanbase", name: "OceanBase", subtitle: tn!("modalità MySQL"), kind: Some(DriverKind::MySql), categories: &["SQL"], score: 34, badge: "OB", color: [0, 110, 255], default_port: 2881, default_user: "root@sys", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "clickhouse-my", name: "ClickHouse", subtitle: tn!("tramite protocollo MySQL, porta 9004"), kind: Some(DriverKind::MySql), categories: &["Analytical"], score: 66, badge: "CH", color: [230, 190, 40], default_port: 9004, default_user: "default", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "manticore", name: "Manticore Search", subtitle: tn!("protocollo MySQL"), kind: Some(DriverKind::MySql), categories: &["Full-text search"], score: 30, badge: "Mn", color: [40, 160, 120], default_port: 9306, default_user: "", default_db: "", url_template: "mysql://{host}[:{port}]/[{database}]" },
     // SQL Server family
-    DriverInfo { id: "azuresql", name: "Azure SQL Database", subtitle: "compatibile SQL Server (cifrato)", kind: Some(DriverKind::SqlServer), categories: &["SQL"], score: 60, badge: "Az", color: [0, 120, 212], default_port: 1433, default_user: "", default_db: "master", url_template: "sqlserver://{host}[:{port}][;databaseName={database}]" },
+    DriverInfo { id: "azuresql", name: "Azure SQL Database", subtitle: tn!("compatibile SQL Server (cifrato)"), kind: Some(DriverKind::SqlServer), categories: &["SQL"], score: 60, badge: "Az", color: [0, 120, 212], default_port: 1433, default_user: "", default_db: "master", url_template: "sqlserver://{host}[:{port}][;databaseName={database}]" },
     // MongoDB-compatible services
-    DriverInfo { id: "docdb", name: "Amazon DocumentDB", subtitle: "compatibile MongoDB (TLS)", kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 55, badge: "DD", color: [60, 72, 204], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "cosmos", name: "Cosmos DB", subtitle: "Azure Cosmos DB, API MongoDB (TLS)", kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 54, badge: "Co", color: [0, 120, 212], default_port: 10255, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
-    DriverInfo { id: "ferretdb", name: "FerretDB", subtitle: "compatibile MongoDB", kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 40, badge: "Fe", color: [255, 127, 80], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "docdb", name: "Amazon DocumentDB", subtitle: tn!("compatibile MongoDB (TLS)"), kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 55, badge: "DD", color: [60, 72, 204], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "cosmos", name: "Cosmos DB", subtitle: tn!("Azure Cosmos DB, API MongoDB (TLS)"), kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 54, badge: "Co", color: [0, 120, 212], default_port: 10255, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
+    DriverInfo { id: "ferretdb", name: "FerretDB", subtitle: tn!("compatibile MongoDB"), kind: Some(DriverKind::MongoDb), categories: &["NoSQL"], score: 40, badge: "Fe", color: [255, 127, 80], default_port: 27017, default_user: "", default_db: "admin", url_template: "mongodb://{host}[:{port}]/[{database}]" },
 ];
 
 pub fn drivers() -> &'static [DriverInfo] {
@@ -381,7 +390,7 @@ impl ConnectionConfig {
 
     /// "Produzione", "Staging", "Sviluppo/Test", or None.
     pub fn environment_name(&self) -> Option<&'static str> {
-        ENVIRONMENTS.iter().find(|e| !e.0.is_empty() && e.0 == self.environment).map(|e| crate::i18n::tr(e.1))
+        ENVIRONMENTS.iter().find(|e| !e.0.is_empty() && e.0 == self.environment).map(|e| tr(e.1))
     }
 
     /// The environment's label and colour: PROD, STAGING or TEST, or for a personalised one

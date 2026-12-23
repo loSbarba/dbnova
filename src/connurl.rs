@@ -24,10 +24,10 @@ impl Moved {
     /// How the note under the address calls it.
     pub fn label(self) -> &'static str {
         match self {
-            Moved::Ssl => "connessione cifrata (SSL)",
-            Moved::Timeout => "timeout di connessione",
-            Moved::CaFile => "file dell'autorità di certificazione",
-            Moved::AnyCertificate => "accetta qualsiasi certificato",
+            Moved::Ssl => t!("connessione cifrata (SSL)"),
+            Moved::Timeout => t!("timeout di connessione"),
+            Moved::CaFile => t!("file dell'autorità di certificazione"),
+            Moved::AnyCertificate => t!("accetta qualsiasi certificato"),
         }
     }
 }
@@ -78,11 +78,16 @@ pub fn host_only(c: &ConnectionConfig) -> Vec<String> {
     if c.kind != DriverKind::SqlServer {
         return Vec::new();
     }
-    [("il server", &c.host), ("il database", &c.database), ("il nome utente", &c.user), ("la password", &c.password)]
-        .into_iter()
-        .filter(|(_, v)| !v.is_ascii())
-        .map(|(what, _)| format!("{what} contiene lettere accentate o altri caratteri non ASCII, che SQL Server non accetta nel testo di connessione"))
-        .collect()
+    [
+        (t!("il server contiene lettere accentate o altri caratteri non ASCII, che SQL Server non accetta nel testo di connessione"), &c.host),
+        (t!("il database contiene lettere accentate o altri caratteri non ASCII, che SQL Server non accetta nel testo di connessione"), &c.database),
+        (t!("il nome utente contiene lettere accentate o altri caratteri non ASCII, che SQL Server non accetta nel testo di connessione"), &c.user),
+        (t!("la password contiene lettere accentate o altri caratteri non ASCII, che SQL Server non accetta nel testo di connessione"), &c.password),
+    ]
+    .into_iter()
+    .filter(|(_, v)| !v.is_ascii())
+    .map(|(why, _)| why.to_string())
+    .collect()
 }
 
 // ------------------------------------------------------------------------- fields → address
@@ -226,7 +231,7 @@ fn split_uri(rest: &str) -> Uri<'_> {
 /// `host`, `host:port`, `[v6]:port`: the host (decoded) and the port if written.
 fn host_port(h: &str) -> Result<(String, Option<u16>), String> {
     let (host, port) = if let Some(r) = h.strip_prefix('[') {
-        let (a, after) = r.split_once(']').ok_or_else(|| format!("il server «{h}»"))?;
+        let (a, after) = r.split_once(']').ok_or_else(|| tf!("il server «{nome}»", nome = h))?;
         (a.to_string(), after.strip_prefix(':'))
     } else {
         match h.rsplit_once(':') {
@@ -237,7 +242,7 @@ fn host_port(h: &str) -> Result<(String, Option<u16>), String> {
         }
     };
     let port = match port.filter(|p| !p.is_empty()) {
-        Some(p) => Some(p.parse::<u16>().map_err(|_| format!("la porta «{p}»"))?),
+        Some(p) => Some(p.parse::<u16>().map_err(|_| tf!("la porta «{porta}»", porta = p))?),
         None => None,
     };
     Ok((host, port))
@@ -259,11 +264,11 @@ impl Reader {
     }
 
     fn option(&mut self, key: &str) {
-        self.bad.push(format!("l'opzione «{key}»"));
+        self.bad.push(tf!("l'opzione «{nome}»", nome = key));
     }
 
     fn value(&mut self, key: &str, v: &str) {
-        self.bad.push(format!("il valore «{v}» dell'opzione «{key}»"));
+        self.bad.push(tf!("il valore «{valore}» dell'opzione «{nome}»", valore = v, nome = key));
     }
 
     /// A password written in the address goes to its field (like `take_url_password`).
@@ -288,7 +293,7 @@ impl Reader {
                 }
                 Err(e) => self.bad.push(e),
             },
-            _ => self.bad.push(format!("più server ({})", hosts.join(", "))),
+            _ => self.bad.push(tf!("più server ({elenco})", elenco = hosts.join(", "))),
         }
     }
 
@@ -322,7 +327,7 @@ impl Reader {
     fn mysql(&mut self, url: &str) {
         let url = url.strip_prefix("jdbc:").unwrap_or(url);
         let Some(rest) = url.strip_prefix("mysql://").or_else(|| url.strip_prefix("mariadb://")) else {
-            return self.bad.push("un indirizzo che non inizia con mysql:// o mariadb://".into());
+            return self.bad.push(t!("un indirizzo che non inizia con mysql:// o mariadb://").into());
         };
         let u = split_uri(rest);
         self.server(&u.hosts, 3306);
@@ -353,17 +358,17 @@ impl Reader {
             self.c.database = String::new();
             for p in &pairs {
                 match p.key.to_ascii_lowercase().as_str() {
-                    "host" if p.value.contains(',') => self.bad.push(format!("più server ({})", p.value)),
+                    "host" if p.value.contains(',') => self.bad.push(tf!("più server ({elenco})", elenco = p.value)),
                     "host" => self.c.host = p.value.clone(),
                     "port" => match p.value.parse::<u16>() {
                         Ok(n) => self.c.port = n,
-                        Err(_) => self.bad.push(format!("la porta «{}»", p.value)),
+                        Err(_) => self.bad.push(tf!("la porta «{porta}»", porta = p.value)),
                     },
                     _ => self.postgres_option(&p.key, &p.value),
                 }
             }
         } else {
-            self.bad.push("un indirizzo che non inizia con postgresql:// e non è nella forma host=… dbname=…".into());
+            self.bad.push(t!("un indirizzo che non inizia con postgresql:// e non è nella forma host=… dbname=…").into());
         }
     }
 
@@ -382,7 +387,7 @@ impl Reader {
 
     fn sqlserver(&mut self, url: &str) {
         let Some(entries) = ado_pairs(url).filter(|_| !url.contains("://")) else {
-            return self.bad.push("un testo che non è nella forma server=…;database=…;user=…".into());
+            return self.bad.push(t!("un testo che non è nella forma server=…;database=…;user=…").into());
         };
         self.c.host = String::new();
         self.c.port = 1433;
@@ -398,15 +403,15 @@ impl Reader {
                         None => (s, None),
                     };
                     if host.contains('\\') {
-                        self.bad.push(format!("l'istanza con nome ({host})"));
+                        self.bad.push(tf!("l'istanza con nome ({nome})", nome = host));
                     } else if host.contains(':') {
-                        self.bad.push(format!("il server «{s}»"));
+                        self.bad.push(tf!("il server «{nome}»", nome = s));
                     }
                     self.c.host = host.to_string();
                     if let Some(p) = port {
                         match p.parse::<u16>() {
                             Ok(n) => self.c.port = n,
-                            Err(_) => self.bad.push(format!("la porta «{p}»")),
+                            Err(_) => self.bad.push(tf!("la porta «{porta}»", porta = p)),
                         }
                     }
                 }
@@ -443,10 +448,10 @@ impl Reader {
 
     fn mongo(&mut self, url: &str) {
         if url.starts_with("mongodb+srv://") {
-            return self.bad.push("mongodb+srv:// (l'elenco dei server viene dal DNS)".into());
+            return self.bad.push(t!("mongodb+srv:// (l'elenco dei server viene dal DNS)").into());
         }
         let Some(rest) = url.strip_prefix("mongodb://") else {
-            return self.bad.push("un indirizzo che non inizia con mongodb://".into());
+            return self.bad.push(t!("un indirizzo che non inizia con mongodb://").into());
         };
         let u = split_uri(rest);
         self.server(&u.hosts, 27017);
@@ -454,7 +459,7 @@ impl Reader {
         self.password(u.pass);
         self.c.database = u.path;
         // what the address doesn't say is off, as in URL mode
-        self.c.auth_mechanism = "Automatico".into();
+        self.c.auth_mechanism = "Automatico".into(); // i18n:ok, the saved value
         self.c.replica_set = String::new();
         self.c.direct_connection = false;
         self.c.tls = false;
@@ -468,7 +473,7 @@ impl Reader {
             match k.to_ascii_lowercase().as_str() {
                 "authsource" => auth_source = Some(v.clone()),
                 "authmechanism" if mongo_mechanism(v) => self.c.auth_mechanism = v.clone(),
-                "authmechanism" => self.bad.push(format!("il meccanismo di autenticazione «{v}»")),
+                "authmechanism" => self.bad.push(tf!("il meccanismo di autenticazione «{nome}»", nome = v)),
                 "replicaset" => self.c.replica_set = v.clone(),
                 "directconnection" => flag(self, &mut |c, b| c.direct_connection = b),
                 "tls" | "ssl" => flag(self, &mut |c, b| c.tls = b),
@@ -529,6 +534,18 @@ mod tests {
                 (&b.auth_db, &b.auth_mechanism, &b.replica_set, b.direct_connection, b.tls)
             );
         }
+    }
+
+    /// What is saved doesn't change with the language: "Automatico" is a value of the file.
+    #[test]
+    fn saved_values_stay_the_same_in_english() {
+        let (new, read) = crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let mut c = ConnectionConfig::for_driver(crate::model::driver("mongodb"));
+            let new = c.auth_mechanism.clone();
+            c.url = "mongodb://db.example.com:27017/".into();
+            (new, from_url(&c).ok().map(|p| p.cfg.auth_mechanism))
+        });
+        assert_eq!((new.as_str(), read.as_deref()), ("Automatico", Some("Automatico")));
     }
 
     #[test]

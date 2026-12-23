@@ -1,6 +1,7 @@
 //! "Connetti ad un database": step 1 picks the database, step 2 holds the settings
 //! (tabs Principale / Avanzate / Proprietà driver).
 
+use crate::i18n::tr;
 use crate::icons::{self, Icon};
 use crate::model::{CATEGORIES, ConnectionConfig, DriverKind, SshAuth, drivers};
 use crate::theme::{Palette, semibold};
@@ -139,7 +140,7 @@ impl Wizard {
     fn choose(&mut self, id: &'static str) {
         let d = crate::model::driver(id);
         if d.kind.is_none() {
-            self.notice = Some(format!("{} non è ancora disponibile in questa versione.", d.name));
+            self.notice = Some(tf!("{nome} non è ancora disponibile in questa versione.", nome = d.title()));
             return;
         }
         let keep_name = self.cfg.name.clone();
@@ -171,8 +172,8 @@ fn section(ui: &mut Ui, p: &Palette, title: &str, add: impl FnOnce(&mut Ui)) {
 /// (with a warning that stays visible).
 fn cert_options(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
     ui.horizontal(|ui| {
-        field_label(ui, p, "Certificato server:");
-        let r = ui.checkbox(&mut w.cfg.trust_server_cert, "Accetta qualsiasi certificato (non sicuro)");
+        field_label(ui, p, t!("Certificato server:"));
+        let r = ui.checkbox(&mut w.cfg.trust_server_cert, t!("Accetta qualsiasi certificato (non sicuro)"));
         if r.changed() && w.cfg.trust_server_cert {
             w.cfg.cert_sha256 = None;
         }
@@ -183,7 +184,7 @@ fn cert_options(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
             ui.label(RichText::new("⚠").color(p.folder));
             ui.add(
                 egui::Label::new(
-                    RichText::new("Il certificato e il nome del server non vengono verificati: chi intercetta la rete può fingersi il server e leggere password e dati.")
+                    RichText::new(t!("Il certificato e il nome del server non vengono verificati: chi intercetta la rete può fingersi il server e leggere password e dati."))
                         .small()
                         .color(p.err),
                 )
@@ -194,18 +195,18 @@ fn cert_options(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
     }
     if let Some(fp) = w.cfg.cert_sha256.clone() {
         ui.horizontal(|ui| {
-            field_label(ui, p, "Certificato fidato:");
-            ui.add(egui::Label::new(RichText::new(&fp).monospace().size(11.0).color(p.text)).truncate()).on_hover_text(format!("Impronta SHA-256: {fp}"));
-            if ui.small_button("Dimentica").on_hover_text("Torna alla verifica normale del certificato").clicked() {
+            field_label(ui, p, t!("Certificato fidato:"));
+            ui.add(egui::Label::new(RichText::new(&fp).monospace().size(11.0).color(p.text)).truncate()).on_hover_text(tf!("Impronta SHA-256: {impronta}", impronta = fp));
+            if ui.small_button(t!("Dimentica")).on_hover_text(t!("Torna alla verifica normale del certificato")).clicked() {
                 w.cfg.cert_sha256 = None;
             }
         });
     }
     ui.horizontal(|ui| {
-        field_label(ui, p, "File CA (PEM):");
-        ui.add(egui::TextEdit::singleline(&mut w.cfg.ca_file).hint_text("(solo le autorità del sistema)").desired_width(ui.available_width() - 120.0));
-        if ui.button("Sfoglia…").clicked() {
-            if let Some(f) = rfd::FileDialog::new().add_filter("Certificati", &["pem", "crt", "cer"]).pick_file() {
+        field_label(ui, p, t!("File CA (PEM):"));
+        ui.add(egui::TextEdit::singleline(&mut w.cfg.ca_file).hint_text(t!("(solo le autorità del sistema)")).desired_width(ui.available_width() - 120.0));
+        if ui.button(t!("Sfoglia…")).clicked() {
+            if let Some(f) = rfd::FileDialog::new().add_filter(t!("Certificati"), &["pem", "crt", "cer"]).pick_file() {
                 w.cfg.ca_file = f.to_string_lossy().to_string();
             }
         }
@@ -242,14 +243,14 @@ pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
         // header
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new("Connetti ad un database").small().color(p.weak));
+                ui.label(RichText::new(t!("Connetti ad un database")).small().color(p.weak));
                 if w.step == 1 {
-                    ui.label(RichText::new("Seleziona il tuo database").font(semibold(20.0)).color(p.text));
-                    ui.label(RichText::new("Crea una nuova connessione. Trova il database nell'elenco qui sotto.").color(p.weak));
+                    ui.label(RichText::new(t!("Seleziona il tuo database")).font(semibold(20.0)).color(p.text));
+                    ui.label(RichText::new(t!("Crea una nuova connessione. Trova il database nell'elenco qui sotto.")).color(p.weak));
                 } else {
                     let d = w.cfg.driver();
                     ui.label(RichText::new(d.label()).font(semibold(20.0)).color(p.text));
-                    ui.label(RichText::new(d.subtitle).color(p.weak));
+                    ui.label(RichText::new(d.detail()).color(p.weak));
                 }
             });
             if w.step == 2 {
@@ -271,7 +272,7 @@ pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
         // footer
         ui.horizontal(|ui| {
             if w.step == 2 {
-                let label = if w.testing { "Connessione in corso…" } else { "Tenta di stabilire una connessione…" };
+                let label = if w.testing { t!("Connessione in corso…") } else { t!("Tenta di stabilire una connessione…") };
                 if ui.add_enabled(!w.testing, egui::Button::new(label)).clicked() {
                     action = WizardAction::Test;
                 }
@@ -279,27 +280,27 @@ pub fn show(ctx: &egui::Context, w: &mut Wizard, p: &Palette) -> WizardAction {
                     ui.spinner();
                 } else if let Some((ok, msg)) = &w.test {
                     // always visible, whatever tab or scroll position: the detail is in the box below
-                    let (text, col) = if *ok { ("✔ Connessione riuscita", p.ok) } else { ("✖ Connessione non riuscita", p.err) };
+                    let (text, col) = if *ok { (t!("✔ Connessione riuscita"), p.ok) } else { (t!("✖ Connessione non riuscita"), p.err) };
                     ui.add(egui::Label::new(RichText::new(text).font(semibold(13.0)).color(col)).truncate()).on_hover_text(msg.as_str());
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Annulla").clicked() {
+                if ui.button(t!("Annulla")).clicked() {
                     action = WizardAction::Cancel;
                 }
                 let can_finish = w.step == 2;
-                let fine = egui::Button::new(RichText::new("Fine").color(if can_finish { Color32::WHITE } else { p.weak }))
+                let fine = egui::Button::new(RichText::new(t!("Fine")).color(if can_finish { Color32::WHITE } else { p.weak }))
                     .fill(if can_finish { p.accent } else { p.surface2 })
                     .min_size(vec2(90.0, 28.0));
                 if ui.add_enabled(can_finish, fine).clicked() {
                     action = WizardAction::Finish;
                 }
-                if ui.add_enabled(w.step == 1 && w.chosen.is_some(), egui::Button::new("Avanti >")).clicked() {
+                if ui.add_enabled(w.step == 1 && w.chosen.is_some(), egui::Button::new(t!("Avanti >"))).clicked() {
                     if let Some(id) = w.chosen {
                         w.choose(id);
                     }
                 }
-                if ui.add_enabled(w.step == 2 && !w.editing, egui::Button::new("< Indietro")).clicked() {
+                if ui.add_enabled(w.step == 2 && !w.editing, egui::Button::new(t!("< Indietro"))).clicked() {
                     w.step = 1;
                 }
             });
@@ -349,11 +350,11 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
             ui.set_max_height(h);
             ui.horizontal(|ui| {
                 icons::icon(ui, Icon::Search, p, 16.0);
-                ui.add(egui::TextEdit::singleline(&mut w.search).hint_text("Cerca un database…").desired_width(360.0));
+                ui.add(egui::TextEdit::singleline(&mut w.search).hint_text(t!("Cerca un database…")).desired_width(360.0));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.radio_value(&mut w.sort_score, true, "Popolarità");
-                    ui.radio_value(&mut w.sort_score, false, "Nome");
-                    ui.label(RichText::new("Ordina per:").color(p.weak));
+                    ui.radio_value(&mut w.sort_score, true, t!("Popolarità"));
+                    ui.radio_value(&mut w.sort_score, false, t!("Nome"));
+                    ui.label(RichText::new(t!("Ordina per:")).color(p.weak));
                 });
             });
             if let Some(n) = &w.notice {
@@ -365,12 +366,12 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
             let mut list: Vec<_> = drivers()
                 .iter()
                 .filter(|d| cat == "All" || d.categories.contains(&cat))
-                .filter(|d| q.is_empty() || d.name.to_lowercase().contains(&q) || d.subtitle.to_lowercase().contains(&q))
+                .filter(|d| q.is_empty() || d.title().to_lowercase().contains(&q) || d.detail().to_lowercase().contains(&q))
                 .collect();
             if w.sort_score {
                 list.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.is_none().cmp(&b.kind.is_none())));
             } else {
-                list.sort_by(|a, b| a.name.cmp(b.name));
+                list.sort_by(|a, b| a.title().cmp(b.title()));
             }
             let mut area = egui::ScrollArea::vertical().max_height(h - 50.0).auto_shrink(false);
             if let Some(y) = w.demo_scroll.take() {
@@ -399,10 +400,10 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             let b = egui::Rect::from_center_size(rect.center_top() + vec2(0.0, 38.0), Vec2::splat(46.0));
                             crate::logos::db_icon(ui.painter(), b, d, p, !avail);
                             // the name: up to two centred lines from a fixed top, then "…"
-                            let name = crate::fit::fit(ui.painter(), d.name, semibold(13.0), if avail { p.text } else { p.weak }, tile.x - 14.0, 2, true);
+                            let name = crate::fit::fit(ui.painter(), d.title(), semibold(13.0), if avail { p.text } else { p.weak }, tile.x - 14.0, 2, true);
                             ui.painter().galley(rect.center_top() + vec2(0.0, 68.0), name.galley.clone(), p.text);
                             let (small, small_col) = if !avail {
-                                ("in arrivo", p.weak)
+                                (t!("in arrivo"), p.weak)
                             } else if d.id == "mongodb" {
                                 ("2.6+", p.ok)
                             } else {
@@ -411,7 +412,7 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             if !small.is_empty() {
                                 ui.painter().text(rect.center_bottom() - vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, small, egui::FontId::proportional(10.5), small_col);
                             }
-                            let tip = if name.cut { format!("{}\n{}", d.label(), d.subtitle) } else { d.subtitle.to_string() };
+                            let tip = if name.cut { format!("{}\n{}", d.label(), d.detail()) } else { d.detail().to_string() };
                             let resp = resp.on_hover_text(tip);
                             if resp.clicked() {
                                 w.chosen = Some(d.id);
@@ -435,12 +436,12 @@ const TAB_DRIVER: u8 = 3;
 
 /// "Tunnel SSH": the SSH server, how to log in, and the server key accepted so far.
 fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
-    section(ui, p, "Tunnel SSH", |ui| {
-        ui.checkbox(&mut w.cfg.ssh.enabled, "Collegati attraverso un server SSH");
+    section(ui, p, t!("Tunnel SSH"), |ui| {
+        ui.checkbox(&mut w.cfg.ssh.enabled, t!("Collegati attraverso un server SSH"));
         ui.add(
             egui::Label::new(
                 RichText::new(
-                    "Dbnova entra nel server SSH e da lì raggiunge il database: host e porta della scheda Principale sono quelli visti dal server SSH (spesso localhost).",
+                    t!("Dbnova entra nel server SSH e da lì raggiunge il database: host e porta della scheda Principale sono quelli visti dal server SSH (spesso localhost)."),
                 )
                 .small()
                 .color(p.weak),
@@ -452,9 +453,9 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            field_label(ui, p, "Host SSH:");
+            field_label(ui, p, t!("Host SSH:"));
             let host = ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.host).hint_text("bastion.example.com").desired_width(260.0));
-            ui.label(RichText::new("Porta:").color(p.weak));
+            ui.label(RichText::new(t!("Porta:")).color(p.weak));
             let port = ui.add(egui::DragValue::new(&mut w.cfg.ssh.port).range(1..=65535));
             // another server: the key accepted for the old one doesn't count any more
             if (host.changed() || port.changed()) && w.cfg.ssh.host_key.is_some() {
@@ -463,30 +464,30 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
             }
         });
         ui.horizontal(|ui| {
-            field_label(ui, p, "Utente SSH:");
+            field_label(ui, p, t!("Utente SSH:"));
             ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.user).desired_width(260.0));
         });
         ui.horizontal(|ui| {
-            field_label(ui, p, "Autenticazione:");
+            field_label(ui, p, t!("Autenticazione:"));
             ui.radio_value(&mut w.cfg.ssh.auth, SshAuth::Password, "Password");
-            ui.radio_value(&mut w.cfg.ssh.auth, SshAuth::Key, "Chiave privata");
-            ui.radio_value(&mut w.cfg.ssh.auth, SshAuth::Agent, "Agente SSH");
+            ui.radio_value(&mut w.cfg.ssh.auth, SshAuth::Key, t!("Chiave privata"));
+            ui.radio_value(&mut w.cfg.ssh.auth, SshAuth::Agent, t!("Agente SSH"));
         });
         match w.cfg.ssh.auth {
             SshAuth::Password => {
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Password SSH:");
+                    field_label(ui, p, t!("Password SSH:"));
                     ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.secret).password(!w.show_password).desired_width(260.0));
-                    ui.checkbox(&mut w.show_password, "Mostra");
-                    ui.checkbox(&mut w.cfg.ssh.save_secret, "Salva password");
+                    ui.checkbox(&mut w.show_password, t!("Mostra"));
+                    ui.checkbox(&mut w.cfg.ssh.save_secret, t!("Salva password"));
                 });
             }
             SshAuth::Key => {
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "File della chiave:");
+                    field_label(ui, p, t!("File della chiave:"));
                     ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.key_path).hint_text("~/.ssh/id_ed25519").desired_width(ui.available_width() - 120.0));
-                    if ui.button("Sfoglia…").clicked() {
-                        let mut d = rfd::FileDialog::new().set_title("Chiave privata SSH");
+                    if ui.button(t!("Sfoglia…")).clicked() {
+                        let mut d = rfd::FileDialog::new().set_title(t!("Chiave privata SSH"));
                         if let Some(dir) = dirs::home_dir().map(|h| h.join(".ssh")).filter(|d| d.is_dir()) {
                             d = d.set_directory(dir);
                         }
@@ -497,20 +498,20 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
                 });
                 ui.horizontal(|ui| {
                     field_label(ui, p, "Passphrase:");
-                    ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.secret).password(!w.show_password).hint_text("(se la chiave è protetta)").desired_width(260.0));
-                    ui.checkbox(&mut w.show_password, "Mostra");
-                    ui.checkbox(&mut w.cfg.ssh.save_secret, "Salva passphrase");
+                    ui.add(egui::TextEdit::singleline(&mut w.cfg.ssh.secret).password(!w.show_password).hint_text(t!("(se la chiave è protetta)")).desired_width(260.0));
+                    ui.checkbox(&mut w.show_password, t!("Mostra"));
+                    ui.checkbox(&mut w.cfg.ssh.save_secret, t!("Salva passphrase"));
                 });
                 ui.horizontal(|ui| {
                     field_label(ui, p, "");
-                    ui.label(RichText::new("Formati OpenSSH e PEM. Della chiave si salva solo il percorso, mai il contenuto.").small().color(p.weak));
+                    ui.label(RichText::new(t!("Formati OpenSSH e PEM. Della chiave si salva solo il percorso, mai il contenuto.")).small().color(p.weak));
                 });
             }
             SshAuth::Agent => {
                 let text = if cfg!(target_os = "windows") {
-                    "Usa le chiavi dell'agente OpenSSH (servizio «OpenSSH Authentication Agent», chiavi aggiunte con ssh-add) oppure di Pageant."
+                    t!("Usa le chiavi dell'agente OpenSSH (servizio «OpenSSH Authentication Agent», chiavi aggiunte con ssh-add) oppure di Pageant.")
                 } else {
-                    "Usa le chiavi di ssh-agent (variabile SSH_AUTH_SOCK, chiavi aggiunte con ssh-add)."
+                    t!("Usa le chiavi di ssh-agent (variabile SSH_AUTH_SOCK, chiavi aggiunte con ssh-add).")
                 };
                 ui.horizontal(|ui| {
                     field_label(ui, p, "");
@@ -520,20 +521,20 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            field_label(ui, p, "Chiave del server:");
+            field_label(ui, p, t!("Chiave del server:"));
             match w.cfg.ssh.host_key.clone() {
                 Some(fp) => {
                     let ty = if w.cfg.ssh.host_key_type.is_empty() { String::new() } else { format!("{} ", w.cfg.ssh.host_key_type) };
                     ui.add(egui::Label::new(RichText::new(format!("{ty}{fp}")).monospace().size(11.0).color(p.text)).truncate())
-                        .on_hover_text("Impronta accettata: un server con un'altra chiave viene bloccato");
-                    if !w.confirm_forget_key && ui.small_button("Dimentica chiave").clicked() {
+                        .on_hover_text(t!("Impronta accettata: un server con un'altra chiave viene bloccato"));
+                    if !w.confirm_forget_key && ui.small_button(t!("Dimentica chiave")).clicked() {
                         w.confirm_forget_key = true;
                     }
                 }
                 None => {
                     ui.add(
                         egui::Label::new(
-                            RichText::new("non ancora confermata: al primo collegamento Dbnova mostra l'impronta e chiede conferma (se non è già in known_hosts)")
+                            RichText::new(t!("non ancora confermata: al primo collegamento Dbnova mostra l'impronta e chiede conferma (se non è già in known_hosts)"))
                                 .small()
                                 .color(p.weak),
                         )
@@ -548,7 +549,7 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
                 ui.label(RichText::new("⚠").color(p.folder));
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Dimenticare la chiave accettata? Al prossimo collegamento la chiave del server verrà mostrata di nuovo da confermare.")
+                        RichText::new(t!("Dimenticare la chiave accettata? Al prossimo collegamento la chiave del server verrà mostrata di nuovo da confermare."))
                             .small()
                             .color(p.text),
                     )
@@ -557,12 +558,12 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
             });
             ui.horizontal(|ui| {
                 field_label(ui, p, "");
-                if ui.button(RichText::new("Sì, dimentica la chiave").color(p.err)).clicked() {
+                if ui.button(RichText::new(t!("Sì, dimentica la chiave")).color(p.err)).clicked() {
                     w.cfg.ssh.host_key = None;
                     w.cfg.ssh.host_key_type.clear();
                     w.confirm_forget_key = false;
                 }
-                if ui.button("Annulla").clicked() {
+                if ui.button(t!("Annulla")).clicked() {
                     w.confirm_forget_key = false;
                 }
             });
@@ -570,7 +571,7 @@ fn ssh_tab(ui: &mut Ui, p: &Palette, w: &mut Wizard) {
         if w.cfg.kind.is_mongo() {
             ui.add_space(4.0);
             ui.label(
-                RichText::new("MongoDB attraverso il tunnel: un solo server (niente mongodb+srv:// né replica set); il TLS, se attivo, lo fa il tunnel con il nome reale del server.")
+                RichText::new(t!("MongoDB attraverso il tunnel: un solo server (niente mongodb+srv:// né replica set); il TLS, se attivo, lo fa il tunnel con il nome reale del server."))
                     .small()
                     .color(p.weak),
             );
@@ -583,19 +584,19 @@ fn mode_note(ui: &mut Ui, p: &Palette, note: &ModeNote) {
     let (title, parts, end, warn) = match note {
         ModeNote::None => return,
         ModeNote::Moved(what) => {
-            let text = format!("Dall'indirizzo: {} ora nella scheda Avanzate.", what.iter().map(|m| m.label()).collect::<Vec<_>>().join(", "));
+            let text = tf!("Dall'indirizzo: {parti} ora nella scheda Avanzate.", parti = what.iter().map(|m| m.label()).collect::<Vec<_>>().join(", "));
             (text, &[][..], "", false)
         }
         ModeNote::StaysUrl(parts) => (
-            "Questo indirizzo non si può trasformare nei campi Host, perché contiene:".to_string(),
+            t!("Questo indirizzo non si può trasformare nei campi Host, perché contiene:").to_string(),
             &parts[..],
-            "Si usa solo in modalità URL, quindi la connessione resta così. Per passare a Host, togli queste parti dall'indirizzo.",
+            t!("Si usa solo in modalità URL, quindi la connessione resta così. Per passare a Host, togli queste parti dall'indirizzo."),
             true,
         ),
         ModeNote::StaysHost(parts) => (
-            "Questa connessione non si può scrivere come URL, perché:".to_string(),
+            t!("Questa connessione non si può scrivere come URL, perché:").to_string(),
             &parts[..],
-            "Si usa solo in modalità Host, quindi la connessione resta così.",
+            t!("Si usa solo in modalità Host, quindi la connessione resta così."),
             true,
         ),
     };
@@ -619,13 +620,13 @@ fn mode_note(ui: &mut Ui, p: &Palette, note: &ModeNote) {
 fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
     let kind = w.cfg.kind;
     let tabs: &[(u8, &str)] = if kind.is_file() {
-        &[(0, "Principale"), (1, "Avanzate"), (TAB_DRIVER, "Proprietà driver")]
+        &[(0, tn!("Principale")), (1, tn!("Avanzate")), (TAB_DRIVER, tn!("Proprietà driver"))]
     } else {
-        &[(0, "Principale"), (1, "Avanzate"), (TAB_SSH, "SSH"), (TAB_DRIVER, "Proprietà driver")]
+        &[(0, tn!("Principale")), (1, tn!("Avanzate")), (TAB_SSH, "SSH"), (TAB_DRIVER, tn!("Proprietà driver"))]
     };
     ui.horizontal(|ui| {
         for (i, t) in tabs {
-            let label = if *i == TAB_SSH && w.cfg.ssh.enabled { format!("{t} ●") } else { t.to_string() };
+            let label = if *i == TAB_SSH && w.cfg.ssh.enabled { format!("{t} ●") } else { tr(t).to_string() };
             if ui.selectable_label(w.tab == *i, label).clicked() {
                 w.tab = *i;
             }
@@ -636,7 +637,7 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
             section(ui, p, "Server", |ui| {
                 if !kind.is_file() {
                     ui.horizontal(|ui| {
-                        field_label(ui, p, "Connetti tramite:");
+                        field_label(ui, p, t!("Connetti tramite:"));
                         let mut url = w.cfg.use_url;
                         ui.radio_value(&mut url, false, "Host");
                         ui.radio_value(&mut url, true, "URL");
@@ -665,34 +666,34 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                 mode_note(ui, p, &w.mode_note);
                 if kind == DriverKind::Csv {
                     ui.horizontal(|ui| {
-                        field_label(ui, p, "Cartella o file CSV:");
+                        field_label(ui, p, t!("Cartella o file CSV:"));
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.file_path).desired_width(ui.available_width() - 210.0));
-                        if ui.button("Cartella…").clicked() {
+                        if ui.button(t!("Cartella…")).clicked() {
                             if let Some(f) = rfd::FileDialog::new().pick_folder() {
                                 w.cfg.file_path = f.to_string_lossy().to_string();
                             }
                         }
-                        if ui.button("File…").clicked() {
+                        if ui.button(t!("File…")).clicked() {
                             if let Some(f) = rfd::FileDialog::new().add_filter("CSV", &["csv", "tsv", "txt"]).pick_file() {
                                 w.cfg.file_path = f.to_string_lossy().to_string();
                             }
                         }
                     });
-                    ui.label(RichText::new("Ogni file diventa una tabella da interrogare in SQL. I file non vengono modificati.").small().color(p.weak));
+                    ui.label(RichText::new(t!("Ogni file diventa una tabella da interrogare in SQL. I file non vengono modificati.")).small().color(p.weak));
                 } else if kind.is_file() {
                     ui.horizontal(|ui| {
-                        field_label(ui, p, "Percorso del file:");
+                        field_label(ui, p, t!("Percorso del file:"));
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.file_path).desired_width(ui.available_width() - 190.0));
-                        if ui.button("Sfoglia…").clicked() {
+                        if ui.button(t!("Sfoglia…")).clicked() {
                             if let Some(f) = rfd::FileDialog::new()
                                 .add_filter("SQLite", &["db", "sqlite", "sqlite3", "db3"])
-                                .add_filter("Tutti i file", &["*"])
+                                .add_filter(t!("Tutti i file"), &["*"])
                                 .pick_file()
                             {
                                 w.cfg.file_path = f.to_string_lossy().to_string();
                             }
                         }
-                        if ui.button("Crea nuovo…").clicked() {
+                        if ui.button(t!("Crea nuovo…")).clicked() {
                             if let Some(f) = rfd::FileDialog::new().add_filter("SQLite", &["sqlite", "db"]).set_file_name("nuovo.sqlite").save_file() {
                                 w.cfg.file_path = f.to_string_lossy().to_string();
                             }
@@ -702,7 +703,7 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                     ui.horizontal(|ui| {
                         field_label(ui, p, "Server host:");
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.host).desired_width(ui.available_width() - 150.0));
-                        ui.label(RichText::new("Porta:").color(p.weak));
+                        ui.label(RichText::new(t!("Porta:")).color(p.weak));
                         let mut port = w.cfg.port.to_string();
                         if ui.add(egui::TextEdit::singleline(&mut port).desired_width(70.0)).changed() {
                             w.cfg.port = port.trim().parse().unwrap_or(0);
@@ -710,60 +711,65 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                     });
                     ui.horizontal(|ui| {
                         field_label(ui, p, "Database:");
-                        let hint = if kind.is_mongo() { "(facoltativo) database iniziale" } else { "" };
+                        let hint = if kind.is_mongo() { t!("(facoltativo) database iniziale") } else { "" };
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.database).hint_text(hint).desired_width(ui.available_width() - 190.0));
                         if kind != DriverKind::Postgres && kind != DriverKind::SqlServer {
-                            ui.checkbox(&mut w.cfg.show_all_databases, "Mostra tutti i database");
+                            ui.checkbox(&mut w.cfg.show_all_databases, t!("Mostra tutti i database"));
                         }
                     });
                 }
             });
             if !kind.is_file() && !w.cfg.use_url {
-                section(ui, p, "Autenticazione", |ui| {
+                section(ui, p, t!("Autenticazione"), |ui| {
                     ui.horizontal(|ui| {
-                        field_label(ui, p, "Nome utente:");
+                        field_label(ui, p, t!("Nome utente:"));
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.user).desired_width(260.0));
                     });
                     ui.horizontal(|ui| {
                         field_label(ui, p, "Password:");
                         ui.add(egui::TextEdit::singleline(&mut w.cfg.password).password(!w.show_password).desired_width(260.0));
-                        ui.checkbox(&mut w.show_password, "Mostra");
-                        ui.checkbox(&mut w.cfg.save_password, "Salva password");
+                        ui.checkbox(&mut w.show_password, t!("Mostra"));
+                        ui.checkbox(&mut w.cfg.save_password, t!("Salva password"));
                     });
                     if kind.is_mongo() {
                         ui.horizontal(|ui| {
-                            field_label(ui, p, "Database di autenticazione:");
+                            field_label(ui, p, t!("Database di autenticazione:"));
                             ui.add(egui::TextEdit::singleline(&mut w.cfg.auth_db).desired_width(160.0));
                         });
                         ui.horizontal(|ui| {
-                            field_label(ui, p, "Meccanismo:");
-                            egui::ComboBox::from_id_salt("mech").selected_text(w.cfg.auth_mechanism.clone()).show_ui(ui, |ui| {
-                                for m in ["Automatico", "SCRAM-SHA-256", "SCRAM-SHA-1", "MONGODB-CR"] {
-                                    ui.selectable_value(&mut w.cfg.auth_mechanism, m.to_string(), m);
+                            field_label(ui, p, t!("Meccanismo:"));
+                            // the saved value is the Italian word
+                            let shown = |m: &str| {
+                                let auto = m == "Automatico"; // i18n:ok
+                                if auto { t!("Automatico").to_string() } else { m.to_string() }
+                            };
+                            egui::ComboBox::from_id_salt("mech").selected_text(shown(&w.cfg.auth_mechanism)).show_ui(ui, |ui| {
+                                for m in ["Automatico", "SCRAM-SHA-256", "SCRAM-SHA-1", "MONGODB-CR"] { // i18n:ok
+                                    ui.selectable_value(&mut w.cfg.auth_mechanism, m.to_string(), shown(m));
                                 }
                             });
-                            ui.label(RichText::new("Automatico sceglie in base alla versione: SCRAM-SHA-256 (4.0+), SCRAM-SHA-1 (3.0+), MONGODB-CR (2.6)").small().color(p.weak));
+                            ui.label(RichText::new(t!("Automatico sceglie in base alla versione: SCRAM-SHA-256 (4.0+), SCRAM-SHA-1 (3.0+), MONGODB-CR (2.6)")).small().color(p.weak));
                         });
                     }
                 });
             }
-            section(ui, p, "Dettagli connessione", |ui| {
+            section(ui, p, t!("Dettagli connessione"), |ui| {
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Nome connessione:");
+                    field_label(ui, p, t!("Nome connessione:"));
                     let hint = default_name(&w.cfg);
                     ui.add(egui::TextEdit::singleline(&mut w.cfg.name).hint_text(hint).desired_width(360.0));
                 });
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Ambiente:");
+                    field_label(ui, p, t!("Ambiente:"));
                     // "Personalizzato": no named environment, a colour and a short text of one's own
                     let personal = w.cfg.environment.is_empty() && w.cfg.color.is_some();
-                    let current = if personal { "Personalizzato" } else { crate::model::ENVIRONMENTS.iter().find(|e| e.0 == w.cfg.environment).map(|e| e.1).unwrap_or("Nessuno") };
+                    let current = if personal { t!("Personalizzato") } else { crate::model::ENVIRONMENTS.iter().find(|e| e.0 == w.cfg.environment).map(|e| tr(e.1)).unwrap_or(t!("Nessuno")) };
                     egui::ComboBox::from_id_salt("environment").selected_text(current).width(170.0).show_ui(ui, |ui| {
                         for (key, name) in crate::model::ENVIRONMENTS {
                             ui.horizontal(|ui| {
                                 env_swatch(ui, crate::model::environment_rgb(key));
                                 let on = !personal && w.cfg.environment == *key;
-                                if ui.selectable_label(on, *name).clicked() {
+                                if ui.selectable_label(on, tr(name)).clicked() {
                                     w.cfg.environment = key.to_string();
                                     if key.is_empty() {
                                         w.cfg.color = None;
@@ -773,22 +779,22 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                         }
                         ui.horizontal(|ui| {
                             env_swatch(ui, Some(w.cfg.color.unwrap_or([37, 99, 235])));
-                            if ui.selectable_label(personal, "Personalizzato").clicked() {
+                            if ui.selectable_label(personal, t!("Personalizzato")).clicked() {
                                 w.cfg.environment.clear();
                                 w.cfg.color = Some(w.cfg.color.unwrap_or([37, 99, 235]));
                             }
                         });
                     });
                     if personal {
-                        ui.label(RichText::new("Etichetta:").color(p.weak));
+                        ui.label(RichText::new(t!("Etichetta:")).color(p.weak));
                         let r = ui.add(egui::TextEdit::singleline(&mut w.cfg.env_label).char_limit(crate::model::ENV_LABEL_MAX).hint_text("CUSTOM").desired_width(90.0));
-                        r.on_hover_text("Il testo dell'etichetta accanto al nome (al massimo 8 caratteri)");
+                        r.on_hover_text(t!("Il testo dell'etichetta accanto al nome (al massimo 8 caratteri)"));
                         if let Some(c) = &mut w.cfg.color {
                             egui::color_picker::color_edit_button_srgb(ui, c);
                         }
                     } else if !w.cfg.environment.is_empty() {
                         let mut custom = w.cfg.color.is_some();
-                        if ui.checkbox(&mut custom, "Colore personalizzato").changed() {
+                        if ui.checkbox(&mut custom, t!("Colore personalizzato")).changed() {
                             w.cfg.color = if custom { Some(crate::model::environment_rgb(&w.cfg.environment).unwrap_or([37, 99, 235])) } else { None };
                         }
                         if let Some(c) = &mut w.cfg.color {
@@ -804,19 +810,19 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                         let galley = crate::app::pill_galley(ui, &text);
                         let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 16.0), egui::Sense::hover());
                         crate::app::paint_pill(ui.painter(), rect, col, galley);
-                        ui.label(RichText::new("così appare accanto al nome della connessione").small().color(p.weak));
+                        ui.label(RichText::new(t!("così appare accanto al nome della connessione")).small().color(p.weak));
                     });
                 }
                 if w.cfg.is_production() {
                     ui.horizontal(|ui| {
                         field_label(ui, p, "");
-                        ui.label(RichText::new("Su Produzione ogni istruzione che modifica i dati chiede conferma prima di partire.").small().color(p.weak));
+                        ui.label(RichText::new(t!("Su Produzione ogni istruzione che modifica i dati chiede conferma prima di partire.")).small().color(p.weak));
                     });
                 }
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Sola lettura:");
-                    ui.checkbox(&mut w.cfg.read_only, "Impedisci le modifiche ai dati")
-                        .on_hover_text("La sessione si apre in sola lettura dove il database lo permette, e le istruzioni che modificano dati o struttura vengono bloccate prima dell'invio");
+                    field_label(ui, p, t!("Sola lettura:"));
+                    ui.checkbox(&mut w.cfg.read_only, t!("Impedisci le modifiche ai dati"))
+                        .on_hover_text(t!("La sessione si apre in sola lettura dove il database lo permette, e le istruzioni che modificano dati o struttura vengono bloccate prima dell'invio"));
                 });
             });
             if let Some((ok, msg)) = &w.test {
@@ -828,7 +834,7 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                     .inner_margin(12)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new(if *ok { "✔ Connessione riuscita" } else { "✖ Connessione non riuscita" }).font(semibold(14.0)).color(if *ok { p.ok } else { p.err }));
+                        ui.label(RichText::new(if *ok { t!("✔ Connessione riuscita") } else { t!("✖ Connessione non riuscita") }).font(semibold(14.0)).color(if *ok { p.ok } else { p.err }));
                         if crate::db::split_details(msg).1.is_some() {
                             crate::app::error_body(ui, p, msg, "wizard-test-err");
                         } else {
@@ -843,55 +849,55 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
             }
         }
         1 => {
-            section(ui, p, "Avanzate", |ui| {
+            section(ui, p, t!("Avanzate"), |ui| {
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Timeout di connessione:");
+                    field_label(ui, p, t!("Timeout di connessione:"));
                     let mut secs = (w.cfg.connect_timeout_ms / 1000) as u32;
                     if ui.add(egui::DragValue::new(&mut secs).range(1..=120).suffix(" s")).changed() {
                         w.cfg.connect_timeout_ms = secs as u64 * 1000;
                     }
-                    ui.label(RichText::new("quanto aspettare il server quando ci si collega (le query hanno un limite a parte)").small().color(p.weak));
+                    ui.label(RichText::new(t!("quanto aspettare il server quando ci si collega (le query hanno un limite a parte)")).small().color(p.weak));
                 });
                 ui.horizontal(|ui| {
-                    field_label(ui, p, "Limite di tempo query:");
+                    field_label(ui, p, t!("Limite di tempo query:"));
                     let mut general = w.cfg.query_timeout_secs.is_none();
-                    if ui.checkbox(&mut general, "Usa l'impostazione generale").changed() {
+                    if ui.checkbox(&mut general, t!("Usa l'impostazione generale")).changed() {
                         w.cfg.query_timeout_secs = if general { None } else { Some(60) };
                     }
                     if let Some(s) = &mut w.cfg.query_timeout_secs {
                         ui.add(egui::DragValue::new(s).range(0..=86_400).suffix(" s"));
-                        ui.label(RichText::new("0 = nessun limite").small().color(p.weak));
+                        ui.label(RichText::new(t!("0 = nessun limite")).small().color(p.weak));
                     }
                 });
                 match kind {
                     DriverKind::MongoDb => {
                         ui.horizontal(|ui| {
                             field_label(ui, p, "Replica set:");
-                            ui.add(egui::TextEdit::singleline(&mut w.cfg.replica_set).hint_text("(nessuno)").desired_width(200.0));
+                            ui.add(egui::TextEdit::singleline(&mut w.cfg.replica_set).hint_text(t!("(nessuno)")).desired_width(200.0));
                         });
                         ui.horizontal(|ui| {
-                            field_label(ui, p, "Connessione diretta:");
-                            ui.checkbox(&mut w.cfg.direct_connection, "Collegati solo a questo server (consigliato senza replica set)");
+                            field_label(ui, p, t!("Connessione diretta:"));
+                            ui.checkbox(&mut w.cfg.direct_connection, t!("Collegati solo a questo server (consigliato senza replica set)"));
                         });
                         ui.horizontal(|ui| {
                             field_label(ui, p, "TLS / SSL:");
-                            ui.checkbox(&mut w.cfg.tls, "Usa TLS");
+                            ui.checkbox(&mut w.cfg.tls, t!("Usa TLS"));
                         });
                         cert_options(ui, p, w);
                         ui.add_space(6.0);
-                        ui.label(RichText::new("Versioni supportate: MongoDB 2.6, 3.x, 4.x, 5.x, 6.x, 7.x, 8.x e successive, anche DocumentDB, Cosmos DB e FerretDB.").color(p.weak));
+                        ui.label(RichText::new(t!("Versioni supportate: MongoDB 2.6, 3.x, 4.x, 5.x, 6.x, 7.x, 8.x e successive, anche DocumentDB, Cosmos DB e FerretDB.")).color(p.weak));
                     }
                     DriverKind::Postgres | DriverKind::MySql | DriverKind::SqlServer => {
                         ui.horizontal(|ui| {
-                            field_label(ui, p, "Connessione cifrata (SSL):");
+                            field_label(ui, p, t!("Connessione cifrata (SSL):"));
                             egui::ComboBox::from_id_salt("sslmode")
                                 .selected_text(match w.cfg.ssl_mode.as_str() {
-                                    "require" => "Obbligatoria",
-                                    "disable" => "Disattivata",
-                                    _ => "Se disponibile",
+                                    "require" => t!("Obbligatoria"),
+                                    "disable" => t!("Disattivata"),
+                                    _ => t!("Se disponibile"),
                                 })
                                 .show_ui(ui, |ui| {
-                                    for (v, label) in [("prefer", "Se disponibile"), ("require", "Obbligatoria"), ("disable", "Disattivata")] {
+                                    for (v, label) in [("prefer", t!("Se disponibile")), ("require", t!("Obbligatoria")), ("disable", t!("Disattivata"))] {
                                         if ui.selectable_value(&mut w.cfg.ssl_mode, v.to_string(), label).clicked() {
                                             w.ssl_touched = true;
                                         }
@@ -902,7 +908,7 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                             ui.horizontal(|ui| {
                                 field_label(ui, p, "");
                                 ui.add(
-                                    egui::Label::new(RichText::new("Verso un altro computer, se la cifratura non è disponibile Dbnova chiede prima di continuare in chiaro.").small().color(p.weak))
+                                    egui::Label::new(RichText::new(t!("Verso un altro computer, se la cifratura non è disponibile Dbnova chiede prima di continuare in chiaro.")).small().color(p.weak))
                                         .wrap(),
                                 );
                             });
@@ -910,26 +916,26 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                         cert_options(ui, p, w);
                         if kind == DriverKind::MySql {
                             ui.horizontal(|ui| {
-                                field_label(ui, p, "Chiave pubblica server:");
-                                ui.add(egui::TextEdit::singleline(&mut w.cfg.server_key_file).hint_text("(facoltativa, file PEM)").desired_width(ui.available_width() - 120.0))
-                                    .on_hover_text("Senza cifratura, la password viene cifrata con questa chiave invece che con quella mandata dal server");
-                                if ui.button("Sfoglia…").clicked() {
-                                    if let Some(f) = rfd::FileDialog::new().add_filter("Chiave pubblica", &["pem", "pub", "key"]).pick_file() {
+                                field_label(ui, p, t!("Chiave pubblica server:"));
+                                ui.add(egui::TextEdit::singleline(&mut w.cfg.server_key_file).hint_text(t!("(facoltativa, file PEM)")).desired_width(ui.available_width() - 120.0))
+                                    .on_hover_text(t!("Senza cifratura, la password viene cifrata con questa chiave invece che con quella mandata dal server"));
+                                if ui.button(t!("Sfoglia…")).clicked() {
+                                    if let Some(f) = rfd::FileDialog::new().add_filter(t!("Chiave pubblica"), &["pem", "pub", "key"]).pick_file() {
                                         w.cfg.server_key_file = f.to_string_lossy().to_string();
                                     }
                                 }
                             });
                         }
                         let note = match kind {
-                            DriverKind::Postgres => "Versioni: PostgreSQL 8.x e successive (testate 9.6 e 17), e servizi compatibili.",
-                            DriverKind::MySql => "Versioni: MySQL 5.x, 8.x, 9.x e MariaDB 10+ (testate MySQL 5.7, 8.4 e MariaDB 10.3).",
-                            _ => "Versioni: SQL Server 2008 e successive e Azure SQL (testate 2017 e 2022).",
+                            DriverKind::Postgres => t!("Versioni: PostgreSQL 8.x e successive (testate 9.6 e 17), e servizi compatibili."),
+                            DriverKind::MySql => t!("Versioni: MySQL 5.x, 8.x, 9.x e MariaDB 10+ (testate MySQL 5.7, 8.4 e MariaDB 10.3)."),
+                            _ => t!("Versioni: SQL Server 2008 e successive e Azure SQL (testate 2017 e 2022)."),
                         };
                         ui.add_space(6.0);
                         ui.label(RichText::new(note).color(p.weak));
                     }
                     _ => {
-                        ui.label(RichText::new("Nessuna altra impostazione per questo database.").color(p.weak));
+                        ui.label(RichText::new(t!("Nessuna altra impostazione per questo database.")).color(p.weak));
                     }
                 }
             });
@@ -938,26 +944,26 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
         _ => {
             let d = w.cfg.driver();
             let lib = match kind {
-                DriverKind::Sqlite => "SQLite integrato (rusqlite)",
-                DriverKind::Postgres => "client PostgreSQL nativo",
-                DriverKind::MySql => "client MySQL/MariaDB nativo",
-                DriverKind::SqlServer => "client TDS 7.3+ nativo",
-                DriverKind::MongoDb => "driver ufficiale (4.4+) e protocollo diretto per 2.6 – 4.2 e versioni più nuove",
-                DriverKind::Csv => "lettore CSV integrato + SQLite in memoria",
+                DriverKind::Sqlite => t!("SQLite integrato (rusqlite)"),
+                DriverKind::Postgres => t!("client PostgreSQL nativo"),
+                DriverKind::MySql => t!("client MySQL/MariaDB nativo"),
+                DriverKind::SqlServer => t!("client TDS 7.3+ nativo"),
+                DriverKind::MongoDb => t!("driver ufficiale (4.4+) e protocollo diretto per 2.6 – 4.2 e versioni più nuove"),
+                DriverKind::Csv => t!("lettore CSV integrato + SQLite in memoria"),
             };
             let rows = [
                 ("Driver", d.label()),
-                ("Libreria", lib.to_string()),
-                ("Modello URL", d.url_template.to_string()),
-                ("Porta predefinita", if d.default_port == 0 { "-".into() } else { d.default_port.to_string() }),
-                ("Utente predefinito", if d.default_user.is_empty() { "-".into() } else { d.default_user.to_string() }),
-                ("Righe caricate per tabella", "200".into()),
-                ("Separatore istruzioni", "; oppure una riga vuota".into()),
+                (t!("Libreria"), lib.to_string()),
+                (t!("Modello URL"), d.url_template.to_string()),
+                (t!("Porta predefinita"), if d.default_port == 0 { "-".into() } else { d.default_port.to_string() }),
+                (t!("Utente predefinito"), if d.default_user.is_empty() { "-".into() } else { d.default_user.to_string() }),
+                (t!("Righe caricate per tabella"), "200".into()),
+                (t!("Separatore istruzioni"), t!("; oppure una riga vuota").into()),
             ];
-            section(ui, p, "Proprietà driver", |ui| {
+            section(ui, p, t!("Proprietà driver"), |ui| {
                 egui::Grid::new("driverprops").num_columns(2).striped(true).spacing([24.0, 8.0]).show(ui, |ui| {
-                    ui.label(RichText::new("Nome").font(semibold(13.0)));
-                    ui.label(RichText::new("Valore").font(semibold(13.0)));
+                    ui.label(RichText::new(t!("Nome")).font(semibold(13.0)));
+                    ui.label(RichText::new(t!("Valore")).font(semibold(13.0)));
                     ui.end_row();
                     for (k, v) in rows {
                         ui.label(RichText::new(k).color(p.weak));

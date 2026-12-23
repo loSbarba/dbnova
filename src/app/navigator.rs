@@ -651,7 +651,7 @@ impl App {
                 ui.close();
             }
             if ui.button("Copia informazioni").on_hover_text("Nome, tipo e indirizzo (senza password)").clicked() {
-                let info = format!("{}\n{}\n{}", c.name, c.driver().name, c.url_preview());
+                let info = format!("{}\n{}\n{}", c.name, c.driver().title(), c.url_preview());
                 ui.ctx().copy_text(info);
                 ui.close();
             }
