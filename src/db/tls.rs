@@ -285,10 +285,14 @@ impl ServerCertVerifier for PinVerify {
     signatures!();
 }
 
+fn ca_file_error(file: &str, e: &dyn std::fmt::Display) -> String {
+    tf!("File CA {file}: {errore}", file = file, errore = e)
+}
+
 /// The certificates of a PEM file (a CA chosen by the person).
 pub fn pem_certs(path: &str) -> Result<Vec<CertificateDer<'static>>, String> {
     use base64::Engine;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("File CA {path}: {e}"))?;
+    let text = std::fs::read_to_string(path).map_err(|e| ca_file_error(path, &e))?;
     let mut out = Vec::new();
     let mut cur: Option<String> = None;
     for line in text.lines() {
@@ -320,8 +324,8 @@ pub fn native_connector(cfg: &ConnectionConfig) -> Result<native_tls::TlsConnect
     let mut b = native_tls::TlsConnector::builder();
     b.danger_accept_invalid_certs(cfg.trust_server_cert).danger_accept_invalid_hostnames(cfg.trust_server_cert);
     if !cfg.trust_server_cert && !cfg.ca_file.trim().is_empty() {
-        let pem = std::fs::read(cfg.ca_file.trim()).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
-        let ca = native_tls::Certificate::from_pem(&pem).map_err(|e| format!("File CA {}: {e}", cfg.ca_file.trim()))?;
+        let pem = std::fs::read(cfg.ca_file.trim()).map_err(|e| ca_file_error(cfg.ca_file.trim(), &e))?;
+        let ca = native_tls::Certificate::from_pem(&pem).map_err(|e| ca_file_error(cfg.ca_file.trim(), &e))?;
         b.add_root_certificate(ca);
     }
     b.build().map_err(|e| e.to_string())
@@ -342,7 +346,7 @@ pub fn rustls_config(pin: Option<&str>, accept_any: bool, ca_file: &str) -> Resu
         let mut roots = rustls::RootCertStore { roots: system_roots().to_vec() };
         if !ca_file.trim().is_empty() {
             for c in pem_certs(ca_file.trim())? {
-                roots.add(c).map_err(|e| format!("File CA: {e}"))?;
+                roots.add(c).map_err(|e| tf!("File CA: {errore}", errore = e))?;
             }
         }
         builder.with_root_certificates(roots).with_no_client_auth()
@@ -360,7 +364,7 @@ fn system_roots() -> &'static [rustls::pki_types::TrustAnchor<'static>] {
         let mut store = rustls::RootCertStore::empty();
         let (added, skipped) = store.add_parsable_certificates(found.certs);
         if added == 0 {
-            let why = found.errors.first().map(|e| e.to_string()).unwrap_or_else(|| "nessun certificato trovato".into());
+            let why = found.errors.first().map(|e| e.to_string()).unwrap_or_else(|| "nessun certificato trovato".into()); // i18n:ok (log)
             crate::applog::write(&format!("TLS: autorità di certificazione del sistema non leggibili ({why}): uso quelle incluse in Dbnova"));
             return webpki_roots::TLS_SERVER_ROOTS.to_vec();
         }
@@ -373,7 +377,7 @@ fn system_roots() -> &'static [rustls::pki_types::TrustAnchor<'static>] {
 
 /// "localhost" or an address, as rustls wants it.
 pub fn server_name(host: &str) -> Result<ServerName<'static>, String> {
-    ServerName::try_from(host.trim_matches(['[', ']']).to_string()).map_err(|e| format!("Nome del server non valido per TLS ({host}): {e}"))
+    ServerName::try_from(host.trim_matches(['[', ']']).to_string()).map_err(|e| tf!("Nome del server non valido per TLS ({host}): {errore}", host = host, errore = e))
 }
 
 // ------------------------------------------------------------------------------------- probe
@@ -392,11 +396,11 @@ pub fn endpoint(cfg: &ConnectionConfig) -> Result<(String, u16), String> {
     match cfg.kind {
         DriverKind::MongoDb => {
             let t = super::mongo::target_from(cfg)?;
-            t.hosts.first().cloned().ok_or_else(|| "Nessun server indicato".to_string())
+            t.hosts.first().cloned().ok_or_else(|| t!("Nessun server indicato").to_string())
         }
         _ => {
             let u = cfg.url.trim().trim_start_matches("jdbc:");
-            let after = u.split_once("://").map(|x| x.1).ok_or("Indirizzo senza server")?;
+            let after = u.split_once("://").map(|x| x.1).ok_or(t!("Indirizzo senza server"))?;
             let hostport = after.split(['/', '?', ';']).next().unwrap_or("");
             let hostport = hostport.rsplit('@').next().unwrap_or(hostport);
             Ok(match hostport.rsplit_once(':') {
@@ -423,7 +427,7 @@ pub fn probe(cfg: &ConnectionConfig) -> Result<CertInfo, String> {
 }
 
 /// The words of `server_cert` when the server has no TLS at all.
-const NO_TLS: &str = "il server non offre connessioni cifrate";
+const NO_TLS: &str = tn!("il server non offre connessioni cifrate");
 
 /// The server's certificate (DER), read without checking it and without logging in. Through the
 /// SSH tunnel (`cfg.via`) the connection goes there, with the server's real name.
@@ -442,7 +446,7 @@ fn server_cert(cfg: &ConnectionConfig) -> Result<Vec<u8>, String> {
             // SSLRequest: length 8, code 80877103
             tcp.write_all(&[0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]).map_err(|e| e.to_string())?;
             if read_exact(&mut tcp, 1)? != b"S" {
-                return Err(NO_TLS.into());
+                return Err(crate::i18n::tr(NO_TLS).into());
             }
         }
         DriverKind::MySql => {
@@ -450,14 +454,14 @@ fn server_cert(cfg: &ConnectionConfig) -> Result<Vec<u8>, String> {
             let head = read_exact(&mut tcp, 4)?;
             let len = head[0] as usize | (head[1] as usize) << 8 | (head[2] as usize) << 16;
             if len == 0 || len > 1 << 16 {
-                return Err("saluto del server non valido".into());
+                return Err(t!("saluto del server non valido").into());
             }
             let greet = read_exact(&mut tcp, len)?;
-            let nul = greet.iter().skip(1).position(|b| *b == 0).ok_or("saluto del server non valido")? + 1;
+            let nul = greet.iter().skip(1).position(|b| *b == 0).ok_or(t!("saluto del server non valido"))? + 1;
             let caps_at = nul + 1 + 4 + 8 + 1;
-            let caps = greet.get(caps_at..caps_at + 2).map(|c| u16::from_le_bytes([c[0], c[1]])).ok_or("saluto del server non valido")?;
+            let caps = greet.get(caps_at..caps_at + 2).map(|c| u16::from_le_bytes([c[0], c[1]])).ok_or(t!("saluto del server non valido"))?;
             if caps & 0x0800 == 0 {
-                return Err(NO_TLS.into());
+                return Err(crate::i18n::tr(NO_TLS).into());
             }
             let flags: u32 = 0x0001 | 0x0200 | 0x0800 | 0x8000 | 0x0008_0000;
             let mut p = vec![32, 0, 0, 1];
@@ -468,7 +472,7 @@ fn server_cert(cfg: &ConnectionConfig) -> Result<Vec<u8>, String> {
             tcp.write_all(&p).map_err(|e| e.to_string())?;
         }
         DriverKind::MongoDb => {}
-        _ => return Err("per SQL Server i dettagli del certificato non si possono leggere prima dell'accesso".into()),
+        _ => return Err(t!("per SQL Server i dettagli del certificato non si possono leggere prima dell'accesso").into()),
     }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
@@ -481,7 +485,7 @@ fn server_cert(cfg: &ConnectionConfig) -> Result<Vec<u8>, String> {
     while conn.is_handshaking() {
         conn.complete_io(&mut tcp).map_err(|e| format!("TLS: {e}"))?;
     }
-    Ok(conn.peer_certificates().and_then(|c| c.first()).ok_or("il server non ha mandato un certificato")?.as_ref().to_vec())
+    Ok(conn.peer_certificates().and_then(|c| c.first()).ok_or(t!("il server non ha mandato un certificato"))?.as_ref().to_vec())
 }
 
 /// Whether "Fidati di questo certificato" is possible: PostgreSQL, and MongoDB on one server

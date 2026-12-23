@@ -36,7 +36,7 @@ pub struct WireClient {
 /// Wire version → the first MongoDB version that speaks it.
 pub fn wire_to_version(w: i32) -> &'static str {
     match w {
-        ..=1 => "2.4 o precedente",
+        ..=1 => t!("2.4 o precedente"),
         2 => "2.6",
         3 => "3.0",
         4 => "3.2",
@@ -53,7 +53,7 @@ pub fn wire_to_version(w: i32) -> &'static str {
         22..=24 => "7.x",
         25 => "8.0",
         26..=29 => "8.x",
-        _ => "9.0 o successiva",
+        _ => t!("9.0 o successiva"),
     }
 }
 
@@ -81,7 +81,7 @@ pub const MAX_DEPTH: usize = 150;
 /// Checks the nesting of a BSON document (`b` is the whole document) without recursion, with
 /// a stack of where each open document ends. Also refuses lengths that don't add up.
 pub fn check_depth(b: &[u8], max: usize) -> Result<(), String> {
-    let bad = || "documento non valido nella risposta del server".to_string();
+    let bad = || t!("documento non valido nella risposta del server").to_string();
     let int = |at: usize| -> Result<usize, String> {
         let s = b.get(at..at.checked_add(4).ok_or_else(bad)?).ok_or_else(bad)?;
         let v = i32::from_le_bytes([s[0], s[1], s[2], s[3]]);
@@ -97,7 +97,7 @@ pub fn check_depth(b: &[u8], max: usize) -> Result<(), String> {
             return Err(bad());
         }
         if ends.len() >= max {
-            return Err(format!("documento della risposta annidato oltre {max} livelli: rifiutato"));
+            return Err(tf!("documento della risposta annidato oltre {n} livelli: rifiutato", n = max));
         }
         ends.push(end - 1);
         Ok(at + 4)
@@ -162,20 +162,20 @@ pub fn check_depth(b: &[u8], max: usize) -> Result<(), String> {
 
 fn read_doc(b: &[u8], at: usize) -> Result<(Document, usize), String> {
     if at.checked_add(4).is_none_or(|e| e > b.len()) {
-        return Err("risposta del server troncata".into());
+        return Err(t!("risposta del server troncata").into());
     }
     let len = read_i32(b, at);
     if len < 5 {
-        return Err("risposta del server non valida (documento di lunghezza errata)".into());
+        return Err(t!("risposta del server non valida (documento di lunghezza errata)").into());
     }
     let len = len as usize;
-    let end = at.checked_add(len).ok_or("risposta del server non valida")?;
+    let end = at.checked_add(len).ok_or(t!("risposta del server non valida"))?;
     if end > b.len() {
-        return Err("risposta del server troncata".into());
+        return Err(t!("risposta del server troncata").into());
     }
     // the nesting first, without recursion: reading a document goes down level by level
     check_depth(&b[at..end], MAX_DEPTH)?;
-    let d = Document::from_reader(&b[at..end]).map_err(|e| format!("documento non valido nella risposta del server: {e}"))?;
+    let d = Document::from_reader(&b[at..end]).map_err(|e| tf!("documento non valido nella risposta del server: {errore}", errore = e))?;
     Ok((d, len))
 }
 
@@ -184,12 +184,12 @@ fn read_doc(b: &[u8], at: usize) -> Result<(Document, usize), String> {
 pub fn parse_reply(b: &[u8]) -> Result<(i32, Vec<Document>), String> {
     // flags(4) cursorId(8) startingFrom(4) numberReturned(4)
     if b.len() < 20 {
-        return Err("risposta del server troncata".into());
+        return Err(t!("risposta del server troncata").into());
     }
     let flags = read_i32(b, 0);
     let n = read_i32(b, 16);
     if n < 0 {
-        return Err("risposta del server non valida (numero di documenti negativo)".into());
+        return Err(t!("risposta del server non valida (numero di documenti negativo)").into());
     }
     // the smallest document is 5 bytes: never reserve more than can really be there
     let n = n as usize;
@@ -206,16 +206,21 @@ pub fn parse_reply(b: &[u8]) -> Result<(i32, Vec<Document>), String> {
 /// The length at the start of a message.
 pub fn check_message_len(len: i32) -> Result<usize, String> {
     if !(16..=MAX_MESSAGE).contains(&len) {
-        return Err(format!("risposta del server non valida (lunghezza {len} byte)"));
+        return Err(tf!("risposta del server non valida (lunghezza {n} byte)", n = len));
     }
     Ok(len as usize)
 }
 
 /// The SCRAM iteration count the server asks for.
 pub fn check_iterations(text: &str) -> Result<u32, String> {
-    let i: u32 = text.trim().parse().map_err(|_| "iterazioni SCRAM non valide".to_string())?;
+    let i: u32 = text.trim().parse().map_err(|_| t!("iterazioni SCRAM non valide").to_string())?;
     if !SCRAM_ITERATIONS.contains(&i) {
-        return Err(format!("il server chiede {i} iterazioni SCRAM: fuori dall'intervallo accettato ({}–{})", SCRAM_ITERATIONS.start(), SCRAM_ITERATIONS.end()));
+        return Err(tf!(
+            "il server chiede {n} iterazioni SCRAM: fuori dall'intervallo accettato ({min}–{max})",
+            n = i,
+            min = SCRAM_ITERATIONS.start(),
+            max = SCRAM_ITERATIONS.end(),
+        ));
     }
     Ok(i)
 }
@@ -229,17 +234,19 @@ pub fn check_ok(d: &Document) -> Result<(), String> {
         _ => true,
     };
     if !ok {
-        let msg = d.get_str("errmsg").unwrap_or("errore del server").to_string();
-        let code = d.get_i32("code").map(|c| format!(" (codice {c})")).unwrap_or_default();
-        return Err(format!("{msg}{code}"));
+        let msg = d.get_str("errmsg").unwrap_or(t!("errore del server"));
+        return Err(match d.get_i32("code") {
+            Ok(c) => tf!("{errore} (codice {codice})", errore = msg, codice = c),
+            Err(_) => msg.to_string(),
+        });
     }
     if let Ok(errs) = d.get_array("writeErrors") {
         if let Some(Bson::Document(e)) = errs.first() {
-            return Err(e.get_str("errmsg").unwrap_or("errore di scrittura").to_string());
+            return Err(e.get_str("errmsg").unwrap_or(t!("errore di scrittura")).to_string());
         }
     }
     if let Ok(e) = d.get_document("writeConcernError") {
-        return Err(e.get_str("errmsg").unwrap_or("errore di scrittura").to_string());
+        return Err(e.get_str("errmsg").unwrap_or(t!("errore di scrittura")).to_string());
     }
     Ok(())
 }
@@ -282,7 +289,7 @@ impl WireClient {
     /// `tls`: the TLS settings (verified, a pinned certificate, or any), or None for no TLS.
     pub fn connect(host: &str, port: u16, timeout: Duration, tls: Option<Arc<rustls::ClientConfig>>) -> Result<Self, String> {
         let addr = super::net::connect_addr(host, port, timeout)?;
-        let tcp = TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("Impossibile collegarsi a {host}:{port}: {e}"))?;
+        let tcp = TcpStream::connect_timeout(&addr, timeout).map_err(|e| tf!("Impossibile collegarsi a {host}:{porta}: {errore}", host = host, porta = port, errore = e))?;
         tcp.set_read_timeout(Some(Duration::from_secs(300))).ok();
         tcp.set_write_timeout(Some(timeout)).ok();
         tcp.set_nodelay(true).ok();
@@ -348,12 +355,12 @@ impl WireClient {
         self.send(OP_QUERY, &body)?;
         let (op, b) = self.receive()?;
         if op != OP_REPLY {
-            return Err(format!("risposta inattesa ({op})").into());
+            return Err(tf!("risposta inattesa ({codice})", codice = op).into());
         }
         let (flags, docs) = parse_reply(&b)?;
         if flags & 2 != 0 {
             // QueryFailure
-            let msg = docs.first().and_then(|d| d.get_str("$err").ok()).unwrap_or("query non riuscita");
+            let msg = docs.first().and_then(|d| d.get_str("$err").ok()).unwrap_or(t!("query non riuscita"));
             return Err(msg.into());
         }
         Ok(docs)
@@ -361,7 +368,7 @@ impl WireClient {
 
     fn query_cmd(&mut self, db: &str, cmd: Document) -> Result<Document, WireError> {
         let docs = self.op_query(&format!("{db}.$cmd"), 0, -1, &cmd, None)?;
-        docs.into_iter().next().ok_or_else(|| "risposta vuota".into())
+        docs.into_iter().next().ok_or_else(|| t!("risposta vuota").into())
     }
 
     fn msg_cmd(&mut self, db: &str, mut cmd: Document) -> Result<Document, WireError> {
@@ -373,10 +380,10 @@ impl WireClient {
         self.send(OP_MSG, &body)?;
         let (op, b) = self.receive()?;
         if op != OP_MSG {
-            return Err(format!("risposta inattesa ({op})").into());
+            return Err(tf!("risposta inattesa ({codice})", codice = op).into());
         }
         if b.len() < 5 || b[4] != 0 {
-            return Err("risposta del server non valida".into());
+            return Err(t!("risposta del server non valida").into());
         }
         Ok(read_doc(&b, 5)?.0)
     }
@@ -435,7 +442,7 @@ impl WireClient {
 
     fn auth_cr(&mut self, user: &str, pass: &str, source: &str) -> Result<(), String> {
         let n = self.command(source, doc! {"getnonce": 1})?;
-        let nonce = n.get_str("nonce").map_err(|_| "nonce mancante")?.to_string();
+        let nonce = n.get_str("nonce").map_err(|_| t!("nonce mancante"))?.to_string();
         let pwd = hex(&Md5::digest(format!("{user}:mongo:{pass}").as_bytes()));
         let key = hex(&Md5::digest(format!("{nonce}{user}{pwd}").as_bytes()));
         self.command(source, doc! {"authenticate": 1, "user": user, "nonce": nonce, "key": key})?;
@@ -455,12 +462,12 @@ impl WireClient {
         let conv = r.get("conversationId").cloned().unwrap_or(Bson::Int32(1));
         let server_first = payload_str(&r)?;
         let attrs = parse_attrs(&server_first);
-        let rnonce = attrs.iter().find(|a| a.0 == 'r').map(|a| a.1.clone()).ok_or("risposta SCRAM senza nonce")?;
+        let rnonce = attrs.iter().find(|a| a.0 == 'r').map(|a| a.1.clone()).ok_or(t!("risposta SCRAM senza nonce"))?;
         if !rnonce.starts_with(&nonce) {
-            return Err("nonce SCRAM non valido".into());
+            return Err(t!("nonce SCRAM non valido").into());
         }
-        let salt = B64.decode(attrs.iter().find(|a| a.0 == 's').map(|a| a.1.clone()).ok_or("salt mancante")?).map_err(|e| e.to_string())?;
-        let iters = check_iterations(&attrs.iter().find(|a| a.0 == 'i').map(|a| a.1.clone()).ok_or("iterazioni mancanti")?)?;
+        let salt = B64.decode(attrs.iter().find(|a| a.0 == 's').map(|a| a.1.clone()).ok_or(t!("salt mancante"))?).map_err(|e| e.to_string())?;
+        let iters = check_iterations(&attrs.iter().find(|a| a.0 == 'i').map(|a| a.1.clone()).ok_or(t!("iterazioni mancanti"))?)?;
         let password = if sha256 { pass.to_string() } else { hex(&Md5::digest(format!("{user}:mongo:{pass}").as_bytes())) };
         let without_proof = format!("c=biws,r={rnonce}");
         let auth_msg = format!("{first_bare},{server_first},{without_proof}");
@@ -474,7 +481,7 @@ impl WireClient {
         let server_final = payload_str(&r)?;
         if let Some(v) = parse_attrs(&server_final).iter().find(|a| a.0 == 'v') {
             if B64.decode(&v.1).ok().as_deref() != Some(&server_sig[..]) {
-                return Err("firma del server non valida".into());
+                return Err(t!("firma del server non valida").into());
             }
         }
         if let Some(e) = parse_attrs(&server_final).iter().find(|a| a.0 == 'e') {
@@ -493,7 +500,7 @@ fn payload_str(r: &Document) -> Result<String, String> {
     match r.get("payload") {
         Some(Bson::Binary(b)) => Ok(String::from_utf8_lossy(&b.bytes).to_string()),
         Some(Bson::String(s)) => Ok(s.clone()),
-        _ => Err("risposta SCRAM senza dati".into()),
+        _ => Err(t!("risposta SCRAM senza dati").into()),
     }
 }
 

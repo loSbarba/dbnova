@@ -606,7 +606,7 @@ impl App {
             Some(v @ ("ssh-key-new" | "ssh-key-changed")) => {
                 let target = self.store.connections.iter().find(|c| c.kind == DriverKind::Postgres).map(|c| (c.id, c.name.clone())).or(Some((0, "Ordini".into())));
                 if let Some((id, name)) = target {
-                    let changed = (v == "ssh-key-changed").then(|| "la connessione aveva accettato SHA256:eHfEXiwf7Uox8BYBVKTkXXc8ZxT1nkQFvf7/PG8TmoU".to_string());
+                    let changed = (v == "ssh-key-changed").then(|| tf!("la connessione aveva accettato {impronta}", impronta = "SHA256:eHfEXiwf7Uox8BYBVKTkXXc8ZxT1nkQFvf7/PG8TmoU"));
                     self.ssh_key_dlg = Some(SshKeyDlg {
                         target: CertFor::Conn(id),
                         name,

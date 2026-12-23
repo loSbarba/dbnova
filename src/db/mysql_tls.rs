@@ -27,7 +27,8 @@ const CLIENT_SSL: u32 = 0x0800;
 const MAX_PACKET: usize = 1 << 16;
 
 /// What stops a connection that must be encrypted (the words "TLS:" make it a TLS problem).
-pub const NO_TLS: &str = "TLS: il server MySQL non offre connessioni cifrate e la connessione cifrata è obbligatoria: interrotta prima dell'accesso, nome utente e password non sono stati inviati";
+pub const NO_TLS: &str =
+    tn!("TLS: il server MySQL non offre connessioni cifrate e la connessione cifrata è obbligatoria: interrotta prima dell'accesso, nome utente e password non sono stati inviati");
 
 /// How the tunnel does MySQL's TLS for one connection.
 #[derive(Clone)]
@@ -49,7 +50,7 @@ async fn read_packet<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Packet> {
     r.read_exact(&mut h).await?;
     let len = h[0] as usize | (h[1] as usize) << 8 | (h[2] as usize) << 16;
     if len > MAX_PACKET {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "pacchetto MySQL troppo grande prima della cifratura"));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, t!("pacchetto MySQL troppo grande prima della cifratura")));
     }
     let mut payload = vec![0; len];
     r.read_exact(&mut payload).await?;
@@ -110,17 +111,17 @@ where
     C: AsyncRead + AsyncWrite + Unpin,
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let greet = read_packet(&mut server).await.map_err(|e| format!("saluto del server MySQL non letto: {e}"))?;
+    let greet = read_packet(&mut server).await.map_err(|e| tf!("saluto del server MySQL non letto: {errore}", errore = e))?;
     // the server refuses at once (too many connections, host blocked): its message to the driver
     if greet.payload.first() == Some(&0xff) {
         write_packet(client, &greet).await.map_err(|e| e.to_string())?;
         let _ = tokio::io::copy_bidirectional(client, &mut server).await;
         return Ok(());
     }
-    let caps = greeting_caps(&greet.payload).ok_or("saluto del server MySQL non valido")?;
+    let caps = greeting_caps(&greet.payload).ok_or(t!("saluto del server MySQL non valido"))?;
     if caps as u32 & CLIENT_SSL == 0 {
         if setup.required {
-            return Err(NO_TLS.into());
+            return Err(crate::i18n::tr(NO_TLS).into());
         }
         // "Se disponibile": in clear, as the driver alone would do (the connection says so)
         plain.store(true, Ordering::SeqCst);
@@ -130,14 +131,14 @@ where
     }
     let local = local_tls()?;
     write_packet(client, &greet).await.map_err(|e| e.to_string())?;
-    let request = read_packet(client).await.map_err(|e| format!("richiesta SSL del driver non letta: {e}"))?;
+    let request = read_packet(client).await.map_err(|e| tf!("richiesta SSL del driver non letta: {errore}", errore = e))?;
     if !is_ssl_request(&request.payload) {
         // a login in clear: it never leaves this computer
-        return Err("TLS: il driver MySQL non ha chiesto la cifratura: accesso fermato".into());
+        return Err(t!("TLS: il driver MySQL non ha chiesto la cifratura: accesso fermato").into());
     }
     write_packet(&mut server, &request).await.map_err(|e| e.to_string())?;
     let mut remote = setup.connector.connect(&setup.name, server).await.map_err(|e| format!("TLS: {e}"))?;
-    let mut near = tokio_rustls::TlsAcceptor::from(local).accept(client).await.map_err(|e| format!("TLS verso il driver: {e}"))?;
+    let mut near = tokio_rustls::TlsAcceptor::from(local).accept(client).await.map_err(|e| tf!("TLS verso il driver: {errore}", errore = e))?;
     let _ = tokio::io::copy_bidirectional(&mut near, &mut remote).await;
     Ok(())
 }

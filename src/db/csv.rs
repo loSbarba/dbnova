@@ -60,7 +60,7 @@ pub fn guess_delimiter(first_line: &str) -> char {
 }
 
 fn table_name(path: &Path) -> String {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "dati".into());
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "dati".into()); // i18n:ok (a table name)
     let clean: String = stem.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
     if clean.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(true) { format!("t_{clean}") } else { clean }
 }
@@ -112,7 +112,7 @@ impl CsvSession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
         let p = Path::new(cfg.file_path.trim());
         if cfg.file_path.trim().is_empty() || !p.exists() {
-            return Err("Indica una cartella con file CSV (o un file .csv).".into());
+            return Err(t!("Indica una cartella con file CSV (o un file .csv).").into());
         }
         let files: Vec<std::path::PathBuf> = if p.is_dir() {
             let mut v: Vec<_> = std::fs::read_dir(p)
@@ -139,14 +139,17 @@ impl Session for CsvSession {
     }
 
     fn version(&mut self) -> String {
-        format!("{} file CSV (motore SQLite {})", self.files, rusqlite::version())
+        if self.files == 1 {
+            return tf!("1 file CSV (motore SQLite {versione})", versione = rusqlite::version());
+        }
+        tf!("{n} file CSV (motore SQLite {versione})", n = self.files, versione = rusqlite::version())
     }
     fn kind(&self) -> DriverKind {
         DriverKind::Csv
     }
     fn children(&mut self, path: &[Seg]) -> DbResult<Vec<NodeInfo>> {
         match path {
-            [] => Ok(vec![NodeInfo::folder("tables", "File")]),
+            [] => Ok(vec![NodeInfo::folder("tables", || tc!("più di uno", "File"))]),
             _ => self.inner.children(path),
         }
     }

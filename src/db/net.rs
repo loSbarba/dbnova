@@ -122,7 +122,7 @@ pub fn race_localhost(port: u16, timeout: Duration) -> Result<IpAddr, String> {
         match r {
             Ok(()) => {
                 let other = if ip.is_ipv4() { "::1" } else { "127.0.0.1" };
-                let note = if failed.is_empty() { format!("{other} più lento") } else { format!("{other} non risponde") };
+                let note = if failed.is_empty() { format!("{other} più lento") } else { format!("{other} non risponde") }; // i18n:ok (log)
                 crate::applog::write(&format!("localhost:{port} risolto in {ip} ({note})"));
                 return Ok(ip);
             }
@@ -145,7 +145,7 @@ pub fn connect_addr(host: &str, port: u16, timeout: Duration) -> Result<SocketAd
     }
     (host.trim_matches(['[', ']']), port)
         .to_socket_addrs()
-        .map_err(|e| format!("Indirizzo non valido {host}:{port}: {e}"))?
+        .map_err(|e| tf!("Indirizzo non valido {host}:{porta}: {errore}", host = host, porta = port, errore = e))?
         .next()
         .ok_or_else(|| own::fill(own::NOT_FOUND, &[("host", &host)]))
 }

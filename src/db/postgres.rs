@@ -66,7 +66,7 @@ fn is_remote(cfg: &ConnectionConfig) -> bool {
 
 /// The encrypted attempt failed for a TLS reason (no TLS on the server, a broken handshake), not
 /// because of the certificate (that has its own window).
-fn tls_failed(e: &str) -> bool {
+pub fn tls_failed(e: &str) -> bool {
     let l = e.to_lowercase();
     !super::tls::is_cert_error(e) && (l.contains("tls") || l.contains("ssl"))
 }
@@ -117,7 +117,7 @@ impl PgSession {
     }
 
     fn cl(&mut self) -> &mut Client {
-        self.clients.get_mut(&self.cur).expect("connessione al database corrente")
+        self.clients.get_mut(&self.cur).expect("connessione al database corrente") // i18n:ok (never shown)
     }
 
     /// Switches to a database, connecting to it the first time.
@@ -253,7 +253,7 @@ impl PgSession {
                 SimpleQueryMessage::CommandComplete(n) => {
                     if !saw_rows {
                         rs.affected = Some(n);
-                        rs.message = Some(format!("{} — righe: {n}", first_keyword(sql)));
+                        rs.message = Some(tf!("{comando} — righe: {n}", comando = first_keyword(sql), n = n));
                     }
                 }
                 _ => {}
@@ -324,12 +324,12 @@ impl Session for PgSession {
 
     fn table_def(&mut self, path: &[Seg]) -> DbResult<ddl::TableDef> {
         let rest = self.route(path)?.to_vec();
-        let [s, _, t] = rest.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, t] = rest.as_slice() else { return Err(t!("oggetto non valido").into()) };
         let oid = self
             .strings_p("SELECT c.oid::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2", &[s.name.as_str(), t.name.as_str()])?
             .first()
             .map(|r| r[0].clone())
-            .ok_or("Tabella non trovata")?;
+            .ok_or(t!("Tabella non trovata"))?;
         let o = [oid.as_str()];
         let identity = if self.version_num >= 100000 { "(a.attidentity <> '')" } else { "false" };
         let cols = self.strings_p(
@@ -417,11 +417,11 @@ impl Session for PgSession {
 
     fn view_sql(&mut self, path: &[Seg]) -> DbResult<String> {
         let rest = self.route(path)?.to_vec();
-        let [s, _, v] = rest.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, v] = rest.as_slice() else { return Err(t!("oggetto non valido").into()) };
         self.strings_p("SELECT pg_get_viewdef(c.oid, true)::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2", &[s.name.as_str(), v.name.as_str()])?
             .first()
             .map(|r| r[0].clone())
-            .ok_or_else(|| "Vista non trovata".into())
+            .ok_or_else(|| t!("Vista non trovata").into())
     }
 
     /// A PostgreSQL cancel request, sent on a separate connection, to each of this session's
@@ -470,7 +470,7 @@ impl Session for PgSession {
 
     fn table_meta(&mut self, path: &[Seg]) -> DbResult<TableMeta> {
         let path = self.route(path)?.to_vec();
-        let [s, _, t] = path.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, t] = path.as_slice() else { return Err(t!("oggetto non valido").into()) };
         // names travel as parameters ($1 schema, $2 table), never inside the SQL text
         let names = [s.name.as_str(), t.name.as_str()];
         let pks: Vec<String> = self
@@ -544,16 +544,16 @@ impl Session for PgSession {
                         .map(|r| NodeInfo::node(NodeKind::Database, r[0].clone(), r[1].clone(), false))
                         .collect()),
                     "users" => Ok(self
-                        .strings("SELECT rolname, CASE WHEN rolsuper THEN 'superuser' WHEN rolcanlogin THEN 'login' ELSE 'ruolo' END FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%' ORDER BY 1")?
+                        .strings("SELECT rolname, CASE WHEN rolsuper THEN 'superuser' WHEN rolcanlogin THEN 'login' ELSE 'role' END FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%' ORDER BY 1")?
                         .into_iter()
-                        .map(|r| NodeInfo::node(NodeKind::Info, r[0].clone(), r[1].clone(), true))
+                        .map(|r| NodeInfo::node(NodeKind::Info, r[0].clone(), if r[1] == "role" { Label::Own(|| t!("ruolo")) } else { r[1].clone().into() }, true))
                         .collect()),
-                    "admin" => Ok(vec![info_node("sessions", "Sessioni"), info_node("locks", "Lock")]),
+                    "admin" => Ok(vec![info_node("sessions", || t!("Sessioni")), info_node("locks", || t!("Lock"))]),
                     "sysinfo" => Ok(vec![
-                        info_node("settings", "Impostazioni del server"),
-                        info_node("db_stats", "Statistiche dei database"),
-                        info_node("extensions", "Estensioni"),
-                        info_node("privileges", "Privilegi degli utenti"),
+                        info_node("settings", || t!("Impostazioni del server")),
+                        info_node("db_stats", || t!("Statistiche dei database")),
+                        info_node("extensions", || t!("Estensioni")),
+                        info_node("privileges", || t!("Privilegi degli utenti")),
                     ]),
                     _ => Ok(vec![]),
                 }
@@ -574,7 +574,7 @@ impl Session for PgSession {
         for s in split_sql(sql) {
             self.run_one(&s, 10)?;
         }
-        Ok("Fatto".into())
+        Ok(t!("Fatto").into())
     }
 
     fn execute(&mut self, text: &str, max_rows: usize) -> DbResult<Vec<ResultSet>> {
@@ -613,10 +613,10 @@ impl PgSession {
                 Ok(rows.into_iter().map(|r| NodeInfo::node(NodeKind::Schema, r[0].clone(), "", false)).collect())
             }
             [s] if s.kind == NodeKind::Schema => Ok(vec![
-                NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Viste"),
-                NodeInfo::folder("sequences", "Sequenze"),
-                NodeInfo::folder("functions", "Funzioni"),
+                NodeInfo::folder("tables", || t!("Tabelle")),
+                NodeInfo::folder("views", || t!("Viste")),
+                NodeInfo::folder("sequences", || t!("Sequenze")),
+                NodeInfo::folder("functions", || t!("Funzioni")),
             ]),
             [s, f] if f.kind == NodeKind::Folder => {
                 let (sql, kind, leaf) = match f.name.as_str() {
@@ -647,7 +647,7 @@ impl PgSession {
     fn open_in(&mut self, path: &[Seg], filter: &str, max_rows: usize) -> DbResult<ResultSet> {
         let (schema, table) = match path {
             [s, _, t] => (s.name.clone(), t.name.clone()),
-            _ => return Err("oggetto non valido".into()),
+            _ => return Err(t!("oggetto non valido").into()),
         };
         let q = format!("{}.{}", quote_ident(DriverKind::Postgres, &schema), quote_ident(DriverKind::Postgres, &table));
         let mut r = self.run_one(&select_sql(DriverKind::Postgres, &q, filter, max_rows + 1), max_rows)?;
@@ -670,9 +670,9 @@ impl PgSession {
                 .unwrap_or_default();
             return Ok(vec![
                 ("Schema".into(), s.name.clone()),
-                ("Nome".into(), t.name.clone()),
-                ("Righe".into(), count),
-                ("Dimensione".into(), size),
+                (t!("Nome").into(), t.name.clone()),
+                (t!("Righe").into(), count),
+                (t!("Dimensione").into(), size),
             ]);
         }
         Ok(vec![("Database".into(), self.cur.clone())])

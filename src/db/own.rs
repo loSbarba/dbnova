@@ -18,6 +18,8 @@ pub const NOT_FOUND: &str = tn!("Indirizzo non trovato: {host}");
 pub const CERT_CHANGED: &str = tn!("il certificato del server è cambiato: impronta {nuova} invece di quella fidata {fidata}");
 pub const CA_UNREADABLE: &str = tn!("File CA {file}: certificato non leggibile");
 pub const CA_EMPTY: &str = tn!("File CA {file}: nessun certificato PEM trovato");
+/// The SSH connection behind a tunnel is gone: "connection closed" is there in every language.
+pub const TUNNEL_CLOSED: &str = tn!("Tunnel SSH chiuso: connection closed");
 
 /// Whether a longer text contains one of these messages, whatever its values and language.
 pub use crate::i18n::says;

@@ -8,7 +8,7 @@ pub struct SqliteSession {
 impl SqliteSession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
         if cfg.file_path.trim().is_empty() {
-            return Err("Indica il file del database SQLite.".into());
+            return Err(t!("Indica il file del database SQLite.").into());
         }
         let flags = if cfg.read_only {
             OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -65,7 +65,7 @@ impl SqliteSession {
             return Ok(ResultSet {
                 title,
                 affected: Some(affected),
-                message: Some(format!("Righe modificate: {affected}")),
+                message: Some(tf!("Righe modificate: {n}", n = affected)),
                 elapsed_ms: t.elapsed().as_millis(),
                 ..Default::default()
             });
@@ -310,7 +310,7 @@ impl Session for SqliteSession {
     }
 
     fn table_def(&mut self, path: &[Seg]) -> DbResult<ddl::TableDef> {
-        let t = path.last().ok_or("nessun oggetto")?;
+        let t = path.last().ok_or(t!("nessun oggetto"))?;
         let name = t.name.clone();
         let p = [name.as_str()];
         let table_sql = self.query_p("SELECT COALESCE(sql,'') FROM sqlite_master WHERE type='table' AND name=?1", &p)?.first().map(|r| r[0].clone()).unwrap_or_default();
@@ -373,8 +373,8 @@ impl Session for SqliteSession {
     }
 
     fn view_sql(&mut self, path: &[Seg]) -> DbResult<String> {
-        let t = path.last().ok_or("nessun oggetto")?;
-        self.query_p("SELECT sql FROM sqlite_master WHERE type='view' AND name=?1", &[t.name.as_str()])?.first().map(|r| r[0].clone()).ok_or_else(|| "Vista non trovata".into())
+        let t = path.last().ok_or(t!("nessun oggetto"))?;
+        self.query_p("SELECT sql FROM sqlite_master WHERE type='view' AND name=?1", &[t.name.as_str()])?.first().map(|r| r[0].clone()).ok_or_else(|| t!("Vista non trovata").into())
     }
 
     /// A rebuild turns foreign key enforcement off around it: afterwards it goes back to what
@@ -396,13 +396,13 @@ impl Session for SqliteSession {
         let bad = self.query_strings("SELECT \"table\", parent FROM pragma_foreign_key_check")?;
         match bad.first() {
             None => Ok(()),
-            Some(r) if bad.len() == 1 => Err(format!("Dopo la modifica 1 riga di «{}» punta a una riga mancante di «{}»: niente è stato cambiato.", r[0], r[1])),
-            Some(r) => Err(format!("Dopo la modifica {} righe di «{}» puntano a righe mancanti di «{}»: niente è stato cambiato.", bad.len(), r[0], r[1])),
+            Some(r) if bad.len() == 1 => Err(tf!("Dopo la modifica 1 riga di «{tabella}» punta a una riga mancante di «{altra}»: niente è stato cambiato.", tabella = r[0], altra = r[1])),
+            Some(r) => Err(tf!("Dopo la modifica {n} righe di «{tabella}» puntano a righe mancanti di «{altra}»: niente è stato cambiato.", n = bad.len(), tabella = r[0], altra = r[1])),
         }
     }
 
     fn table_meta(&mut self, path: &[Seg]) -> DbResult<TableMeta> {
-        let t = path.last().ok_or("nessun oggetto")?;
+        let t = path.last().ok_or(t!("nessun oggetto"))?;
         let name = t.name.clone();
         let rows = self.query_strings(&format!(
             "SELECT name, type, \"notnull\", COALESCE(dflt_value,''), pk FROM pragma_table_info('{}')",
@@ -457,10 +457,10 @@ impl Session for SqliteSession {
     fn children(&mut self, path: &[Seg]) -> DbResult<Vec<NodeInfo>> {
         match path {
             [] => Ok(vec![
-                NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Viste"),
-                NodeInfo::folder("indexes", "Indici"),
-                NodeInfo::folder("triggers", "Trigger"),
+                NodeInfo::folder("tables", || t!("Tabelle")),
+                NodeInfo::folder("views", || t!("Viste")),
+                NodeInfo::folder("indexes", || t!("Indici")),
+                NodeInfo::folder("triggers", || t!("Trigger")),
             ]),
             [f] if f.kind == NodeKind::Folder => {
                 let (ty, kind, leaf) = match f.name.as_str() {
@@ -512,7 +512,7 @@ impl Session for SqliteSession {
     }
 
     fn open_object(&mut self, path: &[Seg], filter: &str, max_rows: usize) -> DbResult<ResultSet> {
-        let t = path.last().ok_or("nessun oggetto")?;
+        let t = path.last().ok_or(t!("nessun oggetto"))?;
         let sql = select_sql(DriverKind::Sqlite, &quote_ident(DriverKind::Sqlite, &t.name), filter, max_rows + 1);
         let mut r = self.run_one(&sql, max_rows)?;
         r.title = t.name.clone();
@@ -521,7 +521,7 @@ impl Session for SqliteSession {
 
     fn describe(&mut self, path: &[Seg]) -> DbResult<Vec<(String, String)>> {
         let Some(t) = path.last() else {
-            return Ok(vec![("Motore".into(), self.version())]);
+            return Ok(vec![(t!("Motore").into(), self.version())]);
         };
         if matches!(t.kind, NodeKind::Table | NodeKind::View) {
             let count = self
@@ -534,8 +534,8 @@ impl Session for SqliteSession {
                 .ok()
                 .and_then(|r| r.first().map(|x| x[0].clone()))
                 .unwrap_or_default();
-            return Ok(vec![("Nome".into(), t.name.clone()), ("Righe".into(), count), ("DDL".into(), ddl)]);
+            return Ok(vec![(t!("Nome").into(), t.name.clone()), (t!("Righe").into(), count), ("DDL".into(), ddl)]);
         }
-        Ok(vec![("Nome".into(), t.name.clone())])
+        Ok(vec![(t!("Nome").into(), t.name.clone())])
     }
 }

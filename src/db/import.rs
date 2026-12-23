@@ -57,7 +57,7 @@ fn cell(v: &Value) -> Option<String> {
 fn from_records(records: Vec<Value>) -> Result<ImportData, String> {
     let mut columns: Vec<String> = Vec::new();
     for r in &records {
-        let Value::Object(m) = r else { return Err("Il file JSON deve contenere oggetti { campo: valore }".into()) };
+        let Value::Object(m) = r else { return Err(t!("Il file JSON deve contenere oggetti { campo: valore }").into()) };
         for k in m.keys() {
             if !columns.contains(k) {
                 columns.push(k.clone());
@@ -76,10 +76,10 @@ pub fn read_text(text: &str, fmt: ImportFormat, empty_is_null: bool) -> Result<I
         ImportFormat::Csv => {
             let delim = super::csv::guess_delimiter(text.lines().next().unwrap_or(""));
             let mut rows = super::csv::parse_csv(text, delim).into_iter();
-            let header = rows.next().ok_or("Il file è vuoto")?;
+            let header = rows.next().ok_or(t!("Il file è vuoto"))?;
             let columns: Vec<String> = header.iter().map(|h| h.trim().to_string()).collect();
             if columns.iter().all(|c| c.is_empty()) {
-                return Err("La prima riga deve contenere i nomi delle colonne".into());
+                return Err(t!("La prima riga deve contenere i nomi delle colonne").into());
             }
             let rows = rows
                 .filter(|r| !(r.len() == 1 && r[0].trim().is_empty()))
@@ -96,11 +96,11 @@ pub fn read_text(text: &str, fmt: ImportFormat, empty_is_null: bool) -> Result<I
             Ok(ImportData { columns, rows, docs: None })
         }
         ImportFormat::Json => {
-            let v: Value = serde_json::from_str(text).map_err(|e| format!("JSON non valido: {e}"))?;
+            let v: Value = serde_json::from_str(text).map_err(|e| tf!("JSON non valido: {errore}", errore = e))?;
             match v {
                 Value::Array(a) => from_records(a),
                 Value::Object(_) => from_records(vec![v]),
-                _ => Err("Il file JSON deve contenere un array di oggetti".into()),
+                _ => Err(t!("Il file JSON deve contenere un array di oggetti").into()),
             }
         }
         ImportFormat::JsonLines => {
@@ -109,7 +109,7 @@ pub fn read_text(text: &str, fmt: ImportFormat, empty_is_null: bool) -> Result<I
                 if line.trim().is_empty() {
                     continue;
                 }
-                records.push(serde_json::from_str(line).map_err(|e| format!("Riga {}: JSON non valido: {e}", n + 1))?);
+                records.push(serde_json::from_str(line).map_err(|e| tf!("Riga {n}: JSON non valido: {errore}", n = n + 1, errore = e))?);
             }
             from_records(records)
         }
@@ -119,7 +119,7 @@ pub fn read_text(text: &str, fmt: ImportFormat, empty_is_null: bool) -> Result<I
 pub fn read_file(path: &Path, fmt: ImportFormat, empty_is_null: bool) -> Result<ImportData, String> {
     let size = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?.len();
     if size > IMPORT_MAX_BYTES {
-        return Err(format!("Il file è troppo grande ({} MB, massimo {} MB)", size / 1_048_576, IMPORT_MAX_BYTES / 1_048_576));
+        return Err(tf!("Il file è troppo grande ({n} MB, massimo {massimo} MB)", n = size / 1_048_576, massimo = IMPORT_MAX_BYTES / 1_048_576));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let text = String::from_utf8(bytes).unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect());
@@ -131,7 +131,7 @@ pub fn read_file(path: &Path, fmt: ImportFormat, empty_is_null: bool) -> Result<
 pub fn import_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &ImportData) -> DbResult<String> {
     let meta = s.table_meta(path)?;
     if !meta.editable() {
-        return Err("Le viste non si possono riempire: scegli una tabella".into());
+        return Err(t!("Le viste non si possono riempire: scegli una tabella").into());
     }
     let mut map: Vec<(usize, String)> = Vec::new();
     let mut ignored = Vec::new();
@@ -142,22 +142,24 @@ pub fn import_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &ImportDat
         }
     }
     if map.is_empty() {
-        return Err(format!(
-            "Nessuna colonna del file corrisponde alla tabella {}.\nColonne del file: {}\nColonne della tabella: {}",
-            meta.name,
-            data.columns.join(", "),
-            meta.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")
+        return Err(tf!(
+            "Nessuna colonna del file corrisponde alla tabella {tabella}.\nColonne del file: {colonne}\nColonne della tabella: {altre}",
+            tabella = meta.name,
+            colonne = data.columns.join(", "),
+            altre = meta.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "),
         ));
     }
     let inserts: Vec<Values> = data.rows.iter().map(|r| map.iter().map(|(i, name)| (name.clone(), r.get(*i).cloned().flatten())).collect()).collect();
     let n = inserts.len();
     let ch = Changes { inserts, ..Default::default() };
     s.apply(path, &ch)?;
-    let mut msg = if n == 1 { format!("Importata 1 riga in {}", meta.name) } else { format!("Importate {n} righe in {}", meta.name) };
-    if !ignored.is_empty() {
-        msg.push_str(&format!(" (colonne ignorate: {})", ignored.join(", ")));
-    }
-    Ok(msg)
+    let (table, left_out) = (&meta.name, ignored.join(", "));
+    Ok(match (n, ignored.is_empty()) {
+        (1, true) => tf!("Importata 1 riga in {tabella}", tabella = table),
+        (_, true) => tf!("Importate {n} righe in {tabella}", n = n, tabella = table),
+        (1, false) => tf!("Importata 1 riga in {tabella} (colonne ignorate: {colonne})", tabella = table, colonne = left_out),
+        (_, false) => tf!("Importate {n} righe in {tabella} (colonne ignorate: {colonne})", n = n, tabella = table, colonne = left_out),
+    })
 }
 
 /// The type each column gets in a new table: whole numbers, decimal numbers or text, read from
@@ -189,7 +191,7 @@ pub fn guess_types(kind: DriverKind, data: &ImportData) -> Vec<&'static str> {
 /// created and filled in one transaction (on MySQL the CREATE TABLE itself can't be undone).
 pub fn import_new_table<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &ImportData) -> DbResult<String> {
     let kind = s.kind();
-    let q = s.qualified(path).ok_or("Scegli dove creare la tabella (un database o uno schema)")?;
+    let q = s.qualified(path).ok_or(t!("Scegli dove creare la tabella (un database o uno schema)"))?;
     let name = path.last().map(|x| x.name.clone()).unwrap_or_default();
     let mut cols: Vec<String> = Vec::new();
     for (i, c) in data.columns.iter().enumerate() {
@@ -209,7 +211,7 @@ pub fn import_new_table<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &Imp
     let n = inserts.len();
     let ch = Changes { inserts, pre: vec![create], ..Default::default() };
     s.apply(path, &ch)?;
-    Ok(format!("Creata la tabella {name} (colonne: {}, righe: {n})", cols.len()))
+    Ok(tf!("Creata la tabella {nome} (colonne: {colonne}, righe: {righe})", nome = name, colonne = cols.len(), righe = n))
 }
 
 #[cfg(test)]

@@ -852,7 +852,7 @@ impl App {
                 NodeKind::Database => Icon::Database,
                 NodeKind::Info => Icon::Info,
             };
-            let r = tree_row(ui, &p, depth, !ch.leaf, expanded, icon, &ch.label, &ch.detail, selected);
+            let r = tree_row(ui, &p, depth, !ch.leaf, expanded, icon, &ch.label.text(), &ch.detail.text(), selected);
             if selected && self.reveal {
                 self.reveal = false;
                 r.response.scroll_to_me(Some(Align::Center));
@@ -888,7 +888,7 @@ impl App {
                 }
                 if openable && ch.seg.kind != NodeKind::Table && ui.button(t!("Genera query di lettura")).clicked() {
                     let text = generate_select(kind, &cpath);
-                    self.new_tab(format!("{} – query", ch.label), Some(conn), TabKind::Script, text);
+                    self.new_tab(format!("{} – query", ch.label.text()), Some(conn), TabKind::Script, text);
                     ui.close();
                 }
                 if openable {

@@ -80,7 +80,7 @@ fn write_object(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: Export
 
 pub fn export_one(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: ExportFormat, dest: &Path) -> DbResult<String> {
     let n = write_object(s, kind, path, fmt, dest)?;
-    Ok(if n == 1 { format!("Esportata 1 riga in {}", dest.display()) } else { format!("Esportate {n} righe in {}", dest.display()) })
+    Ok(if n == 1 { tf!("Esportata 1 riga in {file}", file = dest.display()) } else { tf!("Esportate {n} righe in {file}", n = n, file = dest.display()) })
 }
 
 /// The tables (or collections) under a database / schema / connection node.
@@ -153,7 +153,7 @@ pub fn safe_file_name(name: &str) -> String {
 pub fn file_in(dir: &Path, name: &str) -> DbResult<std::path::PathBuf> {
     let p = dir.join(name);
     if p.parent() != Some(dir) || p.file_name().and_then(|f| f.to_str()) != Some(name) {
-        return Err(format!("Nome di file non valido: {name}"));
+        return Err(tf!("Nome di file non valido: {nome}", nome = name));
     }
     Ok(p)
 }
@@ -177,9 +177,10 @@ pub fn export_all(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: Expo
             Err(e) => errors.push(format!("{name}: {e}")),
         }
     }
-    let mut msg = format!("Oggetti esportati: {} (righe: {rows}) in {}", objects.len() - errors.len(), dir.display());
+    let mut msg = tf!("Oggetti esportati: {n} (righe: {righe}) in {cartella}", n = objects.len() - errors.len(), righe = rows, cartella = dir.display());
     if !errors.is_empty() {
-        msg.push_str(&format!("\nNon esportati: {}", errors.join("; ")));
+        msg.push('\n');
+        msg.push_str(&tf!("Non esportati: {elenco}", elenco = errors.join("; ")));
     }
     Ok(msg)
 }

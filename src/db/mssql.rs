@@ -129,7 +129,7 @@ impl MsSession {
         })?;
         let mut sets = sets;
         if sets.is_empty() {
-            sets.push(ResultSet::message(&title, format!("{} eseguito", first_keyword(sql))));
+            sets.push(ResultSet::message(&title, tf!("{comando} eseguito", comando = first_keyword(sql))));
         }
         for s in &mut sets {
             s.elapsed_ms = t.elapsed().as_millis();
@@ -215,7 +215,7 @@ impl Session for MsSession {
 
     fn table_def(&mut self, path: &[Seg]) -> DbResult<ddl::TableDef> {
         let rest = self.route(path)?.to_vec();
-        let [s, _, t] = rest.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, t] = rest.as_slice() else { return Err(t!("oggetto non valido").into()) };
         let full = format!("{}.{}", quote_ident(DriverKind::SqlServer, &s.name), quote_ident(DriverKind::SqlServer, &t.name));
         let o = [full.as_str()];
         let pk = self.strings_p(
@@ -298,9 +298,9 @@ impl Session for MsSession {
 
     fn view_sql(&mut self, path: &[Seg]) -> DbResult<String> {
         let rest = self.route(path)?.to_vec();
-        let [s, _, v] = rest.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, v] = rest.as_slice() else { return Err(t!("oggetto non valido").into()) };
         let full = format!("{}.{}", quote_ident(DriverKind::SqlServer, &s.name), quote_ident(DriverKind::SqlServer, &v.name));
-        self.strings_p("SELECT OBJECT_DEFINITION(OBJECT_ID(@P1))", &[full.as_str()])?.first().map(|r| r[0].clone()).filter(|t| !t.is_empty()).ok_or_else(|| "Vista non trovata".into())
+        self.strings_p("SELECT OBJECT_DEFINITION(OBJECT_ID(@P1))", &[full.as_str()])?.first().map(|r| r[0].clone()).filter(|t| !t.is_empty()).ok_or_else(|| t!("Vista non trovata").into())
     }
 
     fn qualified(&self, path: &[Seg]) -> Option<String> {
@@ -341,7 +341,7 @@ impl Session for MsSession {
 
     fn table_meta(&mut self, path: &[Seg]) -> DbResult<TableMeta> {
         let path = self.route(path)?.to_vec();
-        let [s, _, t] = path.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, t] = path.as_slice() else { return Err(t!("oggetto non valido").into()) };
         let (sc, tn) = (lit(&s.name), lit(&t.name));
         let pks: Vec<String> = self
             .strings(&format!(
@@ -404,11 +404,11 @@ impl Session for MsSession {
                         .into_iter()
                         .map(|r| NodeInfo::node(NodeKind::Info, r[0].clone(), r[1].to_lowercase(), true))
                         .collect()),
-                    "admin" => Ok(vec![info_node("sessions", "Sessioni")]),
+                    "admin" => Ok(vec![info_node("sessions", || t!("Sessioni"))]),
                     "sysinfo" => Ok(vec![
-                        info_node("settings", "Configurazione del server"),
-                        info_node("db_files", "File dei database"),
-                        info_node("privileges", "Privilegi degli utenti"),
+                        info_node("settings", || t!("Configurazione del server")),
+                        info_node("db_files", || t!("File dei database")),
+                        info_node("privileges", || t!("Privilegi degli utenti")),
                     ]),
                     _ => Ok(vec![]),
                 };
@@ -424,7 +424,7 @@ impl Session for MsSession {
         for s in split_sql(sql) {
             self.run(&s, 10)?;
         }
-        Ok("Fatto".into())
+        Ok(t!("Fatto").into())
     }
 
     fn apply(&mut self, path: &[Seg], ch: &Changes) -> DbResult<String> {
@@ -450,7 +450,7 @@ impl Session for MsSession {
 
     fn open_object(&mut self, path: &[Seg], filter: &str, max_rows: usize) -> DbResult<ResultSet> {
         let path = self.route(path)?.to_vec();
-        let [s, _, t] = path.as_slice() else { return Err("oggetto non valido".into()) };
+        let [s, _, t] = path.as_slice() else { return Err(t!("oggetto non valido").into()) };
         let q = format!("{}.{}", quote_ident(DriverKind::SqlServer, &s.name), quote_ident(DriverKind::SqlServer, &t.name));
         let mut r = self.run(&select_sql(DriverKind::SqlServer, &q, filter, max_rows + 1), max_rows)?.remove(0);
         r.title = t.name.clone();
@@ -466,7 +466,7 @@ impl MsSession {
                 .into_iter()
                 .map(|r| NodeInfo::node(NodeKind::Schema, r[0].clone(), "", false))
                 .collect()),
-            [s] if s.kind == NodeKind::Schema => Ok(vec![NodeInfo::folder("tables", "Tabelle"), NodeInfo::folder("views", "Viste"), NodeInfo::folder("procedures", "Procedure")]),
+            [s] if s.kind == NodeKind::Schema => Ok(vec![NodeInfo::folder("tables", || t!("Tabelle")), NodeInfo::folder("views", || t!("Viste")), NodeInfo::folder("procedures", || t!("Procedure"))]),
             [s, f] if f.kind == NodeKind::Folder => {
                 let sc = lit(&s.name);
                 let (sql, kind, leaf) = match f.name.as_str() {

@@ -45,8 +45,8 @@ fn sql_roundtrip(c: ConnectionConfig, prefix: Vec<Seg>) {
     for folder in ["admin", "sysinfo"] {
         for n in s.children(&[Seg::new(NodeKind::Folder, folder)]).expect(folder) {
             let (_, q) = info_sql(c.kind, &n.seg.name).unwrap_or_else(|| panic!("no query for {}", n.seg.name));
-            let r = s.execute(q, 50).unwrap_or_else(|e| panic!("{}: {e}", n.label));
-            println!("  {}: {} righe", n.label, r.first().map(|x| x.rows.len()).unwrap_or(0));
+            let r = s.execute(q, 50).unwrap_or_else(|e| panic!("{}: {e}", n.label.text()));
+            println!("  {}: {} righe", n.label.text(), r.first().map(|x| x.rows.len()).unwrap_or(0));
         }
     }
     // create a user, see it listed, drop it

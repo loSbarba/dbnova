@@ -401,6 +401,46 @@ fn italian_is_told_from_the_rest() {
     assert!(t.iter().enumerate().filter(|(_, x)| matches!(x.1, Tok::Str(_))).map(|(i, _)| (skip[0].0..=skip[0].1).contains(&i)).eq([true, false]));
 }
 
+/// The code that opens a connection reads the errors of drivers and servers (connection lost,
+/// certificate, encryption not available, wrong password…), and Dbnova's own messages pass
+/// there too: in English each one must be taken for the same thing as in Italian.
+#[test]
+fn errors_mean_the_same_in_both_languages() {
+    use crate::db::{self, ErrWhen};
+    let cfg = crate::model::ConnectionConfig { name: "acme".into(), host: "db.example.com".into(), port: 5432, ..Default::default() };
+    let read = |e: &str| {
+        // what the message for the person says, always in the same language
+        let plain = with_lang(Lang::It, || db::humanize(&cfg, e, ErrWhen::Connect));
+        (
+            db::is_conn_lost(e),
+            db::tls::is_cert_error(e),
+            db::postgres::tls_failed(e),
+            db::mysql::tls_failed(e),
+            if plain == e { None } else { plain.split('\n').next().map(str::to_string) },
+        )
+    };
+    // they say "certificato", which means a certificate error in a server's text (Italian Windows),
+    // but nobody reads them again: they're shown in the certificate window
+    let only_shown = [
+        "Il certificato del server non è verificato: nella finestra del certificato puoi controllarlo e scegliere cosa fare.",
+        "il server non ha mandato un certificato",
+        "per SQL Server i dettagli del certificato non si possono leggere prima dell'accesso",
+    ];
+    let en: BTreeMap<String, String> = entries().into_iter().collect();
+    let mut wrong = BTreeSet::new();
+    for (file, t) in sources().iter().filter(|(f, _)| f.starts_with("src/db/") && !["src/db/ddl.rs", "src/db/export.rs", "src/db/import.rs", "src/db/shell.rs"].contains(&f.as_str())) {
+        for (_, key, ..) in marked(t) {
+            let Some(english) = en.get(&key) else { continue };
+            let italian = key.split_once('|').map_or(key.as_str(), |x| x.1);
+            let (a, b) = (read(italian), read(english));
+            if a != b && !only_shown.contains(&italian) {
+                wrong.insert(format!("{file}: {italian:?}\n    it {a:?}\n    en {b:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{} messaggi letti in modo diverso:\n{}", wrong.len(), wrong.into_iter().collect::<Vec<_>>().join("\n"));
+}
+
 #[test]
 fn no_text_twice_in_the_file() {
     let mut seen = BTreeSet::new();

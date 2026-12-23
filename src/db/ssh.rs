@@ -61,24 +61,42 @@ impl SshError {
     /// The message for the person, with the technical text as details.
     pub fn text(&self, t: &SshTunnel) -> String {
         let at = format!("{}:{}", t.host.trim(), t.port());
-        let d = super::DETAILS;
-        match self {
-            SshError::Unreachable(raw) => format!(
-                "Server SSH non raggiungibile su {at}: controlla indirizzo e porta, e che firewall o VPN non blocchino il collegamento.{d}{raw}"
+        let (message, raw) = match self {
+            SshError::Unreachable(raw) => (
+                tf!("Server SSH non raggiungibile su {indirizzo}: controlla indirizzo e porta, e che firewall o VPN non blocchino il collegamento.", indirizzo = at),
+                raw.clone(),
             ),
-            SshError::Handshake(raw) => format!("Il collegamento SSH con {at} non è riuscito: forse a quella porta non risponde un server SSH.{d}{raw}"),
+            SshError::Handshake(raw) => {
+                (tf!("Il collegamento SSH con {indirizzo} non è riuscito: forse a quella porta non risponde un server SSH.", indirizzo = at), raw.clone())
+            }
             SshError::HostKey(i) => match &i.changed {
-                Some(why) => format!(
-                    "Attenzione: la chiave del server SSH {at} è cambiata ({}: {}). Connessione bloccata, non è stato inviato niente: \
-                     qualcuno potrebbe fingersi il server. Se il cambio è previsto, verifica la nuova impronta con chi gestisce il server.{d}{why}",
-                    i.key_type, i.fingerprint
+                Some(why) => (
+                    tf!(
+                        "Attenzione: la chiave del server SSH {indirizzo} è cambiata ({tipo}: {impronta}). Connessione bloccata, non è stato inviato niente: \
+                         qualcuno potrebbe fingersi il server. Se il cambio è previsto, verifica la nuova impronta con chi gestisce il server.",
+                        indirizzo = at,
+                        tipo = i.key_type,
+                        impronta = i.fingerprint,
+                    ),
+                    why.clone(),
                 ),
-                None => format!("Chiave del server SSH {at} sconosciuta ({}: {}): confermala per collegarti.{d}chiave non presente in known_hosts", i.key_type, i.fingerprint),
+                None => (
+                    tf!(
+                        "Chiave del server SSH {indirizzo} sconosciuta ({tipo}: {impronta}): confermala per collegarti.",
+                        indirizzo = at,
+                        tipo = i.key_type,
+                        impronta = i.fingerprint,
+                    ),
+                    t!("chiave non presente in known_hosts").to_string(),
+                ),
             },
-            SshError::Auth(why) => format!("Server SSH raggiungibile, ma l'accesso è stato rifiutato: {why}{d}autenticazione SSH come {}", t.label()),
-            SshError::Key(why) => format!("{why}{d}file della chiave: {}", t.key_path.trim()),
-            SshError::Setup(raw) => format!("Il tunnel SSH non si è avviato.{d}{raw}"),
-        }
+            SshError::Auth(why) => {
+                (tf!("Server SSH raggiungibile, ma l'accesso è stato rifiutato: {motivo}", motivo = why), tf!("autenticazione SSH come {utente}", utente = t.label()))
+            }
+            SshError::Key(why) => (why.clone(), tf!("file della chiave: {file}", file = t.key_path.trim())),
+            SshError::Setup(raw) => (t!("Il tunnel SSH non si è avviato.").to_string(), raw.clone()),
+        };
+        super::with_details(&message, &raw)
     }
 }
 
@@ -206,14 +224,16 @@ pub fn check_known_hosts(text: &str, host: &str, port: u16, key: &PublicKey) -> 
 pub fn judge_key(saved: Option<&str>, known_hosts: Option<(&Path, &str)>, host: &str, port: u16, key: &PublicKey) -> Result<bool, String> {
     let fp = fingerprint(key);
     if let Some(s) = saved.map(str::trim).filter(|s| !s.is_empty()) {
-        return if s == fp { Ok(true) } else { Err(format!("la connessione aveva accettato {s}")) };
+        return if s == fp { Ok(true) } else { Err(tf!("la connessione aveva accettato {impronta}", impronta = s)) };
     }
     let Some((path, text)) = known_hosts else { return Ok(false) };
     match check_known_hosts(text, host, port, key) {
         Known::Match => Ok(true),
         Known::Unknown => Ok(false),
-        Known::Revoked { line } => Err(format!("la chiave è segnata come revocata in {} (riga {line})", path.display())),
-        Known::Mismatch { line, fingerprint } => Err(format!("{} (riga {line}) registra un'altra chiave dello stesso tipo: {fingerprint}", path.display())),
+        Known::Revoked { line } => Err(tf!("la chiave è segnata come revocata in {file} (riga {riga})", file = path.display(), riga = line)),
+        Known::Mismatch { line, fingerprint } => {
+            Err(tf!("{file} (riga {riga}) registra un'altra chiave dello stesso tipo: {impronta}", file = path.display(), riga = line, impronta = fingerprint))
+        }
     }
 }
 
@@ -245,24 +265,24 @@ pub fn expand_home(path: &str) -> PathBuf {
 /// message saying how to convert them.
 pub fn load_key(path: &str, passphrase: &str) -> Result<russh::keys::PrivateKey, SshError> {
     if path.trim().is_empty() {
-        return Err(SshError::Key("Manca il file della chiave privata: sceglilo nella scheda SSH.".into()));
+        return Err(SshError::Key(t!("Manca il file della chiave privata: sceglilo nella scheda SSH.").into()));
     }
     let file = expand_home(path);
-    let text = std::fs::read_to_string(&file).map_err(|e| SshError::Key(format!("File della chiave non leggibile ({}): {e}", file.display())))?;
+    let text = std::fs::read_to_string(&file).map_err(|e| SshError::Key(tf!("File della chiave non leggibile ({file}): {errore}", file = file.display(), errore = e)))?;
     if text.starts_with("PuTTY-User-Key-File") {
         return Err(SshError::Key(
-            "Le chiavi PuTTY (.ppk) non si leggono direttamente: in PuTTYgen scegli Conversions > Export OpenSSH key, oppure carica la chiave in Pageant e usa «Agente SSH».".into(),
+            t!("Le chiavi PuTTY (.ppk) non si leggono direttamente: in PuTTYgen scegli Conversions > Export OpenSSH key, oppure carica la chiave in Pageant e usa «Agente SSH».").into(),
         ));
     }
     let encrypted = key_text_encrypted(&text);
     if encrypted && passphrase.is_empty() {
-        return Err(SshError::Key("La chiave privata è protetta da una passphrase: scrivila nella scheda SSH.".into()));
+        return Err(SshError::Key(t!("La chiave privata è protetta da una passphrase: scrivila nella scheda SSH.").into()));
     }
     russh::keys::decode_secret_key(&text, (!passphrase.is_empty()).then_some(passphrase)).map_err(|e| {
         if encrypted {
-            SshError::Key(format!("Passphrase della chiave privata non corretta ({e})."))
+            SshError::Key(tf!("Passphrase della chiave privata non corretta ({errore}).", errore = e))
         } else {
-            SshError::Key(format!("Il file non contiene una chiave privata leggibile (formati OpenSSH o PEM): {e}"))
+            SshError::Key(tf!("Il file non contiene una chiave privata leggibile (formati OpenSSH o PEM): {errore}", errore = e))
         }
     })
 }
@@ -343,7 +363,7 @@ impl Tunnel {
     pub fn open(t: &SshTunnel, target: (String, u16), wrap: Wrap, timeout: Duration, known_hosts: Option<PathBuf>) -> Result<Tunnel, SshError> {
         let host = t.host.trim().trim_matches(['[', ']']).to_string();
         if host.is_empty() {
-            return Err(SshError::Setup("manca l'indirizzo del server SSH".into()));
+            return Err(SshError::Setup(t!("manca l'indirizzo del server SSH").into()));
         }
         let port = t.port();
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -368,7 +388,7 @@ impl Tunnel {
                 .map_err(|e| SshError::Unreachable(format!("{addr}: {e}")))?;
             tcp.set_nodelay(true).ok();
             let mut h = match tokio::time::timeout(timeout, client::connect_stream(config, tcp, checker)).await {
-                Err(_) => return Err(SshError::Handshake("il server non ha completato la negoziazione SSH in tempo".into())),
+                Err(_) => return Err(SshError::Handshake(t!("il server non ha completato la negoziazione SSH in tempo").into())),
                 Ok(Err(e)) => {
                     if let Some(info) = seen.lock().unwrap().take() {
                         return Err(SshError::HostKey(info));
@@ -378,13 +398,13 @@ impl Tunnel {
                 Ok(Ok(h)) => h,
             };
             match tokio::time::timeout(timeout, authenticate(&mut h, t)).await {
-                Err(_) => Err(SshError::Auth("il server non ha risposto all'accesso in tempo".into())),
+                Err(_) => Err(SshError::Auth(t!("il server non ha risposto all'accesso in tempo").into())),
                 Ok(r) => r.map(|_| h),
             }
         })?;
         let listener = rt
             .block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))
-            .map_err(|e| SshError::Setup(format!("porta locale non disponibile: {e}")))?;
+            .map_err(|e| SshError::Setup(tf!("porta locale non disponibile: {errore}", errore = e)))?;
         let local = listener.local_addr().map_err(|e| SshError::Setup(e.to_string()))?;
         let handle = Arc::new(handle);
         let last_error = Arc::new(Mutex::new(None));
@@ -433,15 +453,21 @@ impl Drop for Tunnel {
 async fn authenticate(h: &mut client::Handle<Checker>, t: &SshTunnel) -> Result<(), SshError> {
     let user = t.user.trim();
     if user.is_empty() {
-        return Err(SshError::Auth("manca il nome utente SSH.".into()));
+        return Err(SshError::Auth(t!("manca il nome utente SSH.").into()));
     }
-    let refused = |r: russh::client::AuthResult, what: &str| -> Result<(), SshError> {
+    // `key`: with the private key, otherwise with the password
+    let refused = |r: russh::client::AuthResult, key: bool| -> Result<(), SshError> {
         match r {
             russh::client::AuthResult::Success => Ok(()),
             russh::client::AuthResult::Failure { remaining_methods, .. } => {
                 let methods: Vec<String> = remaining_methods.iter().map(|m| method_name(*m)).collect();
-                let also = if methods.is_empty() { String::new() } else { format!(" (il server accetta: {})", methods.join(", ")) };
-                Err(SshError::Auth(format!("{what} non accettata per l'utente {user}{also}.")))
+                let methods = methods.join(", ");
+                Err(SshError::Auth(match (key, methods.is_empty()) {
+                    (false, true) => tf!("password SSH non accettata per l'utente {utente}.", utente = user),
+                    (false, false) => tf!("password SSH non accettata per l'utente {utente} (il server accetta: {metodi}).", utente = user, metodi = methods),
+                    (true, true) => tf!("chiave privata non accettata per l'utente {utente}.", utente = user),
+                    (true, false) => tf!("chiave privata non accettata per l'utente {utente} (il server accetta: {metodi}).", utente = user, metodi = methods),
+                }))
             }
         }
     };
@@ -449,13 +475,13 @@ async fn authenticate(h: &mut client::Handle<Checker>, t: &SshTunnel) -> Result<
     match t.auth {
         SshAuth::Password => {
             let r = h.authenticate_password(user, t.secret.clone()).await.map_err(net)?;
-            refused(r, "password SSH")
+            refused(r, false)
         }
         SshAuth::Key => {
             let key = load_key(&t.key_path, &t.secret)?;
             let hash = if key.algorithm().is_rsa() { h.best_supported_rsa_hash().await.ok().flatten().flatten() } else { None };
             let r = h.authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash)).await.map_err(net)?;
-            refused(r, "chiave privata")
+            refused(r, true)
         }
         SshAuth::Agent => agent_login(h, user).await,
     }
@@ -465,7 +491,7 @@ fn method_name(m: russh::MethodKind) -> String {
     let s: &str = (&m).into();
     match s {
         "password" => "password".into(),
-        "publickey" => "chiave".into(),
+        "publickey" => t!("chiave").into(),
         "keyboard-interactive" => "keyboard-interactive".into(),
         other => other.into(),
     }
@@ -474,6 +500,7 @@ fn method_name(m: russh::MethodKind) -> String {
 type Agent = russh::keys::agent::client::AgentClient<Box<dyn russh::keys::agent::client::AgentStream + Send + Unpin + 'static>>;
 
 /// The agents to ask: OpenSSH's and Pageant on Windows, SSH_AUTH_SOCK elsewhere.
+/// The notes about them only go in the log.
 async fn agents() -> (Vec<(&'static str, Agent)>, Vec<String>) {
     let (mut found, mut missing) = (Vec::new(), Vec::new());
     #[cfg(target_os = "windows")]
@@ -512,7 +539,7 @@ async fn agent_login(h: &mut client::Handle<Checker>, user: &str) -> Result<(), 
             }
         };
         if ids.is_empty() {
-            notes.push(format!("{name}: nessuna chiave caricata"));
+            notes.push(format!("{name}: nessuna chiave caricata")); // i18n:ok (log)
         }
         for id in ids {
             tried += 1;
@@ -527,15 +554,15 @@ async fn agent_login(h: &mut client::Handle<Checker>, user: &str) -> Result<(), 
     }
     let why = if tried == 0 {
         if cfg!(target_os = "windows") {
-            "nessuna chiave disponibile: avvia il servizio «OpenSSH Authentication Agent» (ssh-add) oppure Pageant con la chiave caricata."
+            t!("nessuna chiave disponibile: avvia il servizio «OpenSSH Authentication Agent» (ssh-add) oppure Pageant con la chiave caricata.")
         } else {
-            "nessuna chiave disponibile: avvia ssh-agent (SSH_AUTH_SOCK) e aggiungi la chiave con ssh-add."
+            t!("nessuna chiave disponibile: avvia ssh-agent (SSH_AUTH_SOCK) e aggiungi la chiave con ssh-add.")
         }
         .to_string()
     } else if tried == 1 {
-        format!("l'unica chiave dell'agente non è accettata per l'utente {user}.")
+        tf!("l'unica chiave dell'agente non è accettata per l'utente {utente}.", utente = user)
     } else {
-        format!("nessuna delle {tried} chiavi dell'agente è accettata per l'utente {user}.")
+        tf!("nessuna delle {n} chiavi dell'agente è accettata per l'utente {utente}.", n = tried, utente = user)
     };
     if !notes.is_empty() {
         crate::applog::write(&format!("SSH, agente: {}", notes.join("; ")));
@@ -619,9 +646,9 @@ fn target_of(cfg: &ConnectionConfig, plain: bool) -> Result<((String, u16), Wrap
     if cfg.kind.is_mongo() {
         let t = super::mongo::target_from(cfg)?;
         if t.srv || t.hosts.len() > 1 || !t.replica_set.is_empty() {
-            return Err("Con il tunnel SSH MongoDB si collega a un solo server: indica un solo host, senza mongodb+srv:// e senza replicaSet.".into());
+            return Err(t!("Con il tunnel SSH MongoDB si collega a un solo server: indica un solo host, senza mongodb+srv:// e senza replicaSet.").into());
         }
-        let (host, port) = t.hosts.first().cloned().ok_or("Nessun server indicato")?;
+        let (host, port) = t.hosts.first().cloned().ok_or(t!("Nessun server indicato"))?;
         let wrap = if !plain && (t.tls || t.pin.is_some()) {
             Wrap::Tls { config: Arc::new(super::tls::rustls_config(t.pin.as_deref(), t.allow_invalid, &t.ca_file)?), name: super::tls::server_name(&host)? }
         } else {
@@ -664,17 +691,21 @@ impl Tunnel {
     pub fn explain(&self, raw: String) -> String {
         let (h, p) = &self.target;
         let at = format!("{h}:{p}");
-        let d = super::DETAILS;
         match self.take_error() {
-            Some(ForwardError::Refused(why)) if why.contains("AdministrativelyProhibited") => format!(
-                "Server SSH raggiungibile, ma non permette di inoltrare la connessione verso {at} (inoltro delle porte disattivato, AllowTcpForwarding).{d}{why}\n{raw}"
+            Some(ForwardError::Refused(why)) if why.contains("AdministrativelyProhibited") => super::with_details(
+                &tf!("Server SSH raggiungibile, ma non permette di inoltrare la connessione verso {indirizzo} (inoltro delle porte disattivato, AllowTcpForwarding).", indirizzo = at),
+                &format!("{why}\n{raw}"),
             ),
-            Some(ForwardError::Refused(why)) => format!(
-                "Server SSH raggiungibile, ma il database non risponde da lì: il server SSH non riesce a collegarsi a {at}. Controlla indirizzo e porta del database come li vede il server SSH.{d}{why}\n{raw}"
+            Some(ForwardError::Refused(why)) => super::with_details(
+                &tf!(
+                    "Server SSH raggiungibile, ma il database non risponde da lì: il server SSH non riesce a collegarsi a {indirizzo}. Controlla indirizzo e porta del database come li vede il server SSH.",
+                    indirizzo = at
+                ),
+                &format!("{why}\n{raw}"),
             ),
             // a certificate problem (MongoDB, MySQL), or MySQL without TLS: the same words as without the tunnel
             Some(ForwardError::Tls(why)) => format!("{why}\n{raw}"),
-            None if super::is_conn_lost(&raw) => format!("Server SSH raggiungibile, ma il database non risponde da lì ({at}).{d}{raw}"),
+            None if super::is_conn_lost(&raw) => super::with_details(&tf!("Server SSH raggiungibile, ma il database non risponde da lì ({indirizzo}).", indirizzo = at), &raw),
             None => raw,
         }
     }
@@ -690,7 +721,7 @@ pub struct Tunneled {
 impl Tunneled {
     /// A closed tunnel reads as a lost connection, so it is opened again (tunnel included).
     fn alive(&self) -> DbResult<()> {
-        if self.tunnel.is_alive() { Ok(()) } else { Err("Tunnel SSH chiuso: connection closed".into()) }
+        if self.tunnel.is_alive() { Ok(()) } else { Err(crate::i18n::tr(super::own::TUNNEL_CLOSED).into()) }
     }
 }
 

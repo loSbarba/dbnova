@@ -96,7 +96,7 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
         _ => {}
     }
     let rest = t.strip_prefix("db").ok_or_else(|| {
-        "Comando non riconosciuto. Esempi: show dbs · show collections · use nome · db.raccolta.find({})".to_string()
+        t!("Comando non riconosciuto. Esempi: show dbs · show collections · use nome · db.raccolta.find({})").to_string()
     })?;
     let chars: Vec<char> = rest.chars().collect();
     let mut i = 0;
@@ -120,7 +120,7 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
             let args = parse_args(&chars[i + 1..end].iter().collect::<String>())?;
             let after: String = chars[end + 1..].iter().collect();
             if !after.trim().is_empty() && name != "getCollection" && name != "getSiblingDB" {
-                return Err(format!("Testo inatteso dopo {name}(): {after}"));
+                return Err(tf!("Testo inatteso dopo {nome}(): {testo}", nome = name, testo = after));
             }
             match name.as_str() {
                 "version" => return Ok(ShellCmd::Version),
@@ -129,21 +129,21 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
                 "runCommand" => return Ok(ShellCmd::RunCommand { admin: false, cmd: args.into_iter().next().unwrap_or(Value::Null) }),
                 "adminCommand" => return Ok(ShellCmd::RunCommand { admin: true, cmd: args.into_iter().next().unwrap_or(Value::Null) }),
                 "createCollection" => {
-                    let n = args.first().and_then(|v| v.as_str()).ok_or("createCollection vuole un nome")?;
+                    let n = args.first().and_then(|v| v.as_str()).ok_or(t!("createCollection vuole un nome"))?;
                     return Ok(ShellCmd::RunCommand { admin: false, cmd: serde_json::json!({ "create": n }) });
                 }
                 "dropDatabase" => return Ok(ShellCmd::RunCommand { admin: false, cmd: serde_json::json!({ "dropDatabase": 1 }) }),
                 "getCollection" => {
-                    coll = Some(args.first().and_then(|v| v.as_str()).ok_or("getCollection vuole un nome")?.to_string());
+                    coll = Some(args.first().and_then(|v| v.as_str()).ok_or(t!("getCollection vuole un nome"))?.to_string());
                     i = end + 1;
                 }
-                other => return Err(format!("Funzione db.{other}() non supportata")),
+                other => return Err(tf!("Funzione db.{nome}() non supportata", nome = other)),
             }
         } else {
             coll = Some(name);
         }
     }
-    let name = coll.ok_or("Manca il nome della raccolta")?;
+    let name = coll.ok_or(t!("Manca il nome della raccolta"))?;
     let mut calls = Vec::new();
     while i < chars.len() {
         while i < chars.len() && chars[i].is_whitespace() {
@@ -153,7 +153,7 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
             break;
         }
         if chars[i] != '.' {
-            return Err(format!("Atteso '.' alla posizione {i}"));
+            return Err(tf!("Atteso '.' alla posizione {n}", n = i));
         }
         i += 1;
         let start = i;
@@ -169,7 +169,7 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
             if calls.is_empty() {
                 return parse(&format!("db.getCollection(\"{}.{}\"){}", name, m, chars[i..].iter().collect::<String>()));
             }
-            return Err(format!("Atteso '(' dopo {m}"));
+            return Err(tf!("Atteso '(' dopo {metodo}", metodo = m));
         }
         let end = find_close(&chars, i)?;
         let args = parse_args(&chars[i + 1..end].iter().collect::<String>())?;
@@ -184,7 +184,7 @@ pub fn parse(text: &str) -> Result<ShellCmd, String> {
 
 fn unquote(s: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(&js_to_json(s)?).map_err(|e| e.to_string())?;
-    v.as_str().map(|s| s.to_string()).ok_or_else(|| "atteso un nome tra virgolette".into())
+    v.as_str().map(|s| s.to_string()).ok_or_else(|| t!("atteso un nome tra virgolette").into())
 }
 
 fn find_close(chars: &[char], open: usize) -> Result<usize, String> {
@@ -210,7 +210,7 @@ fn find_close(chars: &[char], open: usize) -> Result<usize, String> {
         }
         i += 1;
     }
-    Err("Parentesi non chiusa".into())
+    Err(t!("Parentesi non chiusa").into())
 }
 
 fn parse_args(s: &str) -> Result<Vec<Value>, String> {
@@ -220,8 +220,8 @@ fn parse_args(s: &str) -> Result<Vec<Value>, String> {
     let json = js_to_json(&format!("[{s}]"))?;
     match serde_json::from_str::<Value>(&json) {
         Ok(Value::Array(a)) => Ok(a),
-        Ok(_) => Err("argomenti non validi".into()),
-        Err(e) => Err(format!("Argomenti non validi: {e}")),
+        Ok(_) => Err(t!("argomenti non validi").into()),
+        Err(e) => Err(tf!("Argomenti non validi: {errore}", errore = e)),
     }
 }
 
@@ -297,7 +297,7 @@ pub fn js_to_json(src: &str) -> Result<String, String> {
                         "NumberLong" => format!("{{\"$numberLong\":{}}}", q(&a)),
                         "NumberInt" => a.clone(),
                         "NumberDecimal" => format!("{{\"$numberDecimal\":{}}}", q(&a)),
-                        other => return Err(format!("Funzione {other}() non supportata negli argomenti")),
+                        other => return Err(tf!("Funzione {nome}() non supportata negli argomenti", nome = other)),
                     };
                     out.push_str(&v);
                     i = end + 1;
@@ -394,7 +394,7 @@ fn read_string(c: &[char], start: usize) -> Result<(String, usize), String> {
         s.push(ch);
         i += 1;
     }
-    Err("Stringa non chiusa".into())
+    Err(t!("Stringa non chiusa").into())
 }
 
 #[cfg(test)]

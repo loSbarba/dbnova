@@ -389,7 +389,7 @@ impl App {
                         l.worker = None;
                         l.error = Some(t!("Connessione persa: il server non risponde").into());
                     }
-                    let msg = format!("{}{}{error}", tf!("Connessione persa con {nome}: il server non risponde più.", nome = name), db::DETAILS);
+                    let msg = db::with_details(&tf!("Connessione persa con {nome}: il server non risponde più.", nome = name), &error);
                     self.hist_db.remove(&conn);
                     let stopped: Vec<u64> = self.tabs.iter().filter(|t| t.conn == Some(conn) && t.running).map(|t| t.id).collect();
                     for id in stopped {

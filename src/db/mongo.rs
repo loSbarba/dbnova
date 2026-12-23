@@ -90,7 +90,7 @@ pub fn parse_uri(uri: &str) -> Result<Target, String> {
     } else if let Some(r) = uri.strip_prefix("mongodb://") {
         (false, r)
     } else {
-        return Err("L'indirizzo deve iniziare con mongodb:// o mongodb+srv://".into());
+        return Err(t!("L'indirizzo deve iniziare con mongodb:// o mongodb+srv://").into());
     };
     let (main, query) = rest.split_once('?').unwrap_or((rest, ""));
     let (auth_hosts, db) = main.split_once('/').unwrap_or((main, ""));
@@ -239,14 +239,14 @@ fn again_if_lost<T>(first: Result<T, WireError>, retry: impl FnOnce() -> DbResul
 fn driver_err(e: &mongodb::error::Error) -> String {
     let s = e.to_string();
     if s.contains("wire version") {
-        format!("{s}\n(versione del server non supportata dal driver ufficiale)")
+        tf!("{errore}\n(versione del server non supportata dal driver ufficiale)", errore = s)
     } else {
         s
     }
 }
 
 fn wire_connect(t: &Target, timeout: Duration) -> DbResult<(WireClient, String)> {
-    let (host, port) = t.hosts.first().cloned().ok_or("Nessun server indicato")?;
+    let (host, port) = t.hosts.first().cloned().ok_or(t!("Nessun server indicato"))?;
     let mut c = WireClient::connect(&host, port, timeout, t.tls_config()?)?;
     let mut how = String::new();
     if !t.user.is_empty() {
@@ -320,7 +320,7 @@ pub fn docs_to_result(title: &str, docs: Vec<Document>, max_rows: usize) -> Resu
 pub fn edit_json(b: &Bson) -> Value {
     fn go(b: &Bson, depth: usize) -> Value {
         if depth > super::mongo_wire::MAX_DEPTH {
-            return Value::String(TOO_DEEP.into());
+            return Value::String(crate::i18n::tr(TOO_DEEP).into());
         }
         match b {
             Bson::Int64(i) => serde_json::json!({ "$numberLong": i.to_string() }),
@@ -333,7 +333,7 @@ pub fn edit_json(b: &Bson) -> Value {
 }
 
 /// What stands for a part nested deeper than the views show.
-const TOO_DEEP: &str = "… (annidamento troppo profondo)";
+const TOO_DEEP: &str = tn!("… (annidamento troppo profondo)");
 
 /// Indented JSON that stays short: extended-JSON wrappers (`{"$oid": "…"}`) and short lists of
 /// plain values stay on one line, the way MongoDB Compass shows documents.
@@ -353,7 +353,7 @@ pub fn pretty_json(v: &Value) -> String {
     }
     fn write(v: &Value, ind: usize, out: &mut String) {
         if ind > super::mongo_wire::MAX_DEPTH {
-            out.push_str(&Value::String(TOO_DEEP.into()).to_string());
+            out.push_str(&Value::String(crate::i18n::tr(TOO_DEEP).into()).to_string());
             return;
         }
         if let Some(s) = compact(v) {
@@ -395,8 +395,8 @@ pub fn pretty_json(v: &Value) -> String {
 /// A document typed in the document editor: JSON, extended JSON or shell syntax
 /// (`ObjectId("…")`, `ISODate("…")`, keys without quotes).
 pub fn parse_doc_text(text: &str) -> DbResult<Document> {
-    let json = shell::js_to_json(text).map_err(|e| format!("Documento non valido: {e}"))?;
-    let v: Value = serde_json::from_str(&json).map_err(|e| format!("Documento non valido: {e}"))?;
+    let json = shell::js_to_json(text).map_err(|e| tf!("Documento non valido: {errore}", errore = e))?;
+    let v: Value = serde_json::from_str(&json).map_err(|e| tf!("Documento non valido: {errore}", errore = e))?;
     to_doc(Some(&v))
 }
 
@@ -412,13 +412,13 @@ pub fn row_id_text(document: &str) -> Option<String> {
 fn key_filter(key: &Values) -> DbResult<Document> {
     match key.as_slice() {
         [(k, Some(text))] if k == "_id" => Ok(doc! {"_id": parse_id_text(text)?}),
-        _ => Err("Questo documento non ha _id (o la vista non lo mostra): modificalo o eliminalo dalla vista documenti".into()),
+        _ => Err(t!("Questo documento non ha _id (o la vista non lo mostra): modificalo o eliminalo dalla vista documenti").into()),
     }
 }
 
 fn parse_id_text(text: &str) -> DbResult<Bson> {
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("_id non valido: {e}"))?;
-    Bson::try_from(v).map_err(|e| format!("_id non valido: {e}"))
+    let v: Value = serde_json::from_str(text).map_err(|e| tf!("_id non valido: {errore}", errore = e))?;
+    Bson::try_from(v).map_err(|e| tf!("_id non valido: {errore}", errore = e))
 }
 
 fn to_doc(v: Option<&Value>) -> DbResult<Document> {
@@ -426,7 +426,7 @@ fn to_doc(v: Option<&Value>) -> DbResult<Document> {
         None | Some(Value::Null) => Ok(Document::new()),
         Some(v) => match Bson::try_from(v.clone()).map_err(|e| e.to_string())? {
             Bson::Document(d) => Ok(d),
-            _ => Err("Atteso un oggetto { … }".into()),
+            _ => Err(t!("Atteso un oggetto { … }").into()),
         },
     }
 }
@@ -467,7 +467,7 @@ fn bson_type(b: &Bson) -> &'static str {
         Bson::Binary(_) => "binary",
         Bson::RegularExpression(_) => "regex",
         Bson::Timestamp(_) => "timestamp",
-        _ => "altro",
+        _ => t!("altro"),
     }
 }
 
@@ -566,10 +566,10 @@ impl MongoSession {
                 opts.app_name = Some(app_name.clone());
                 Client::with_options(opts).map_err(|e| e.to_string())
             })?;
-            (Backend::Driver { rt, client }, "driver ufficiale".to_string())
+            (Backend::Driver { rt, client }, t!("driver ufficiale").to_string())
         } else {
             let (client, how) = wire_connect(&target, timeout)?;
-            let via = if how.is_empty() { "protocollo diretto".to_string() } else { format!("protocollo diretto, accesso {how}") };
+            let via = if how.is_empty() { t!("protocollo diretto").to_string() } else { tf!("protocollo diretto, accesso {metodo}", metodo = how) };
             (Backend::Wire { client, target: target.clone(), timeout }, via)
         };
         let configured_db = target.database.clone();
@@ -701,7 +701,7 @@ impl MongoSession {
             let r = self.cmd(db, c)?;
             self.drain(db, r, limit as usize)
         } else {
-            let Backend::Wire { client, .. } = &mut self.be else { return Err("find non disponibile".into()) };
+            let Backend::Wire { client, .. } = &mut self.be else { return Err(t!("find non disponibile").into()) };
             Ok(client.legacy_find(db, coll, filter, projection, sort, skip as i64, limit)?)
         }
     }
@@ -733,7 +733,7 @@ impl MongoSession {
         match cmd {
             ShellCmd::Use(name) => {
                 self.current_db = name.clone();
-                Ok(ResultSet::message("use", format!("Database corrente: {name}")))
+                Ok(ResultSet::message("use", tf!("Database corrente: {nome}", nome = name)))
             }
             ShellCmd::Version => Ok(one_value("version", "version", self.version.clone())),
             ShellCmd::ShowDbs => {
@@ -742,7 +742,7 @@ impl MongoSession {
                     .into_iter()
                     .map(|(n, s)| vec![Some(n), Some(format!("{:.2} MB", s / 1_048_576.0))])
                     .collect();
-                Ok(ResultSet { title: "show dbs".into(), columns: vec!["database".into(), "dimensione".into()], rows, ..Default::default() })
+                Ok(ResultSet { title: "show dbs".into(), columns: vec!["database".into(), t!("dimensione").into()], rows, ..Default::default() })
             }
             ShellCmd::ShowCollections | ShellCmd::CollectionNames => {
                 let names = self.list_collections(&db)?;
@@ -757,7 +757,7 @@ impl MongoSession {
                 if self.read_only {
                     let first = d.keys().next().cloned().unwrap_or_default();
                     if ["insert", "update", "delete", "drop", "create", "createIndexes", "dropDatabase", "findAndModify"].contains(&first.as_str()) {
-                        return Err("Connessione in sola lettura".into());
+                        return Err(t!("Connessione in sola lettura").into());
                     }
                 }
                 let target = if admin { "admin".to_string() } else { db };
@@ -767,7 +767,7 @@ impl MongoSession {
             ShellCmd::Coll { name, calls } => {
                 let method = calls[0].0.clone();
                 if self.read_only && WRITE_METHODS.contains(&method.as_str()) {
-                    return Err("Connessione in sola lettura: modifiche non permesse".into());
+                    return Err(t!("Connessione in sola lettura: modifiche non permesse").into());
                 }
                 self.run_collection(&db, &name, &calls, max_rows)
             }
@@ -793,7 +793,7 @@ impl MongoSession {
                         "projection" => projection = Some(to_doc(a.first())?),
                         "count" | "size" | "itcount" => count_only = true,
                         "pretty" | "toArray" => {}
-                        other => return Err(format!("Metodo .{other}() non supportato dopo find")),
+                        other => return Err(tf!("Metodo .{metodo}() non supportato dopo find", metodo = other)),
                     }
                 }
                 if count_only {
@@ -810,7 +810,7 @@ impl MongoSession {
                 Ok(one_value(&title, "count", n.to_string()))
             }
             "distinct" => {
-                let field = args.first().and_then(|v| v.as_str()).ok_or("distinct vuole il nome del campo")?.to_string();
+                let field = args.first().and_then(|v| v.as_str()).ok_or(t!("distinct vuole il nome del campo"))?.to_string();
                 let r = self.cmd(db, doc! {"distinct": name, "key": &field, "query": to_doc(args.get(1))?})?;
                 let vals = r.get_array("values").cloned().unwrap_or_default();
                 Ok(ResultSet {
@@ -831,11 +831,11 @@ impl MongoSession {
             "insertOne" | "insert" if !matches!(args.first(), Some(Value::Array(_))) => {
                 let (_, ids) = self.insert(db, name, vec![to_doc(args.first())?])?;
                 let id = ids.first().and_then(bson_cell).unwrap_or_default();
-                Ok(ResultSet::message(&title, format!("Inserito 1 documento, _id = {id}")))
+                Ok(ResultSet::message(&title, tf!("Inserito 1 documento, _id = {id}", id = id)))
             }
             "insertMany" | "insert" => {
                 let (n, _) = self.insert(db, name, to_docs(args)?)?;
-                Ok(ResultSet::message(&title, if n == 1 { "Inserito 1 documento".to_string() } else { format!("Inseriti {n} documenti") }))
+                Ok(ResultSet::message(&title, if n == 1 { t!("Inserito 1 documento").to_string() } else { tf!("Inseriti {n} documenti", n = n) }))
             }
             "updateOne" | "updateMany" | "update" => {
                 let q = to_doc(args.first())?;
@@ -845,23 +845,23 @@ impl MongoSession {
                 };
                 let multi = method == "updateMany" || (method == "update" && args.get(2).and_then(|o| o.get("multi")).and_then(|m| m.as_bool()).unwrap_or(false));
                 let (n, m) = self.update(db, name, q, u, multi)?;
-                Ok(ResultSet::message(&title, format!("Documenti trovati: {n}, modificati: {m}")))
+                Ok(ResultSet::message(&title, tf!("Documenti trovati: {trovati}, modificati: {modificati}", trovati = n, modificati = m)))
             }
             "replaceOne" => {
                 let (n, m) = self.update(db, name, to_doc(args.first())?, Bson::Document(to_doc(args.get(1))?), false)?;
-                Ok(ResultSet::message(&title, format!("Documenti trovati: {n}, modificati: {m}")))
+                Ok(ResultSet::message(&title, tf!("Documenti trovati: {trovati}, modificati: {modificati}", trovati = n, modificati = m)))
             }
             "deleteOne" => {
                 let n = self.delete(db, name, to_doc(args.first())?, true)?;
-                Ok(ResultSet::message(&title, if n == 1 { "Eliminato 1 documento".to_string() } else { format!("Eliminati {n} documenti") }))
+                Ok(ResultSet::message(&title, if n == 1 { t!("Eliminato 1 documento").to_string() } else { tf!("Eliminati {n} documenti", n = n) }))
             }
             "deleteMany" | "remove" => {
                 let n = self.delete(db, name, to_doc(args.first())?, false)?;
-                Ok(ResultSet::message(&title, if n == 1 { "Eliminato 1 documento".to_string() } else { format!("Eliminati {n} documenti") }))
+                Ok(ResultSet::message(&title, if n == 1 { t!("Eliminato 1 documento").to_string() } else { tf!("Eliminati {n} documenti", n = n) }))
             }
             "drop" => {
                 self.cmd(db, doc! {"drop": name})?;
-                Ok(ResultSet::message(&title, format!("Raccolta {name} eliminata")))
+                Ok(ResultSet::message(&title, tf!("Raccolta {nome} eliminata", nome = name)))
             }
             "createIndex" | "ensureIndex" => {
                 let keys = to_doc(args.first())?;
@@ -876,20 +876,20 @@ impl MongoSession {
                     }
                 }
                 self.cmd(db, doc! {"createIndexes": name, "indexes": [spec]})?;
-                Ok(ResultSet::message(&title, format!("Indice creato: {iname}")))
+                Ok(ResultSet::message(&title, tf!("Indice creato: {nome}", nome = iname)))
             }
             "dropIndex" => {
-                let iname = args.first().and_then(|v| v.as_str()).ok_or("dropIndex vuole il nome dell'indice")?.to_string();
+                let iname = args.first().and_then(|v| v.as_str()).ok_or(t!("dropIndex vuole il nome dell'indice"))?.to_string();
                 if iname == "_id_" {
-                    return Err("L'indice _id_ non si può eliminare".into());
+                    return Err(t!("L'indice _id_ non si può eliminare").into());
                 }
                 self.cmd(db, doc! {"dropIndexes": name, "index": &iname})?;
-                Ok(ResultSet::message(&title, format!("Indice {iname} eliminato")))
+                Ok(ResultSet::message(&title, tf!("Indice {nome} eliminato", nome = iname)))
             }
             "renameCollection" => {
-                let to = args.first().and_then(|v| v.as_str()).ok_or("renameCollection vuole il nuovo nome")?.to_string();
+                let to = args.first().and_then(|v| v.as_str()).ok_or(t!("renameCollection vuole il nuovo nome"))?.to_string();
                 self.cmd("admin", doc! {"renameCollection": format!("{db}.{name}"), "to": format!("{db}.{to}")})?;
-                Ok(ResultSet::message(&title, format!("Raccolta rinominata in {to}")))
+                Ok(ResultSet::message(&title, tf!("Raccolta rinominata in {nome}", nome = to)))
             }
             "getIndexes" => {
                 let docs = self.list_indexes(db, name)?;
@@ -899,7 +899,7 @@ impl MongoSession {
                 let d = self.cmd(db, doc! {"collStats": name})?;
                 Ok(docs_to_result(&title, vec![d], max_rows))
             }
-            other => Err(format!("Metodo .{other}() non supportato")),
+            other => Err(tf!("Metodo .{metodo}() non supportato", metodo = other)),
         }
     }
 }
@@ -965,7 +965,7 @@ impl Session for MongoSession {
                 }
             }
             [d] => Ok(self.list_collections(&d.name)?.into_iter().map(|n| NodeInfo::node(NodeKind::Collection, n, "", false)).collect()),
-            [_, _] => Ok(vec![NodeInfo::folder("fields", "Campi (campione)"), NodeInfo::folder("indexes", "Indici")]),
+            [_, _] => Ok(vec![NodeInfo::folder("fields", || t!("Campi (campione)")), NodeInfo::folder("indexes", || t!("Indici"))]),
             [d, c, f] if f.name == "indexes" => Ok(self
                 .list_indexes(&d.name, &c.name)?
                 .into_iter()
@@ -1035,12 +1035,12 @@ impl Session for MongoSession {
     }
 
     fn open_object(&mut self, path: &[Seg], filter: &str, max_rows: usize) -> DbResult<ResultSet> {
-        let [d, c, ..] = path else { return Err("oggetto non valido".into()) };
+        let [d, c, ..] = path else { return Err(t!("oggetto non valido").into()) };
         let filter_doc = if filter.trim().is_empty() {
             Document::new()
         } else {
             let json = shell::js_to_json(filter)?;
-            let v: Value = serde_json::from_str(&json).map_err(|e| format!("Filtro non valido: {e}"))?;
+            let v: Value = serde_json::from_str(&json).map_err(|e| tf!("Filtro non valido: {errore}", errore = e))?;
             to_doc(Some(&v))?
         };
         let docs = self.find(&d.name, &c.name, filter_doc, None, None, 0, (max_rows + 1) as i64)?;
@@ -1053,22 +1053,22 @@ impl Session for MongoSession {
                 let s = self.cmd(&d.name, doc! {"collStats": &c.name})?;
                 Ok(vec![
                     ("Database".into(), d.name.clone()),
-                    ("Raccolta".into(), c.name.clone()),
-                    ("Documenti".into(), num(&s, "count").to_string()),
-                    ("Dimensione (byte)".into(), num(&s, "size").to_string()),
-                    ("Dim. media doc".into(), num(&s, "avgObjSize").to_string()),
-                    ("Indici".into(), num(&s, "nindexes").to_string()),
+                    (t!("Raccolta").into(), c.name.clone()),
+                    (t!("Documenti").into(), num(&s, "count").to_string()),
+                    (t!("Dimensione (byte)").into(), num(&s, "size").to_string()),
+                    (t!("Dim. media doc").into(), num(&s, "avgObjSize").to_string()),
+                    (t!("Indici").into(), num(&s, "nindexes").to_string()),
                 ])
             }
             _ => Ok(vec![
                 ("Server".into(), format!("MongoDB {}", self.version)),
-                ("Protocollo".into(), format!("wire {} · {}", self.wire, self.via)),
+                (t!("Protocollo").into(), format!("wire {} · {}", self.wire, self.via)),
             ]),
         }
     }
 
     fn table_meta(&mut self, path: &[Seg]) -> DbResult<TableMeta> {
-        let [d, c, ..] = path else { return Err("oggetto non valido".into()) };
+        let [d, c, ..] = path else { return Err(t!("oggetto non valido").into()) };
         let docs = self.find(&d.name, &c.name, Document::new(), None, None, 0, 100)?;
         let mut fields: Vec<(String, Vec<&'static str>, usize)> = Vec::new();
         for doc in &docs {
@@ -1093,7 +1093,7 @@ impl Session for MongoSession {
                 not_null: n == total,
                 auto_inc: k == "_id",
                 data_type: t.join(" | "),
-                default: format!("presente nel {}% dei documenti", n * 100 / total),
+                default: tf!("presente nel {n}% dei documenti", n = n * 100 / total),
                 name: k,
             })
             .collect();
@@ -1111,20 +1111,20 @@ impl Session for MongoSession {
 
     fn apply(&mut self, path: &[Seg], ch: &Changes) -> DbResult<String> {
         if self.read_only {
-            return Err("Connessione in sola lettura".into());
+            return Err(t!("Connessione in sola lettura").into());
         }
-        let [d, c, ..] = path else { return Err("oggetto non valido".into()) };
+        let [d, c, ..] = path else { return Err(t!("oggetto non valido").into()) };
         let (db, coll) = (d.name.clone(), c.name.clone());
         // transactions need a replica set (and 4.0+), so documents are written one by one
         let mut done = 0usize;
-        let fail = |e: String, done: usize| Err(format!("{e}\n\nDocumenti già salvati prima dell'errore: {done}"));
+        let fail = |e: String, done: usize| Err(tf!("{errore}\n\nDocumenti già salvati prima dell'errore: {n}", errore = e, n = done));
         for key in &ch.deletes {
             let filter = match key_filter(key) {
                 Ok(f) => f,
                 Err(e) => return fail(e, done),
             };
             match self.delete(&db, &coll, filter, true) {
-                Ok(0) => return fail("Documento da eliminare non trovato".into(), done),
+                Ok(0) => return fail(t!("Documento da eliminare non trovato").into(), done),
                 Ok(_) => done += 1,
                 Err(e) => return fail(e, done),
             }
@@ -1136,7 +1136,7 @@ impl Session for MongoSession {
                 Err(e) => return fail(e, done),
             };
             match self.update(&db, &coll, filter, Bson::Document(doc! {"$set": set}), false) {
-                Ok((0, _)) => return fail("Documento non trovato: premi Aggiorna".into(), done),
+                Ok((0, _)) => return fail(t!("Documento non trovato: premi Aggiorna").into(), done),
                 Ok(_) => done += 1,
                 Err(e) => return fail(e, done),
             }
@@ -1152,24 +1152,25 @@ impl Session for MongoSession {
 
     fn import(&mut self, path: &[Seg], data: &import::ImportData, _create: bool) -> DbResult<String> {
         if self.read_only {
-            return Err("Connessione in sola lettura".into());
+            return Err(t!("Connessione in sola lettura").into());
         }
-        let [d, c, ..] = path else { return Err("oggetto non valido".into()) };
+        let [d, c, ..] = path else { return Err(t!("oggetto non valido").into()) };
         // JSON files: the documents as they are (types, nested objects, extended JSON);
         // CSV: one document per row, numbers and true/false read as such, empty cells left out
         let docs: Vec<Document> = match &data.docs {
-            Some(texts) => texts.iter().enumerate().map(|(i, t)| parse_doc_text(t).map_err(|e| format!("Record {}: {e}", i + 1))).collect::<DbResult<_>>()?,
+            Some(texts) => texts.iter().enumerate().map(|(i, t)| parse_doc_text(t).map_err(|e| tf!("Record {n}: {errore}", n = i + 1, errore = e))).collect::<DbResult<_>>()?,
             None => data.rows.iter().map(|r| values_doc(&data.columns.iter().cloned().zip(r.iter().cloned()).collect::<Values>(), true)).collect(),
         };
         let total = docs.len();
         let mut done = 0usize;
         for chunk in docs.chunks(500) {
             if let Err(e) = self.insert(&d.name, &c.name, chunk.to_vec()) {
-                return Err(format!("{e}\n\nDocumenti già importati prima dell'errore: {done} di {total}"));
+                return Err(tf!("{errore}\n\nDocumenti già importati prima dell'errore: {n} di {totale}", errore = e, n = done, totale = total));
             }
             done += chunk.len();
         }
-        Ok(if total == 1 { format!("Importato 1 documento in {}.{}", d.name, c.name) } else { format!("Importati {total} documenti in {}.{}", d.name, c.name) })
+        let place = format!("{}.{}", d.name, c.name);
+        Ok(if total == 1 { tf!("Importato 1 documento in {raccolta}", raccolta = place) } else { tf!("Importati {n} documenti in {raccolta}", n = total, raccolta = place) })
     }
 
     fn stats(&mut self) -> DbResult<Stats> {
@@ -1198,9 +1199,9 @@ impl Session for MongoSession {
 
     fn write_docs(&mut self, path: &[Seg], ops: &[DocOp]) -> DbResult<String> {
         if self.read_only {
-            return Err("Connessione in sola lettura".into());
+            return Err(t!("Connessione in sola lettura").into());
         }
-        let [d, c, ..] = path else { return Err("oggetto non valido".into()) };
+        let [d, c, ..] = path else { return Err(t!("oggetto non valido").into()) };
         let (db, coll) = (d.name.clone(), c.name.clone());
         let (mut replaced, mut inserted, mut deleted) = (0, 0, 0);
         for op in ops {
@@ -1210,11 +1211,11 @@ impl Session for MongoSession {
                     let new = parse_doc_text(doc)?;
                     if let Some(n) = new.get("_id") {
                         if *n != id {
-                            return Err("Il campo _id non si può cambiare. Per un documento con un altro _id usa «Clona».".into());
+                            return Err(t!("Il campo _id non si può cambiare. Per un documento con un altro _id usa «Clona».").into());
                         }
                     }
                     match self.update(&db, &coll, doc! {"_id": id}, Bson::Document(new), false)? {
-                        (0, _) => return Err("Documento non trovato: forse è stato eliminato nel frattempo. Premi Aggiorna.".into()),
+                        (0, _) => return Err(t!("Documento non trovato: forse è stato eliminato nel frattempo. Premi Aggiorna.").into()),
                         _ => replaced += 1,
                     }
                 }
@@ -1223,22 +1224,22 @@ impl Session for MongoSession {
                     inserted += 1;
                 }
                 DocOp::Delete { id } => match self.delete(&db, &coll, doc! {"_id": parse_id_text(id)?}, true)? {
-                    0 => return Err("Documento da eliminare non trovato: premi Aggiorna.".into()),
+                    0 => return Err(t!("Documento da eliminare non trovato: premi Aggiorna.").into()),
                     _ => deleted += 1,
                 },
             }
         }
         let mut parts = Vec::new();
         if replaced > 0 {
-            parts.push(format!("{replaced} documento aggiornato"));
+            parts.push(tf!("{n} documento aggiornato", n = replaced));
         }
         if inserted > 0 {
-            parts.push(format!("{inserted} documento inserito"));
+            parts.push(tf!("{n} documento inserito", n = inserted));
         }
         if deleted > 0 {
-            parts.push(format!("{deleted} documento eliminato"));
+            parts.push(tf!("{n} documento eliminato", n = deleted));
         }
-        Ok(if parts.is_empty() { "Nessuna modifica".into() } else { parts.join(", ") })
+        Ok(if parts.is_empty() { t!("Nessuna modifica").into() } else { parts.join(", ") })
     }
 }
 

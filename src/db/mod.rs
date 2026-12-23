@@ -50,21 +50,56 @@ impl Seg {
     }
 }
 
+/// A name or a note in the tree. Dbnova's own are translated where they're shown, so an open tree
+/// follows the language at once. What a folder is comes from its `seg`, never from this text.
+#[derive(Clone, Debug)]
+pub enum Label {
+    /// as the server says it
+    Server(String),
+    Own(fn() -> &'static str),
+    /// about how many rows
+    Rows(String),
+}
+
+impl Label {
+    pub fn text(&self) -> std::borrow::Cow<'_, str> {
+        match self {
+            Label::Server(s) => s.into(),
+            Label::Own(f) => f().into(),
+            Label::Rows(n) if n == "1" => t!("~1 riga").into(),
+            Label::Rows(n) => tf!("~{n} righe", n = n).into(),
+        }
+    }
+}
+
+impl From<String> for Label {
+    fn from(s: String) -> Self {
+        Label::Server(s)
+    }
+}
+
+impl From<&str> for Label {
+    fn from(s: &str) -> Self {
+        Label::Server(s.into())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct NodeInfo {
     pub seg: Seg,
-    pub label: String,
-    pub detail: String,
+    pub label: Label,
+    pub detail: Label,
     pub leaf: bool,
 }
 
 impl NodeInfo {
-    pub fn folder(id: &str, label: &str) -> Self {
-        Self { seg: Seg::new(NodeKind::Folder, id), label: label.into(), detail: String::new(), leaf: false }
+    /// `id` is the code that says which folder it is, `label` its name on screen: `|| t!("Viste")`.
+    pub fn folder(id: &str, label: fn() -> &'static str) -> Self {
+        Self { seg: Seg::new(NodeKind::Folder, id), label: Label::Own(label), detail: "".into(), leaf: false }
     }
-    pub fn node(kind: NodeKind, name: impl Into<String>, detail: impl Into<String>, leaf: bool) -> Self {
+    pub fn node(kind: NodeKind, name: impl Into<String>, detail: impl Into<Label>, leaf: bool) -> Self {
         let name = name.into();
-        Self { seg: Seg::new(kind, name.clone()), label: name, detail: detail.into(), leaf }
+        Self { seg: Seg::new(kind, name.clone()), label: name.into(), detail: detail.into(), leaf }
     }
 }
 
@@ -143,11 +178,11 @@ pub struct Changes {
 
 impl Changes {
     pub fn summary(&self) -> String {
-        format!(
-            "Salvato. Righe modificate: {}, aggiunte: {}, eliminate: {}",
-            self.updates.len(),
-            self.inserts.len(),
-            self.deletes.len()
+        tf!(
+            "Salvato. Righe modificate: {modificate}, aggiunte: {aggiunte}, eliminate: {eliminate}",
+            modificate = self.updates.len(),
+            aggiunte = self.inserts.len(),
+            eliminate = self.deletes.len(),
         )
     }
 }
@@ -247,15 +282,15 @@ pub fn build_statements(kind: DriverKind, qualified: &str, ch: &Changes) -> Vec<
 /// Informazioni di sistema.
 pub fn server_folders() -> Vec<NodeInfo> {
     vec![
-        NodeInfo::folder("databases", "Database"),
-        NodeInfo::folder("users", "Utenti"),
-        NodeInfo::folder("admin", "Amministrazione"),
-        NodeInfo::folder("sysinfo", "Informazioni di sistema"),
+        NodeInfo::folder("databases", || tc!("più di uno", "Database")),
+        NodeInfo::folder("users", || t!("Utenti")),
+        NodeInfo::folder("admin", || t!("Amministrazione")),
+        NodeInfo::folder("sysinfo", || t!("Informazioni di sistema")),
     ]
 }
 
-pub fn info_node(id: &str, label: &str) -> NodeInfo {
-    NodeInfo { seg: Seg::new(NodeKind::Info, id), label: label.into(), detail: String::new(), leaf: true }
+pub fn info_node(id: &str, label: fn() -> &'static str) -> NodeInfo {
+    NodeInfo { seg: Seg::new(NodeKind::Info, id), label: Label::Own(label), detail: "".into(), leaf: true }
 }
 
 /// "Databases > <db> > rest…" → (db, rest).
@@ -277,25 +312,25 @@ pub fn strip_dbs(path: &[Seg]) -> &[Seg] {
 /// SQL for the Amministrazione / Informazioni di sistema entries: (title, query).
 pub fn info_sql(kind: DriverKind, id: &str) -> Option<(&'static str, &'static str)> {
     Some(match (kind, id) {
-        (DriverKind::MySql, "sessions") => ("Sessioni", "SHOW FULL PROCESSLIST"),
-        (DriverKind::MySql, "session_status") => ("Stato della sessione", "SHOW SESSION STATUS"),
-        (DriverKind::MySql, "status") => ("Stato globale", "SHOW GLOBAL STATUS"),
-        (DriverKind::MySql, "session_variables") => ("Variabili della sessione", "SHOW SESSION VARIABLES"),
-        (DriverKind::MySql, "variables") => ("Variabili globali", "SHOW GLOBAL VARIABLES"),
-        (DriverKind::MySql, "engines") => ("Motori di archiviazione", "SHOW ENGINES"),
-        (DriverKind::MySql, "charsets") => ("Set di caratteri", "SHOW CHARACTER SET"),
-        (DriverKind::MySql, "privileges") => ("Privilegi degli utenti", "SELECT * FROM information_schema.USER_PRIVILEGES ORDER BY GRANTEE, PRIVILEGE_TYPE"),
-        (DriverKind::MySql, "plugins") => ("Plugin", "SHOW PLUGINS"),
-        (DriverKind::Postgres, "sessions") => ("Sessioni", "SELECT pid, usename, datname, client_addr, state, backend_start, query FROM pg_stat_activity ORDER BY backend_start"),
-        (DriverKind::Postgres, "locks") => ("Lock", "SELECT l.pid, l.locktype, l.mode, l.granted, l.relation::regclass AS oggetto, a.usename, a.query FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid ORDER BY l.pid"),
-        (DriverKind::Postgres, "settings") => ("Impostazioni", "SELECT name, setting, unit, category, short_desc FROM pg_settings ORDER BY category, name"),
-        (DriverKind::Postgres, "db_stats") => ("Statistiche dei database", "SELECT datname, numbackends, xact_commit, xact_rollback, blks_read, blks_hit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted FROM pg_stat_database WHERE datname IS NOT NULL ORDER BY datname"),
-        (DriverKind::Postgres, "extensions") => ("Estensioni", "SELECT name, default_version, installed_version, comment FROM pg_available_extensions ORDER BY installed_version IS NULL, name"),
-        (DriverKind::Postgres, "privileges") => ("Privilegi degli utenti", "SELECT grantee, table_schema, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY grantee, table_schema, table_name"),
-        (DriverKind::SqlServer, "sessions") => ("Sessioni", "SELECT session_id, login_name, host_name, program_name, status, login_time FROM sys.dm_exec_sessions WHERE is_user_process = 1"),
-        (DriverKind::SqlServer, "settings") => ("Configurazione", "SELECT name, value_in_use, description FROM sys.configurations ORDER BY name"),
-        (DriverKind::SqlServer, "db_files") => ("File dei database", "SELECT DB_NAME(database_id) AS database_name, name, type_desc, physical_name, size * 8 / 1024 AS size_mb FROM sys.master_files ORDER BY database_name"),
-        (DriverKind::SqlServer, "privileges") => ("Privilegi degli utenti", "SELECT pr.name AS login, pe.permission_name, pe.state_desc, pe.class_desc FROM sys.server_permissions pe JOIN sys.server_principals pr ON pe.grantee_principal_id = pr.principal_id ORDER BY pr.name"),
+        (DriverKind::MySql, "sessions") => (t!("Sessioni"), "SHOW FULL PROCESSLIST"),
+        (DriverKind::MySql, "session_status") => (t!("Stato della sessione"), "SHOW SESSION STATUS"),
+        (DriverKind::MySql, "status") => (t!("Stato globale"), "SHOW GLOBAL STATUS"),
+        (DriverKind::MySql, "session_variables") => (t!("Variabili della sessione"), "SHOW SESSION VARIABLES"),
+        (DriverKind::MySql, "variables") => (t!("Variabili globali"), "SHOW GLOBAL VARIABLES"),
+        (DriverKind::MySql, "engines") => (t!("Motori di archiviazione"), "SHOW ENGINES"),
+        (DriverKind::MySql, "charsets") => (t!("Set di caratteri"), "SHOW CHARACTER SET"),
+        (DriverKind::MySql, "privileges") => (t!("Privilegi degli utenti"), "SELECT * FROM information_schema.USER_PRIVILEGES ORDER BY GRANTEE, PRIVILEGE_TYPE"),
+        (DriverKind::MySql, "plugins") => (t!("Plugin"), "SHOW PLUGINS"),
+        (DriverKind::Postgres, "sessions") => (t!("Sessioni"), "SELECT pid, usename, datname, client_addr, state, backend_start, query FROM pg_stat_activity ORDER BY backend_start"),
+        (DriverKind::Postgres, "locks") => (t!("Lock"), "SELECT l.pid, l.locktype, l.mode, l.granted, l.relation::regclass AS oggetto, a.usename, a.query FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid ORDER BY l.pid"),
+        (DriverKind::Postgres, "settings") => (t!("Impostazioni"), "SELECT name, setting, unit, category, short_desc FROM pg_settings ORDER BY category, name"),
+        (DriverKind::Postgres, "db_stats") => (t!("Statistiche dei database"), "SELECT datname, numbackends, xact_commit, xact_rollback, blks_read, blks_hit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted FROM pg_stat_database WHERE datname IS NOT NULL ORDER BY datname"),
+        (DriverKind::Postgres, "extensions") => (t!("Estensioni"), "SELECT name, default_version, installed_version, comment FROM pg_available_extensions ORDER BY installed_version IS NULL, name"),
+        (DriverKind::Postgres, "privileges") => (t!("Privilegi degli utenti"), "SELECT grantee, table_schema, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY grantee, table_schema, table_name"),
+        (DriverKind::SqlServer, "sessions") => (t!("Sessioni"), "SELECT session_id, login_name, host_name, program_name, status, login_time FROM sys.dm_exec_sessions WHERE is_user_process = 1"),
+        (DriverKind::SqlServer, "settings") => (t!("Configurazione"), "SELECT name, value_in_use, description FROM sys.configurations ORDER BY name"),
+        (DriverKind::SqlServer, "db_files") => (t!("File dei database"), "SELECT DB_NAME(database_id) AS database_name, name, type_desc, physical_name, size * 8 / 1024 AS size_mb FROM sys.master_files ORDER BY database_name"),
+        (DriverKind::SqlServer, "privileges") => (t!("Privilegi degli utenti"), "SELECT pr.name AS login, pe.permission_name, pe.state_desc, pe.class_desc FROM sys.server_permissions pe JOIN sys.server_principals pr ON pe.grantee_principal_id = pr.principal_id ORDER BY pr.name"),
         _ => return None,
     })
 }
@@ -550,11 +585,11 @@ pub trait Session: Send {
     }
     /// The table at `path` as it is now: columns, keys, indexes, foreign keys, options.
     fn table_def(&mut self, _path: &[Seg]) -> DbResult<ddl::TableDef> {
-        Err("La struttura di questa tabella non si può leggere".into())
+        Err(t!("La struttura di questa tabella non si può leggere").into())
     }
     /// A view's query (or its whole CREATE VIEW where the database keeps only that).
     fn view_sql(&mut self, _path: &[Seg]) -> DbResult<String> {
-        Err("La definizione di questa vista non si può leggere".into())
+        Err(t!("La definizione di questa vista non si può leggere").into())
     }
     /// Moves to the database of `path` before structure statements (PostgreSQL, SQL Server).
     fn enter(&mut self, _path: &[Seg]) -> DbResult<()> {
@@ -577,7 +612,7 @@ pub trait Session: Send {
     }
     fn kind(&self) -> DriverKind;
     fn table_meta(&mut self, _path: &[Seg]) -> DbResult<TableMeta> {
-        Err("Descrizione non disponibile".into())
+        Err(t!("Descrizione non disponibile").into())
     }
     /// Fully qualified, quoted name of the table at `path`.
     fn qualified(&self, _path: &[Seg]) -> Option<String> {
@@ -585,12 +620,12 @@ pub trait Session: Send {
     }
     /// Runs one statement and returns how many rows it changed.
     fn exec_affected(&mut self, _sql: &str) -> DbResult<u64> {
-        Err("Modifica non supportata".into())
+        Err(t!("Modifica non supportata").into())
     }
     /// Runs one statement with its values as parameters (never pasted into the SQL) and
     /// returns how many rows it changed.
     fn exec_params(&mut self, _sql: &str, _params: &[Option<String>]) -> DbResult<u64> {
-        Err("Modifica non supportata".into())
+        Err(t!("Modifica non supportata").into())
     }
     fn tx_words(&self) -> (&'static str, &'static str, &'static str) {
         ("BEGIN", "COMMIT", "ROLLBACK")
@@ -602,7 +637,7 @@ pub trait Session: Send {
 
     /// Server-level statements (CREATE / DROP DATABASE…), run outside the navigator's context.
     fn admin(&mut self, sql: &str) -> DbResult<String> {
-        self.execute(sql, 10).map(|_| "Fatto".into())
+        self.execute(sql, 10).map(|_| t!("Fatto").into())
     }
 
     /// Fills a table (or collection) with the rows of an imported file.
@@ -613,14 +648,14 @@ pub trait Session: Send {
 
     /// The dashboard's numbers (see `Stats`).
     fn stats(&mut self) -> DbResult<Stats> {
-        let sql = stats_sql(self.kind()).ok_or("La dashboard non è disponibile per questo tipo di database")?;
-        let rs = self.execute(sql, 100)?.into_iter().last().ok_or("Nessun dato")?;
+        let sql = stats_sql(self.kind()).ok_or(t!("La dashboard non è disponibile per questo tipo di database"))?;
+        let rs = self.execute(sql, 100)?.into_iter().last().ok_or(t!("Nessun dato"))?;
         Ok(stats_from(&rs))
     }
 
     /// MongoDB document views: replace, insert or delete whole documents.
     fn write_docs(&mut self, _path: &[Seg], _ops: &[DocOp]) -> DbResult<String> {
-        Err("Questa connessione non ha documenti".into())
+        Err(t!("Questa connessione non ha documenti").into())
     }
 }
 
@@ -667,7 +702,7 @@ pub fn run_ddl_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], plan: &ddl::Ddl
         if let Err(e) = s.ddl_check() {
             let _ = s.exec_affected(rollback);
             finish(s);
-            return Err(fail(0, "controllo finale", e, true));
+            return Err(fail(0, t!("controllo finale"), e, true));
         }
         if let Err(e) = s.exec_affected(commit) {
             let _ = s.exec_affected(rollback);
@@ -694,16 +729,21 @@ pub enum DocOp {
     Delete { id: String },
 }
 
+/// A save that stopped at this statement and was undone.
+fn not_saved(e: &str, sql: &str) -> String {
+    tf!("{errore}\n\nNiente è stato salvato. Istruzione:\n{sql}", errore = e, sql = sql)
+}
+
 /// The common way to write grid edits: one transaction, all of them or none.
 pub fn apply_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], ch: &Changes) -> DbResult<String> {
-    let q = s.qualified(path).ok_or("Questo oggetto non si può modificare")?;
+    let q = s.qualified(path).ok_or(t!("Questo oggetto non si può modificare"))?;
     let stmts = build_statements(s.kind(), &q, ch);
     let (begin, commit, rollback) = s.tx_words();
     s.exec_affected(begin)?;
     for sql in &ch.pre {
         if let Err(e) = s.exec_affected(sql) {
             let _ = s.exec_affected(rollback);
-            return Err(format!("{e}\n\nNiente è stato salvato. Istruzione:\n{sql}"));
+            return Err(not_saved(&e, sql));
         }
     }
     for st in &stmts {
@@ -711,14 +751,15 @@ pub fn apply_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], ch: &Changes) -> 
         match s.exec_params(sql, &st.params) {
             Ok(0) if *must_hit => {
                 let _ = s.exec_affected(rollback);
-                return Err(format!(
-                    "Nessuna riga trovata, niente è stato salvato.\nForse la riga è stata cambiata nel frattempo: premi Aggiorna.\n\n{sql}"
+                return Err(tf!(
+                    "Nessuna riga trovata, niente è stato salvato.\nForse la riga è stata cambiata nel frattempo: premi Aggiorna.\n\n{sql}",
+                    sql = sql,
                 ));
             }
             Ok(_) => {}
             Err(e) => {
                 let _ = s.exec_affected(rollback);
-                return Err(format!("{e}\n\nNiente è stato salvato. Istruzione:\n{sql}"));
+                return Err(not_saved(&e, sql));
             }
         }
     }
@@ -813,23 +854,26 @@ pub enum DefFor {
     Update,
 }
 
-/// Between the plain-language message and the driver's own text in an error ("Dettagli"). The
-/// two parts are told apart by the invisible character after the line break, whatever the word
-/// (an error made before the language changed is still divided).
-pub const DETAILS: &str = "\n\u{2063}Dettagli:\n";
+/// `message` in plain language, then the driver's own text ("Dettagli"). The two parts are told
+/// apart by the invisible character after the line break, whatever the word (an error made before
+/// the language changed is still divided).
+pub fn with_details(message: &str, raw: &str) -> String {
+    format!("{message}{DETAILS_MARK}{}:\n{raw}", t!("Dettagli"))
+}
+
 const DETAILS_MARK: &str = "\n\u{2063}";
 /// The same for the question to go on without encryption: the second invisible character says so.
-const DETAILS_PLAIN: &str = "\n\u{2063}\u{2063}Dettagli:\n";
 const PLAIN_MARK: &str = "\n\u{2063}\u{2063}";
 
 /// "Se disponibile" towards another computer, and the encryption isn't available or failed:
 /// nothing of the login was sent, the person is asked (Annulla / Continua questa volta /
 /// Continua sempre). The words of the question; the app recognises the error with `asks_plain`.
-pub const PLAIN_ASK: &str = "Il server non accetta una connessione cifrata: la password viaggerebbe leggibile sulla rete.";
+pub const PLAIN_ASK: &str =
+    tn!("Il server non accetta una connessione cifrata: la password viaggerebbe leggibile sulla rete. Nome utente e password non sono stati inviati.");
 
 /// The error that asks to go on without encryption, with the driver's own text as details.
 pub fn plain_ask_error(raw: &str) -> String {
-    format!("{PLAIN_ASK} Nome utente e password non sono stati inviati.{DETAILS_PLAIN}{raw}")
+    format!("{}{PLAIN_MARK}{}:\n{raw}", crate::i18n::tr(PLAIN_ASK), t!("Dettagli"))
 }
 
 /// The error is the question to go on without encryption (`plain_ask_error`).
@@ -863,11 +907,11 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
     let (host, port) = tls::endpoint(cfg).unwrap_or_else(|_| (cfg.host.clone(), cfg.port));
     let at = if port == 0 { host.clone() } else { format!("{host}:{port}") };
     if tls::is_cert_error(raw) {
-        return Some("Il certificato del server non è verificato: nella finestra del certificato puoi controllarlo e scegliere cosa fare.".into());
+        return Some(t!("Il certificato del server non è verificato: nella finestra del certificato puoi controllarlo e scegliere cosa fare.").into());
     }
     if has(&["password authentication failed", "access denied for user", "login failed for user", "authentication failed", "auth failed", "accesso non riuscito", "invalid password", "password is incorrect", "28p01", "18456"]) || ours(&[own::LOGIN_FAILED]) {
-        let user = if cfg.user.trim().is_empty() { "questo utente".to_string() } else { cfg.user.trim().to_string() };
-        return Some(format!("Utente o password non validi per {user}."));
+        let user = cfg.user.trim();
+        return Some(if user.is_empty() { t!("Utente o password non validi per questo utente.").into() } else { tf!("Utente o password non validi per {utente}.", utente = user) });
     }
     // MongoDB: a replica set (often in Docker) that names hosts this PC can't reach
     if l.contains("server selection timeout") {
@@ -883,25 +927,32 @@ fn connect_message(cfg: &ConnectionConfig, raw: &str) -> Option<String> {
             rest = &after[end..];
         }
         if !others.is_empty() {
-            return Some(format!(
-                "Il server ha indicato altri nodi ({}) che questo PC non raggiunge. Se è un singolo server o un replica set in Docker, aggiungi directConnection=true all'indirizzo.",
-                others.join(", ")
+            return Some(tf!(
+                "Il server ha indicato altri nodi ({nodi}) che questo PC non raggiunge. Se è un singolo server o un replica set in Docker, aggiungi directConnection=true all'indirizzo.",
+                nodi = others.join(", "),
             ));
         }
     }
     if has(&["no such host", "failed to lookup address", "name or service not known", "nodename nor servname", "11001", "no address associated", "indirizzo non trovato", "host sconosciuto", "unknown host", "dns error"]) || ours(&[own::NOT_FOUND]) {
-        return Some(format!("Il nome {host} non è stato trovato. Controlla di averlo scritto correttamente."));
+        return Some(tf!("Il nome {host} non è stato trovato. Controlla di averlo scritto correttamente.", host = host));
     }
     if has(&["connection refused", "actively refused", "os error 10061", "os error 111)", "os error 61)", "rifiutata"]) || ours(&[own::NO_LOCALHOST]) {
-        return Some(format!("Nessun database in ascolto su {at}. Controlla la porta e che il servizio sia avviato."));
+        return Some(tf!("Nessun database in ascolto su {indirizzo}. Controlla la porta e che il servizio sia avviato.", indirizzo = at));
     }
     if has(&["timed out", "timeout", "tempo scaduto", "os error 10060", "os error 110)", "os error 60)"]) || ours(&[own::CONNECT_TIMEOUT, own::TIMED_OUT]) {
-        return Some(format!("Il server non risponde su {at}. Controlla che il database sia avviato, che la porta sia giusta e che firewall o VPN non la blocchino."));
+        return Some(tf!(
+            "Il server non risponde su {indirizzo}. Controlla che il database sia avviato, che la porta sia giusta e che firewall o VPN non la blocchino.",
+            indirizzo = at,
+        ));
     }
     if is_conn_lost(raw) {
-        return Some(format!("Connessione persa con {}: il server non risponde più.", cfg.name));
+        return Some(lost_message(cfg));
     }
     None
+}
+
+fn lost_message(cfg: &ConnectionConfig) -> String {
+    tf!("Connessione persa con {nome}: il server non risponde più.", nome = cfg.name)
 }
 
 /// When an error happened, for its wording.
@@ -919,9 +970,9 @@ pub fn humanize(cfg: &ConnectionConfig, raw: &str, when: ErrWhen) -> String {
         return raw.to_string();
     }
     let msg = match when {
-        ErrWhen::Lost => Some(format!("Connessione persa con {}: il server non risponde più.", cfg.name)),
+        ErrWhen::Lost => Some(lost_message(cfg)),
         // while working, only a lost connection gets other words (SQL errors stay as they are)
-        ErrWhen::Action if is_conn_lost(raw) && !raw.to_lowercase().contains("lock wait") => Some(format!("Connessione persa con {}: il server non risponde più.", cfg.name)),
+        ErrWhen::Action if is_conn_lost(raw) && !raw.to_lowercase().contains("lock wait") => Some(lost_message(cfg)),
         ErrWhen::Action => None,
         ErrWhen::Connect => connect_message(cfg, raw),
     };
@@ -931,7 +982,7 @@ pub fn humanize(cfg: &ConnectionConfig, raw: &str, when: ErrWhen) -> String {
             if when != ErrWhen::Connect {
                 crate::applog::write(&format!("Errore «{}»: {raw}", cfg.name));
             }
-            format!("{m}{DETAILS}{raw}")
+            with_details(&m, raw)
         }
         None => raw.to_string(),
     }
@@ -958,8 +1009,8 @@ impl ExportFormat {
         match self {
             ExportFormat::Csv => "CSV",
             ExportFormat::Json => "JSON (array)",
-            ExportFormat::JsonLines => "JSON, un documento per riga (come mongoexport)",
-            ExportFormat::SqlInserts => "SQL (istruzioni INSERT)",
+            ExportFormat::JsonLines => t!("JSON, un documento per riga (come mongoexport)"),
+            ExportFormat::SqlInserts => t!("SQL (istruzioni INSERT)"),
         }
     }
 }
@@ -1022,7 +1073,7 @@ impl Control {
         let c = self.canceller.lock().ok().and_then(|g| g.clone());
         match c {
             Some(f) => f(),
-            None => Err("questo tipo di connessione non permette di interrompere una query in corso".into()),
+            None => Err(t!("questo tipo di connessione non permette di interrompere una query in corso").into()),
         }
     }
 }
@@ -1045,7 +1096,7 @@ fn interruptible<T>(
 ) -> (DbResult<T>, Option<String>) {
     use std::sync::atomic::Ordering::SeqCst;
     if control.skip.load(SeqCst) == run {
-        return (Err("Annullata prima di partire".into()), None);
+        return (Err(t!("Annullata prima di partire").into()), None);
     }
     session.set_time_limit(limit);
     let c = session.canceller();
@@ -1112,9 +1163,9 @@ pub fn spawn_worker(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Contex
                         } else {
                             reply = with_error(
                                 reply,
-                                "La connessione con il server si era interrotta: Dbnova si è ricollegato, ma l'istruzione non è stata ripetuta per sicurezza \
-                                 (potrebbe essere stata eseguita in parte). Controlla e rieseguila."
-                                    .to_string(),
+                                t!("La connessione con il server si era interrotta: Dbnova si è ricollegato, ma l'istruzione non è stata ripetuta per sicurezza \
+                                    (potrebbe essere stata eseguita in parte). Controlla e rieseguila.")
+                                .to_string(),
                             );
                         }
                     }
@@ -1171,12 +1222,12 @@ fn run_job(session: &mut Box<dyn Session>, ctl: &Control, cfg: &ConnectionConfig
         Job::Docs { tab, path, ops } => Reply::Applied { tab: *tab, result: session.write_docs(path, ops) },
         Job::Stats => Reply::Stats { conn, result: session.stats() },
         Job::Import { path, data, refresh, create } => {
-            let result = if cfg.read_only { Err("Connessione in sola lettura".to_string()) } else { session.import(path, data, *create) };
+            let result = if cfg.read_only { Err(t!("Connessione in sola lettura").to_string()) } else { session.import(path, data, *create) };
             Reply::Imported { conn, path: path.clone(), refresh: refresh.clone(), result }
         }
         Job::Names => Reply::Names { conn, names: gather_names(session.as_mut(), cfg.kind, &cfg.database) },
         Job::Admin { sql, refresh, done } => {
-            let result = if cfg.read_only { Err("Connessione in sola lettura".to_string()) } else { session.admin(sql).map(|_| done.clone()) };
+            let result = if cfg.read_only { Err(t!("Connessione in sola lettura").to_string()) } else { session.admin(sql).map(|_| done.clone()) };
             Reply::AdminDone { conn, refresh: refresh.clone(), result }
         }
         Job::Export { path, format, dest, all } => {
@@ -1201,7 +1252,7 @@ fn run_job(session: &mut Box<dyn Session>, ctl: &Control, cfg: &ConnectionConfig
         }
         Job::Ddl { run, path, plan } => {
             if cfg.read_only {
-                return (Reply::DdlDone { conn, run: *run, result: Err(DdlFail { applied: 0, failed: String::new(), error: "Connessione in sola lettura".into(), rolled_back: false }) }, None);
+                return (Reply::DdlDone { conn, run: *run, result: Err(DdlFail { applied: 0, failed: String::new(), error: t!("Connessione in sola lettura").into(), rolled_back: false }) }, None);
             }
             // no time limit for structure changes; "Annulla" still reaches the server
             // (a session ended by SQL Server's KILL is opened again by the next action)
@@ -1242,7 +1293,7 @@ fn reply_error(r: &Reply) -> Option<&str> {
 
 /// The same reply with another error message (the server's text stays in the details).
 fn with_error(r: Reply, msg: String) -> Reply {
-    let m = |e: String| -> String { if has_details(&msg) { msg.clone() } else { format!("{msg}{DETAILS}{e}") } };
+    let m = |e: String| -> String { if has_details(&msg) { msg.clone() } else { with_details(&msg, &e) } };
     match r {
         Reply::Children { conn, path, result: Err(e) } => Reply::Children { conn, path, result: Err(m(e)) },
         Reply::Results { tab, run, result: Err(e), elapsed_ms } => Reply::Results { tab, run, result: Err(m(e)), elapsed_ms },
@@ -1313,7 +1364,7 @@ pub fn is_conn_lost(e: &str) -> bool {
         "os error 60)",
         "os error 61)",
     ];
-    WORDS.iter().any(|w| l.contains(w)) || own::says(e, own::LOST)
+    WORDS.iter().any(|w| l.contains(w)) || own::says(e, own::LOST) || own::says(e, own::TUNNEL_CLOSED)
 }
 
 /// The connection failed because the server's certificate isn't trusted: read it (without
@@ -1337,7 +1388,7 @@ fn cert_problem(cfg: &ConnectionConfig, error: &str) -> Option<tls::CertInfo> {
         Err(e) => {
             crate::applog::write(&format!("Certificato non leggibile per «{}»: {e}", cfg.name));
             // still the window, with what is known
-            Some(tls::CertInfo { host: cfg.host.clone(), subject: format!("(non leggibile: {e})"), can_pin: false, ..Default::default() })
+            Some(tls::CertInfo { host: cfg.host.clone(), subject: tf!("(non leggibile: {errore})", errore = e), can_pin: false, ..Default::default() })
         }
     }
 }
@@ -1349,13 +1400,15 @@ pub fn test_connection(cfg: ConnectionConfig, out: Sender<Reply>, ctx: egui::Con
         // with the SSH tunnel: the SSH server first, then the database through it
         let reply = match open_checked(&cfg) {
             Ok(mut s) => {
-                let mut message = format!("Connesso ({} ms)\nServer: {}", t.elapsed().as_millis(), s.version());
+                // one line each
+                let mut lines = vec![tf!("Connesso ({ms} ms)", ms = t.elapsed().as_millis()), tf!("Server: {versione}", versione = s.version())];
                 if cfg.uses_tunnel() {
-                    message = format!("Tunnel SSH: collegato a {}\n{message}", cfg.ssh.label());
+                    lines.insert(0, tf!("Tunnel SSH: collegato a {server}", server = cfg.ssh.label()));
                 }
                 if s.plain_fallback() {
-                    message.push_str("\nAttenzione: il server non ha accettato la cifratura, la connessione è in chiaro.");
+                    lines.push(t!("Attenzione: il server non ha accettato la cifratura, la connessione è in chiaro.").into());
                 }
+                let message = lines.join("\n");
                 Reply::TestResult { ok: true, message, cert: None, ssh_key: None, plain_ask: false }
             }
             Err(OpenError { text: e, ssh_key }) => {
@@ -1606,6 +1659,42 @@ pub fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::{with_lang, Lang};
+
+    /// The tree speaks the active language; what a folder is stays its code.
+    #[test]
+    fn tree_folders_are_known_by_code_not_by_name() {
+        let tree = |l: Lang| {
+            with_lang(l, || {
+                let cfg = ConnectionConfig { file_path: ":memory:".into(), ..Default::default() };
+                let mut s = sqlite::SqliteSession::open(&cfg).unwrap();
+                s.execute("CREATE TABLE ordini (id INTEGER PRIMARY KEY)", 10).unwrap();
+                let mut nodes = s.children(&[]).unwrap();
+                nodes.extend(s.children(&[Seg::new(NodeKind::Folder, "tables")]).unwrap());
+                nodes.extend(server_folders());
+                nodes.push(NodeInfo::node(NodeKind::Table, "sessions", Label::Rows("1".into()), true));
+                nodes.push(NodeInfo::node(NodeKind::Table, "Viste", Label::Rows("20".into()), true));
+                nodes.iter().map(|n| (n.seg.clone(), n.label.text().to_string(), n.detail.text().to_string())).collect::<Vec<_>>()
+            })
+        };
+        let (it, en) = (tree(Lang::It), tree(Lang::En));
+        assert_eq!(it.iter().map(|n| &n.0).collect::<Vec<_>>(), en.iter().map(|n| &n.0).collect::<Vec<_>>());
+        let label = |t: &[(Seg, String, String)], id: &str| t.iter().find(|n| n.0.kind == NodeKind::Folder && n.0.name == id).unwrap().1.clone();
+        for (id, a, b) in [("tables", "Tabelle", "Tables"), ("views", "Viste", "Views"), ("databases", "Database", "Databases"), ("users", "Utenti", "Users"), ("sysinfo", "Informazioni di sistema", "System information")] {
+            assert_eq!((label(&it, id).as_str(), label(&en, id).as_str()), (a, b));
+        }
+        // the server's own names never change, even when they look like one of ours
+        let last = |t: &[(Seg, String, String)]| t[t.len() - 2..].iter().map(|n| (n.1.clone(), n.2.clone())).collect::<Vec<_>>();
+        assert_eq!(last(&it), [("sessions".to_string(), "~1 riga".to_string()), ("Viste".into(), "~20 righe".into())]);
+        assert_eq!(last(&en), [("sessions".to_string(), "~1 row".to_string()), ("Viste".into(), "~20 rows".into())]);
+        // the queries behind the entries are the same
+        for kind in [DriverKind::MySql, DriverKind::Postgres, DriverKind::SqlServer] {
+            for id in ["sessions", "status", "privileges", "settings", "locks", "db_files"] {
+                let sql = |l| with_lang(l, || info_sql(kind, id).map(|x| x.1));
+                assert_eq!(sql(Lang::It), sql(Lang::En));
+            }
+        }
+    }
 
     /// How long each driver takes to give up on a server that doesn't answer, with a 2 s limit.
     #[test]
@@ -1762,6 +1851,10 @@ mod tests {
         let q = plain_ask_error("no TLS");
         assert_eq!(split_details(&q).1, Some("no TLS"));
         assert!(asks_plain(&q) && asks_plain(&q.replace(PLAIN_ASK, "The server doesn't accept encryption.").replace("Dettagli", "Details")));
+        let en = crate::i18n::with_lang(crate::i18n::Lang::En, || (plain_ask_error("no TLS"), with_details("Connection lost.", "eof")));
+        assert!(en.0.starts_with("The server doesn't accept an encrypted connection") && en.0.contains("Details:\n") && asks_plain(&en.0), "{}", en.0);
+        assert_eq!((split_details(&en.0).1, split_details(&en.1)), (Some("no TLS"), ("Connection lost.", Some("eof"))));
+        assert!(!asks_plain(&en.1));
         // the words alone aren't the question
         assert!(!asks_plain(PLAIN_ASK));
     }
@@ -1782,6 +1875,7 @@ mod tests {
         use crate::i18n::{self, Lang};
         for (m, values) in [
             (own::LOST, vec![("errore", "failed to fill whole buffer")]),
+            (own::TUNNEL_CLOSED, vec![]),
             (own::LOGIN_FAILED, vec![("motivo", "x")]),
             (own::CONNECT_TIMEOUT, vec![]),
             (own::TIMED_OUT, vec![]),

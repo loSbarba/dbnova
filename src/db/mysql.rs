@@ -58,6 +58,13 @@ fn mysql_url(cfg: &ConnectionConfig) -> String {
     cfg.url.trim().trim_start_matches("jdbc:").replacen("mariadb://", "mysql://", 1)
 }
 
+/// The encrypted attempt failed because of the encryption (none on the server, a broken
+/// handshake), not because of the certificate (that has its own window).
+pub fn tls_failed(e: &str) -> bool {
+    let l = e.to_lowercase();
+    !super::tls::is_cert_error(e) && ["ssl", "tls", "secure", "handshake", "not support"].iter().any(|w| l.contains(w))
+}
+
 impl MySession {
     pub fn open(cfg: &ConnectionConfig) -> DbResult<Self> {
         Self::open_as(cfg, is_remote(cfg))
@@ -89,9 +96,8 @@ impl MySession {
             _ => match Self::open_with(cfg, true) {
                 Ok(s) => Ok(s),
                 Err(e) => {
-                    let l = e.to_lowercase();
                     // never in clear because of the certificate: that is asked to the person
-                    if !super::tls::is_cert_error(&e) && (l.contains("ssl") || l.contains("tls") || l.contains("secure") || l.contains("handshake") || l.contains("not support")) {
+                    if tls_failed(&e) {
                         if remote && !cfg.plain_once {
                             return Err(super::plain_ask_error(&e));
                         }
@@ -129,7 +135,7 @@ impl MySession {
         let server_key = match cfg.server_key_file.trim() {
             "" => None,
             f => {
-                std::fs::metadata(f).map_err(|e| format!("File della chiave pubblica del server {f}: {e}"))?;
+                std::fs::metadata(f).map_err(|e| tf!("File della chiave pubblica del server {file}: {errore}", file = f, errore = e))?;
                 Some(std::path::PathBuf::from(f))
             }
         };
@@ -169,7 +175,7 @@ impl MySession {
         let mut conn = Conn::new(opts).map_err(|e| {
             let s = e.to_string();
             if s.contains("caching_sha2") && !ssl {
-                format!("{s}\n(MySQL 8: attiva la connessione cifrata nelle impostazioni Avanzate)")
+                tf!("{errore}\n(MySQL 8: attiva la connessione cifrata nelle impostazioni Avanzate)", errore = s)
             } else {
                 s
             }
@@ -213,7 +219,7 @@ impl MySession {
             }
             if rs.columns.is_empty() {
                 rs.affected = Some(affected);
-                rs.message = Some(format!("{} — righe: {affected}", first_keyword(sql)));
+                rs.message = Some(tf!("{comando} — righe: {n}", comando = first_keyword(sql), n = affected));
             }
             rs.elapsed_ms = t.elapsed().as_millis();
             out.push(rs);
@@ -244,7 +250,7 @@ impl Session for MySession {
     }
 
     fn table_def(&mut self, path: &[Seg]) -> DbResult<ddl::TableDef> {
-        let [d, _, t] = strip_dbs(path) else { return Err("oggetto non valido".into()) };
+        let [d, _, t] = strip_dbs(path) else { return Err(t!("oggetto non valido").into()) };
         let p = [d.name.as_str(), t.name.as_str()];
         let mariadb = self.dialect().mariadb;
         let stats = self.strings_p(
@@ -319,11 +325,11 @@ impl Session for MySession {
     }
 
     fn view_sql(&mut self, path: &[Seg]) -> DbResult<String> {
-        let [d, _, v] = strip_dbs(path) else { return Err("oggetto non valido".into()) };
+        let [d, _, v] = strip_dbs(path) else { return Err(t!("oggetto non valido").into()) };
         self.strings_p("SELECT VIEW_DEFINITION FROM information_schema.VIEWS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?", &[d.name.as_str(), v.name.as_str()])?
             .first()
             .map(|r| r[0].clone())
-            .ok_or_else(|| "Vista non trovata".into())
+            .ok_or_else(|| t!("Vista non trovata").into())
     }
 
     /// KILL QUERY on a second connection: the statement stops, this connection stays open.
@@ -362,7 +368,7 @@ impl Session for MySession {
     }
 
     fn table_meta(&mut self, path: &[Seg]) -> DbResult<TableMeta> {
-        let [d, _, t] = strip_dbs(path) else { return Err("oggetto non valido".into()) };
+        let [d, _, t] = strip_dbs(path) else { return Err(t!("oggetto non valido").into()) };
         let (db, tn) = (lit(&d.name), lit(&t.name));
         let columns = self
             .strings(&format!(
@@ -437,17 +443,17 @@ impl Session for MySession {
                         .map(|r| NodeInfo::node(NodeKind::Info, format!("{}@{}", r[0], r[1]), "", true))
                         .collect());
                 }
-                (NodeKind::Folder, "admin") => return Ok(vec![info_node("sessions", "Sessioni")]),
+                (NodeKind::Folder, "admin") => return Ok(vec![info_node("sessions", || t!("Sessioni"))]),
                 (NodeKind::Folder, "sysinfo") => {
                     return Ok(vec![
-                        info_node("session_status", "Stato della sessione"),
-                        info_node("status", "Stato globale"),
-                        info_node("session_variables", "Variabili della sessione"),
-                        info_node("variables", "Variabili globali"),
-                        info_node("engines", "Motori di archiviazione"),
-                        info_node("charsets", "Set di caratteri"),
-                        info_node("privileges", "Privilegi degli utenti"),
-                        info_node("plugins", "Plugin"),
+                        info_node("session_status", || t!("Stato della sessione")),
+                        info_node("status", || t!("Stato globale")),
+                        info_node("session_variables", || t!("Variabili della sessione")),
+                        info_node("variables", || t!("Variabili globali")),
+                        info_node("engines", || t!("Motori di archiviazione")),
+                        info_node("charsets", || t!("Set di caratteri")),
+                        info_node("privileges", || t!("Privilegi degli utenti")),
+                        info_node("plugins", || t!("Plugin")),
                     ]);
                 }
                 _ => {}
@@ -463,10 +469,10 @@ impl Session for MySession {
                 Ok(self.strings("SHOW DATABASES")?.into_iter().map(|r| NodeInfo::node(NodeKind::Database, r[0].clone(), "", false)).collect())
             }
             [d] if d.kind == NodeKind::Database => Ok(vec![
-                NodeInfo::folder("tables", "Tabelle"),
-                NodeInfo::folder("views", "Viste"),
-                NodeInfo::folder("procedures", "Procedure"),
-                NodeInfo::folder("triggers", "Trigger"),
+                NodeInfo::folder("tables", || t!("Tabelle")),
+                NodeInfo::folder("views", || t!("Viste")),
+                NodeInfo::folder("procedures", || t!("Procedure")),
+                NodeInfo::folder("triggers", || t!("Trigger")),
             ]),
             [d, f] if f.kind == NodeKind::Folder => {
                 let db = lit(&d.name);
@@ -480,11 +486,7 @@ impl Session for MySession {
                     .strings(&sql)?
                     .into_iter()
                     .map(|r| {
-                        let detail = match r[1].as_str() {
-                            "1" if kind == NodeKind::Table => "~1 riga".to_string(),
-                            n if kind == NodeKind::Table && !n.is_empty() => format!("~{n} righe"),
-                            other => other.to_string(),
-                        };
+                        let detail = if kind == NodeKind::Table && !r[1].is_empty() { Label::Rows(r[1].clone()) } else { r[1].clone().into() };
                         NodeInfo::node(kind, r[0].clone(), detail, leaf)
                     })
                     .collect())
@@ -522,7 +524,7 @@ impl Session for MySession {
     }
 
     fn open_object(&mut self, path: &[Seg], filter: &str, max_rows: usize) -> DbResult<ResultSet> {
-        let [d, _, t] = strip_dbs(path) else { return Err("oggetto non valido".into()) };
+        let [d, _, t] = strip_dbs(path) else { return Err(t!("oggetto non valido").into()) };
         let q = format!("{}.{}", quote_ident(DriverKind::MySql, &d.name), quote_ident(DriverKind::MySql, &t.name));
         let mut r = self.run(&select_sql(DriverKind::MySql, &q, filter, max_rows + 1), max_rows)?.remove(0);
         r.title = t.name.clone();
@@ -539,12 +541,12 @@ impl Session for MySession {
             if let Some(r) = rows.first() {
                 return Ok(vec![
                     ("Database".into(), d.name.clone()),
-                    ("Nome".into(), t.name.clone()),
+                    (t!("Nome").into(), t.name.clone()),
                     ("Engine".into(), r[0].clone()),
-                    ("Righe (stima)".into(), r[1].clone()),
-                    ("Dimensione".into(), format!("{} KB", r[2])),
+                    (t!("Righe (stima)").into(), r[1].clone()),
+                    (t!("Dimensione").into(), format!("{} KB", r[2])),
                     ("Collation".into(), r[3].clone()),
-                    ("Creata".into(), r[4].clone()),
+                    (t!("Creata").into(), r[4].clone()),
                 ]);
             }
         }
