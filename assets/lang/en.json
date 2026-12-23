@@ -766,5 +766,9 @@
   "Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate)": "Connections imported: {n} ({sostituite} replaced, {saltate} skipped)",
   "Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate) e {snippet} snippet ({presenti} già presenti)": "Connections imported: {n} ({sostituite} replaced, {saltate} skipped). Snippets imported: {snippet} ({presenti} already there)",
   "uno|Importa {n} righe": "Import {n} row",
-  "uno|Importazione di {n} righe in corso…": "Importing {n} row…"
+  "uno|Importazione di {n} righe in corso…": "Importing {n} row…",
+
+  "mongodb://utente:password@host:27017/?authSource=admin": "mongodb://user:password@host:27017/?authSource=admin",
+  "postgresql://utente:password@host:5432/database": "postgresql://user:password@host:5432/database",
+  "mysql://utente:password@host:3306/database": "mysql://user:password@host:3306/database"
 }

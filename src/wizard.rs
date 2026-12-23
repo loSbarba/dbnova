@@ -650,10 +650,10 @@ fn step2(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                     field_label(ui, p, "URL:");
                     if w.cfg.use_url {
                         let hint = match kind {
-                            DriverKind::MongoDb => "mongodb://utente:password@host:27017/?authSource=admin",
+                            DriverKind::MongoDb => t!("mongodb://utente:password@host:27017/?authSource=admin"),
                             DriverKind::SqlServer => "server=tcp:host,1433;database=master;user=sa;password=…;TrustServerCertificate=true",
-                            DriverKind::Postgres => "postgresql://utente:password@host:5432/database",
-                            _ => "mysql://utente:password@host:3306/database",
+                            DriverKind::Postgres => t!("postgresql://utente:password@host:5432/database"),
+                            _ => t!("mysql://utente:password@host:3306/database"),
                         };
                         if ui.add(egui::TextEdit::singleline(&mut w.cfg.url).hint_text(hint).desired_width(f32::INFINITY)).changed() {
                             w.mode_note = ModeNote::None;
