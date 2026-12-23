@@ -1,5 +1,7 @@
 # Code signing policy
 
+**Italiano** · [English](CODE_SIGNING.en.md)
+
 **Politica di firma del codice di Dbnova.**
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).

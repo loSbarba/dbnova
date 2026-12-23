@@ -1,10 +1,10 @@
 # Dbnova
 
+**Italiano** · [English](README.en.md)
+
 **Un solo client per tutti i tuoi database, SQL e NoSQL.**
 
 Dbnova è un client per database desktop, pensato come alternativa moderna e leggera a DBeaver, con supporto nativo anche a MongoDB. Per l'organizzazione dell'interfaccia (menu, albero delle connessioni, procedura guidata) si ispira a DBeaver Community. È scritto in Rust con [egui](https://github.com/emilk/egui) ed è un unico programma, senza Java né librerie da installare. Gira su Windows, macOS (Intel e Apple Silicon) e Linux.
-
-L'interfaccia è in italiano.
 
 ## Anteprima
 
@@ -45,6 +45,7 @@ L'interfaccia è in italiano.
   - file `.dbnova`, anche protetti da password;
   - import da DBeaver (`data-sources.json`).
 - **Altro**:
+  - interfaccia in italiano e in inglese (Preferenze > Generale);
   - tema chiaro, scuro o automatico;
   - aggiornamento automatico;
   - Aiuto > Copia diagnostica per segnalare problemi senza esporre dati sensibili.
@@ -124,6 +125,7 @@ Opzioni utili:
 
 - `--screenshot <file.png>`: salva una schermata e chiude;
 - `--demo <nome>`: apre una situazione di esempio, per prove e screenshot;
+- `--lang it|en|pseudo`: la lingua solo per questo avvio, senza salvarla (`pseudo` mette tra ⟦ ⟧ ogni testo traducibile);
 - `--size <larghezza>x<altezza>`: dimensione iniziale della finestra (es. `900x560`, la minima);
 - `DBNOVA_UPDATE_URL=<url>`: un altro manifesto degli aggiornamenti (per provare senza toccare la release pubblicata);
 - `WGPU_BACKEND=dx12|gl|vulkan`: forza il backend grafico. Su Windows il default è DX12 con OpenGL di riserva; Vulkan è escluso per un crash di alcuni driver Intel.
@@ -152,7 +154,8 @@ powershell -ExecutionPolicy Bypass -File tools\third-party-licenses.ps1
 - `src/db/`: connessioni e driver.
   - `mysql`, `postgres`, `mssql`, `sqlite`, `mongo`, `mongo_wire`;
   - SQL di struttura (`ddl`), tunnel SSH (`ssh`), TLS (`tls`), rete (`net`);
-  - messaggi di errore (`it`), import/export.
+  - test con server reali (`it`), import/export.
+- `src/i18n.rs` e `assets/lang/en.json`: la lingua dell'interfaccia. I testi nel codice sono in italiano, quelli inglesi nel file JSON.
 - `src/model.rs` (connessioni), `secrets.rs` e `crypt.rs` (password), `guard.rs` (protezioni), `sqlfmt.rs` (formattatore), `history.rs`, `snippets.rs`, `session.rs`, `update.rs`, `transfer.rs` (`.dbnova`), `dbeaver.rs` (import da DBeaver).
 
 La mappa completa e le regole per chi lavora sul codice sono in [CLAUDE.md](CLAUDE.md).
@@ -164,14 +167,14 @@ Il rilascio è automatico con GitHub Actions ([`.github/workflows/release.yml`](
 ```powershell
 # versione aggiornata in Cargo.toml e committata
 git push
-git tag -a vX.Y.Z -m "Frase per gli utenti su cosa cambia."
+git tag -a vX.Y.Z -m "Frase per gli utenti su cosa cambia." -m "EN: La stessa frase in inglese."
 git push origin vX.Y.Z
 ```
 
 1. Il tag avvia la build di Windows, macOS e Linux.
 2. I file vengono caricati in una release draft di questo repository (`loSbarba/dbnova`), con il `GITHUB_TOKEN` del workflow.
 3. Il workflow genera e verifica `latest.json` e pubblica la release solo se è tutto a posto.
-4. Il messaggio del tag diventa il testo del popup di aggiornamento.
+4. Il messaggio del tag diventa il testo del popup di aggiornamento: prima la frase in italiano, poi quella in inglese su una riga che inizia con `EN: `.
 
 I dettagli e i problemi noti sono in [INSTALLER.md](INSTALLER.md) e [BUILD-MAC-LINUX.md](BUILD-MAC-LINUX.md).
 

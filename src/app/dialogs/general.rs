@@ -162,6 +162,7 @@ impl App {
     pub(super) fn dialog_about(&mut self, ctx: &egui::Context, p: Palette) {
         /// The code signing policy (signing, roles, privacy), in the public repository.
         const CODE_SIGNING_URL: &str = "https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.md";
+        const CODE_SIGNING_URL_EN: &str = "https://github.com/loSbarba/dbnova/blob/main/CODE_SIGNING.en.md";
         if self.about_open {
             let mut open = true;
             let mut check = false;
@@ -206,7 +207,7 @@ impl App {
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.link("Code signing policy").on_hover_text(t!("Come vengono firmati i file di Dbnova, chi li approva e quali dati escono dal computer")).clicked() {
-                            if let Err(e) = crate::platform::open(CODE_SIGNING_URL) {
+                            if let Err(e) = crate::platform::open(if crate::i18n::lang() == crate::i18n::Lang::En { CODE_SIGNING_URL_EN } else { CODE_SIGNING_URL }) {
                                 crate::applog::write(&format!("Pagina Code signing policy non aperta: {e}"));
                             }
                         }
