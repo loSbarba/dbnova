@@ -190,7 +190,7 @@ enum CancelWhy {
 }
 
 /// The theme choices: (setting, label).
-const THEMES: &[(&str, &str)] = &[("chiaro", "Chiaro"), ("scuro", "Scuro"), ("auto", "Automatico (segui il sistema)")];
+const THEMES: &[(&str, &str)] = &[("chiaro", tn!("Chiaro")), ("scuro", tn!("Scuro")), ("auto", tn!("Automatico (segui il sistema)"))];
 /// The sections of Preferenze, in the list on the left.
 const PREF_SECTIONS: [&str; 6] = ["Generale", "Formattazione", "Schede", "Cronologia", "Protezioni", "Password"];
 

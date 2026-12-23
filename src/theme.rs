@@ -150,7 +150,32 @@ pub fn window_room(ctx: &egui::Context) -> egui::Vec2 {
 }
 
 pub fn kbd(text: &str) -> String {
-    if cfg!(target_os = "macos") { text.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+") } else { text.to_string() }
+    let text = keys_in(crate::i18n::lang(), text);
+    if cfg!(target_os = "macos") { text.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+") } else { text }
+}
+
+/// The names of the keys as the texts write them (in en.json too) and in English: translated
+/// only here.
+pub const KEYS: &[(&str, &str)] = &[("Maiusc", "Shift"), ("Invio", "Enter"), ("Canc", "Del"), ("Spazio", "Space")];
+
+fn keys_in(l: crate::i18n::Lang, text: &str) -> String {
+    if l != crate::i18n::Lang::En {
+        return text.to_string();
+    }
+    // the menus call the same key "Elimina" next to "Cancella connessione"
+    if text == "Elimina" {
+        return "Del".into();
+    }
+    // whole words only: "Canc" isn't in "Cancel"
+    text.split_inclusive(|c: char| !c.is_alphanumeric())
+        .map(|piece| {
+            let word = piece.trim_end_matches(|c: char| !c.is_alphanumeric());
+            match KEYS.iter().find(|k| k.0 == word) {
+                Some((_, english)) => format!("{english}{}", &piece[word.len()..]),
+                None => piece.to_string(),
+            }
+        })
+        .collect()
 }
 
 pub fn semibold(size: f32) -> egui::FontId {
@@ -235,5 +260,21 @@ fn style(style: &mut egui::Style, dark: bool) {
         v.widgets.open.bg_fill = p.accent_soft;
         v.widgets.open.weak_bg_fill = p.accent_soft;
         v.widgets.open.corner_radius = r;
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::keys_in;
+    use crate::i18n::Lang;
+
+    #[test]
+    fn keys_have_their_english_names() {
+        let en = |t: &str| keys_in(Lang::En, t);
+        assert_eq!(en("Ctrl+Maiusc+D"), "Ctrl+Shift+D");
+        assert_eq!(en("Run statement (Ctrl+Invio)"), "Run statement (Ctrl+Enter)");
+        assert_eq!(en("Maiusc/Ctrl+click · Canc deletes · Cancel"), "Shift/Ctrl+click · Del deletes · Cancel");
+        assert_eq!((en("Elimina"), en("Ctrl+Spazio"), en("Ctrl+]"), en("")), ("Del".into(), "Ctrl+Space".into(), "Ctrl+]".into(), String::new()));
+        assert_eq!(keys_in(Lang::It, "Ctrl+Maiusc+Invio"), "Ctrl+Maiusc+Invio");
     }
 }

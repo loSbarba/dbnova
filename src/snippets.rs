@@ -24,8 +24,8 @@ pub struct Snippet {
 
 /// (setting, label) of the scopes.
 pub const SCOPES: &[(&str, &str)] = &[
-    ("", "Tutti i database"),
-    ("sql", "Tutti i database SQL"),
+    ("", tn!("Tutti i database")),
+    ("sql", tn!("Tutti i database SQL")),
     ("postgres", "PostgreSQL"),
     ("mysql", "MySQL / MariaDB"),
     ("sqlserver", "SQL Server"),
@@ -34,7 +34,7 @@ pub const SCOPES: &[(&str, &str)] = &[
 ];
 
 pub fn scope_label(scope: &str) -> &str {
-    SCOPES.iter().find(|s| s.0 == scope).map(|s| s.1).unwrap_or(scope)
+    SCOPES.iter().find(|s| s.0 == scope).map(|s| crate::i18n::tr(s.1)).unwrap_or(scope)
 }
 
 /// The scope that names one kind of database.

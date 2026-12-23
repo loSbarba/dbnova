@@ -269,7 +269,7 @@ impl SshTunnel {
 pub const ENV_LABEL_MAX: usize = 8;
 
 /// The environments a connection can belong to: (key, name shown).
-pub const ENVIRONMENTS: &[(&str, &str)] = &[("", "Nessuno"), ("prod", "Produzione"), ("staging", "Staging"), ("dev", "Sviluppo/Test")];
+pub const ENVIRONMENTS: &[(&str, &str)] = &[("", tn!("Nessuno")), ("prod", tn!("Produzione")), ("staging", tn!("Staging")), ("dev", tn!("Sviluppo/Test"))];
 
 /// The colour of each environment (RGB): red, orange, green.
 pub fn environment_rgb(env: &str) -> Option<[u8; 3]> {
@@ -381,7 +381,7 @@ impl ConnectionConfig {
 
     /// "Produzione", "Staging", "Sviluppo/Test", or None.
     pub fn environment_name(&self) -> Option<&'static str> {
-        ENVIRONMENTS.iter().find(|e| !e.0.is_empty() && e.0 == self.environment).map(|e| e.1)
+        ENVIRONMENTS.iter().find(|e| !e.0.is_empty() && e.0 == self.environment).map(|e| crate::i18n::tr(e.1))
     }
 
     /// The environment's label and colour: PROD, STAGING or TEST, or for a personalised one

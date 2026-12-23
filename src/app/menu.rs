@@ -1,11 +1,12 @@
 use super::*;
 use super::palette::Cmd;
+use crate::i18n::tr;
 
 /// Editor SQL > Apri editor SQL / Nuovo script SQL: what each one does.
-const OPEN_TIP: &str = "Passa all'editor già aperto per la connessione selezionata; se non c'è, riapre il suo ultimo script salvato; solo se non ne ha ne crea uno nuovo";
+const OPEN_TIP: &str = tn!("Passa all'editor già aperto per la connessione selezionata; se non c'è, riapre il suo ultimo script salvato; solo se non ne ha ne crea uno nuovo");
 /// Esegui istruzione / Esegui script / Formatta outside an editor.
-const NOT_EDITOR: &str = "Disponibile in un editor SQL";
-const NEW_TIP: &str = "Crea sempre uno script nuovo e vuoto per la connessione selezionata (F3 invece riprende quello già aperto o l'ultimo salvato)";
+const NOT_EDITOR: &str = tn!("Disponibile in un editor SQL");
+const NEW_TIP: &str = tn!("Crea sempre uno script nuovo e vuoto per la connessione selezionata (F3 invece riprende quello già aperto o l'ultimo salvato)");
 
 impl App {
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context) {
@@ -115,7 +116,7 @@ impl App {
             Some(i) => {
                 if !self.tabs[i].edits.is_empty() {
                     self.active_tab = i;
-                    self.toast(ctx, theme::kbd(&format!("{} ha modifiche non salvate: salvale (Ctrl+S) o annullale prima di seguire il collegamento", fk.ref_table)), false);
+                    self.toast(ctx, theme::kbd(&tf!("{tabella} ha modifiche non salvate: salvale (Ctrl+S) o annullale prima di seguire il collegamento", tabella = fk.ref_table)), false);
                     return;
                 }
                 i
@@ -139,14 +140,15 @@ impl App {
     pub(super) fn menu_bar(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let weak = self.p.weak;
-        // one menu entry: label and shortcut from the action, off (with the reason) when it can't be used
-        let cmd = |app: &mut App, ui: &mut Ui, c: Cmd, tip: Option<&str>| {
+        // one menu entry: label and shortcut from the action, off (with the reason) when it can't be
+        // used; `tip` is marked with tn! and translated here
+        let cmd = |app: &mut App, ui: &mut Ui, c: Cmd, tip: Option<&'static str>| {
             let (_, label, sc) = c.info();
             let off = app.cmd_off(c);
             let b = egui::Button::new(label).shortcut_text(RichText::new(theme::kbd(sc)).color(weak));
             let mut r = ui.add_enabled(off.is_none(), b);
             if let Some(t) = tip {
-                r = r.on_hover_text(theme::kbd(t));
+                r = r.on_hover_text(theme::kbd(tr(t)));
             }
             if let Some(off) = &off {
                 r = r.on_disabled_hover_text(off.why);
@@ -157,14 +159,14 @@ impl App {
         };
         let sel_conn = self.selected.as_ref().map(|s| s.0);
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
+            ui.menu_button(t!("File"), |ui| {
                 cmd(self, ui, Cmd::NewScript, Some(NEW_TIP));
                 cmd(self, ui, Cmd::OpenFile, None);
                 ui.separator();
                 cmd(self, ui, Cmd::Save, None);
                 cmd(self, ui, Cmd::SaveAs, None);
                 cmd(self, ui, Cmd::CloseTab, None);
-                cmd(self, ui, Cmd::CloseAll, Some("Chiude tutte le schede e cancella le schede salvate per il prossimo avvio"));
+                cmd(self, ui, Cmd::CloseAll, Some(tn!("Chiude tutte le schede e cancella le schede salvate per il prossimo avvio")));
                 ui.separator();
                 cmd(self, ui, Cmd::ExportCsv, None);
                 ui.separator();
@@ -175,37 +177,37 @@ impl App {
                 ui.separator();
                 cmd(self, ui, Cmd::Quit, None);
             });
-            ui.menu_button("Modifica", |ui| {
+            ui.menu_button(t!("Modifica"), |ui| {
                 cmd(self, ui, Cmd::CopyValue, None);
                 cmd(self, ui, Cmd::EditConn, None);
                 cmd(self, ui, Cmd::DeleteConn, None);
                 ui.separator();
                 cmd(self, ui, Cmd::Uuid, None);
             });
-            ui.menu_button("Naviga", |ui| {
-                if ui.add(egui::Button::new("Palette comandi…").shortcut_text(RichText::new(theme::kbd("Ctrl+P")).color(weak))).on_hover_text("Cerca connessioni, tabelle, script, snippet e azioni dei menu").clicked() {
+            ui.menu_button(t!("Naviga"), |ui| {
+                if ui.add(egui::Button::new(t!("Palette comandi…")).shortcut_text(RichText::new(theme::kbd("Ctrl+P")).color(weak))).on_hover_text(t!("Cerca connessioni, tabelle, script, snippet e azioni dei menu")).clicked() {
                     self.toggle_palette(&ctx);
                     ui.close();
                 }
                 cmd(self, ui, Cmd::OpenObject, None);
                 cmd(self, ui, Cmd::NextTab, None);
             });
-            ui.menu_button("Cerca", |ui| {
+            ui.menu_button(t!("Cerca"), |ui| {
                 cmd(self, ui, Cmd::SearchMeta, None);
                 cmd(self, ui, Cmd::SearchResults, None);
             });
-            ui.menu_button("Editor SQL", |ui| {
+            ui.menu_button(t!("Editor SQL"), |ui| {
                 cmd(self, ui, Cmd::OpenEditor, Some(OPEN_TIP));
-                if ui.add(egui::Button::new("Nuovo script SQL").shortcut_text(RichText::new(theme::kbd("Ctrl+]")).color(weak))).on_hover_text(theme::kbd(NEW_TIP)).clicked() {
+                if ui.add(egui::Button::new(t!("Nuovo script SQL")).shortcut_text(RichText::new(theme::kbd("Ctrl+]")).color(weak))).on_hover_text(theme::kbd(tr(NEW_TIP))).clicked() {
                     self.run_cmd(&ctx, Cmd::NewScript);
                 }
                 ui.separator();
                 cmd(self, ui, Cmd::RunStatement, None);
                 cmd(self, ui, Cmd::RunScript, None);
                 ui.separator();
-                cmd(self, ui, Cmd::Format, Some("Formatta la selezione, o tutto l'editor se non c'è selezione (Ctrl+Z annulla). Per MongoDB riordina il JSON di comandi e documenti."));
+                cmd(self, ui, Cmd::Format, Some(tn!("Formatta la selezione, o tutto l'editor se non c'è selezione (Ctrl+Z annulla). Per MongoDB riordina il JSON di comandi e documenti.")));
             });
-            ui.menu_button("Database", |ui| {
+            ui.menu_button(t!("Database"), |ui| {
                 cmd(self, ui, Cmd::NewConn, None);
                 cmd(self, ui, Cmd::Drivers, None);
                 ui.separator();
@@ -216,24 +218,24 @@ impl App {
                 ui.separator();
                 if let Some(c) = sel_conn {
                     let mut ro = self.conn(c).map(|c| c.read_only).unwrap_or(false);
-                    if ui.checkbox(&mut ro, "Sola lettura").changed() {
+                    if ui.checkbox(&mut ro, t!("Sola lettura")).changed() {
                         self.run_cmd(&ctx, Cmd::ToggleReadOnly);
                     }
                 }
             });
-            ui.menu_button("Finestra", |ui| {
-                ui.checkbox(&mut self.show_left, "Connessioni");
-                ui.checkbox(&mut self.show_files, "Script");
-                ui.checkbox(&mut self.show_right, "Pannello laterale");
-                if ui.button("Snippet").on_hover_text("Crea, modifica, cerca ed elimina gli snippet").clicked() {
+            ui.menu_button(t!("Finestra"), |ui| {
+                ui.checkbox(&mut self.show_left, t!("Connessioni"));
+                ui.checkbox(&mut self.show_files, t!("Script"));
+                ui.checkbox(&mut self.show_right, t!("Pannello laterale"));
+                if ui.button(t!("Snippet")).on_hover_text(t!("Crea, modifica, cerca ed elimina gli snippet")).clicked() {
                     self.run_cmd(&ctx, Cmd::Snippets);
                     ui.close();
                 }
-                cmd(self, ui, Cmd::History, Some("Le query eseguite: cerca, filtra, riapri o esegui di nuovo"));
+                cmd(self, ui, Cmd::History, Some(tn!("Le query eseguite: cerca, filtra, riapri o esegui di nuovo")));
                 ui.separator();
-                ui.menu_button("Aspetto", |ui| {
+                ui.menu_button(t!("Aspetto"), |ui| {
                     for (mode, label) in THEMES {
-                        if ui.radio(self.store.theme == *mode, *label).clicked() {
+                        if ui.radio(self.store.theme == *mode, tr(label)).clicked() {
                             self.set_theme(&ctx, mode);
                             ui.close();
                         }
@@ -243,7 +245,7 @@ impl App {
                 ui.separator();
                 cmd(self, ui, Cmd::Prefs, None);
             });
-            ui.menu_button("Aiuto", |ui| {
+            ui.menu_button(t!("Aiuto"), |ui| {
                 cmd(self, ui, Cmd::CheckUpdates, None);
                 cmd(self, ui, Cmd::Diagnostics, None);
                 cmd(self, ui, Cmd::LogFolder, None);
@@ -267,8 +269,8 @@ impl App {
             } else if p.is_file() {
                 self.open_file(p);
             } else {
-                self.toast(ctx, "Il file non si può aprire", false);
-                self.value_view = Some(("Apri file".into(), format!("Il file non esiste o non si può leggere:\n{}", p.display())));
+                self.toast(ctx, t!("Il file non si può aprire"), false);
+                self.value_view = Some((t!("Apri file").into(), tf!("Il file non esiste o non si può leggere:\n{file}", file = p.display())));
             }
         }
     }
@@ -337,54 +339,54 @@ impl App {
         let st = sel.map(|c| self.state(c)).unwrap_or(ConnState::Disconnected);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if icons::tool_button(ui, Icon::Plus, "Nuova connessione", "Nuova connessione (Ctrl+Maiusc+N)", &p, true).clicked() {
+            if icons::tool_button(ui, Icon::Plus, t!("Nuova connessione"), t!("Nuova connessione (Ctrl+Maiusc+N)"), &p, true).clicked() {
                 self.wizard = Some(Wizard::new());
             }
             sep(ui, &p);
-            if icons::tool_button(ui, Icon::Plug, "", "Connetti", &p, sel.is_some() && st != ConnState::Connected).clicked() {
+            if icons::tool_button(ui, Icon::Plug, "", t!("Connetti"), &p, sel.is_some() && st != ConnState::Connected).clicked() {
                 if let Some(c) = sel {
                     self.toggle_expand(&ctx, c, vec![], Some(true));
                 }
             }
-            if icons::tool_button(ui, Icon::Refresh, "", "Invalida/Riconnetti", &p, st == ConnState::Connected).clicked() {
+            if icons::tool_button(ui, Icon::Refresh, "", t!("Invalida/Riconnetti"), &p, st == ConnState::Connected).clicked() {
                 if let Some(c) = sel {
                     self.reconnect(&ctx, c);
                 }
             }
-            if icons::tool_button(ui, Icon::Unplug, "", "Disconnetti", &p, st == ConnState::Connected).clicked() {
+            if icons::tool_button(ui, Icon::Unplug, "", t!("Disconnetti"), &p, st == ConnState::Connected).clicked() {
                 if let Some(c) = sel {
                     self.disconnect(c);
                 }
             }
             sep(ui, &p);
-            let tip = "Apri editor SQL / Mongo (F3): l'editor già aperto per la connessione selezionata, o il suo ultimo script salvato. Per uno script nuovo: Ctrl+]";
+            let tip = t!("Apri editor SQL / Mongo (F3): l'editor già aperto per la connessione selezionata, o il suo ultimo script salvato. Per uno script nuovo: Ctrl+]");
             if icons::tool_button(ui, Icon::Script, "SQL", tip, &p, !self.store.connections.is_empty()).clicked() {
                 self.open_editor(None);
             }
             let has_tab = !self.tabs.is_empty();
             let editor = self.editor_in_front();
-            let tip = |t: &'static str| if editor { t } else { NOT_EDITOR };
-            if icons::tool_button(ui, Icon::Play, "Esegui", tip("Esegui istruzione (Ctrl+Invio)"), &p, editor).clicked() {
+            let tip = |t: &'static str| if editor { t } else { tr(NOT_EDITOR) };
+            if icons::tool_button(ui, Icon::Play, t!("Esegui"), tip(t!("Esegui istruzione (Ctrl+Invio)")), &p, editor).clicked() {
                 self.run_tab(&ctx, self.active_tab, false);
             }
-            if icons::tool_button(ui, Icon::PlayAll, "", tip("Esegui script (Alt+X)"), &p, editor).clicked() {
+            if icons::tool_button(ui, Icon::PlayAll, "", tip(t!("Esegui script (Alt+X)")), &p, editor).clicked() {
                 self.run_tab(&ctx, self.active_tab, true);
             }
-            if icons::tool_button(ui, Icon::Save, "", "Salva script (Ctrl+S)", &p, has_tab).clicked() {
+            if icons::tool_button(ui, Icon::Save, "", t!("Salva script (Ctrl+S)"), &p, has_tab).clicked() {
                 self.save_tab(&ctx, self.active_tab, false);
             }
-            if icons::tool_button(ui, Icon::Export, "", "Esporta risultati in CSV", &p, has_tab).clicked() {
+            if icons::tool_button(ui, Icon::Export, "", t!("Esporta risultati in CSV"), &p, has_tab).clicked() {
                 self.export_tab(&ctx, self.active_tab);
             }
             sep(ui, &p);
             // "Struttura": the structure items of the selected table / view / collection
             let target = self.selected.clone().filter(|(_, path)| path.last().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::View | NodeKind::Collection)));
-            let r = icons::tool_button(ui, Icon::Column, "Struttura", "Modifica, rinomina, duplica, svuota o elimina l'oggetto selezionato", &p, target.is_some());
+            let r = icons::tool_button(ui, Icon::Column, t!("Struttura"), t!("Modifica, rinomina, duplica, svuota o elimina l'oggetto selezionato"), &p, target.is_some());
             if let Some((conn, path)) = target {
                 let kind = self.conn(conn).map(|c| c.kind).unwrap_or_default();
                 egui::Popup::menu(&r).show(|ui| {
                     self.structure_items(ui, &ctx, conn, kind, &path);
-                    if path.last().is_some_and(|s| s.kind != NodeKind::Index) && ui.button("Apri dati").clicked() {
+                    if path.last().is_some_and(|s| s.kind != NodeKind::Index) && ui.button(t!("Apri dati")).clicked() {
                         self.open_data(&ctx, conn, path.clone());
                         ui.close();
                     }
@@ -392,7 +394,7 @@ impl App {
             }
             sep(ui, &p);
             let ro = sel.and_then(|c| self.conn(c)).map(|c| c.read_only).unwrap_or(false);
-            if icons::tool_button(ui, Icon::Lock, if ro { "Sola lettura" } else { "" }, "Sola lettura on/off", &p, sel.is_some()).clicked() {
+            if icons::tool_button(ui, Icon::Lock, if ro { t!("Sola lettura") } else { "" }, t!("Sola lettura on/off"), &p, sel.is_some()).clicked() {
                 if let Some(c) = sel {
                     if let Some(cfg) = self.store.connections.iter_mut().find(|x| x.id == c) {
                         cfg.read_only = !cfg.read_only;
@@ -403,14 +405,14 @@ impl App {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let dark = p.dark;
-                let tip = if self.store.theme == "auto" { "Tema chiaro/scuro (ora segue il sistema; Automatico si sceglie nelle Preferenze)" } else { "Tema chiaro/scuro (Automatico si sceglie nelle Preferenze)" };
+                let tip = if self.store.theme == "auto" { t!("Tema chiaro/scuro (ora segue il sistema; Automatico si sceglie nelle Preferenze)") } else { t!("Tema chiaro/scuro (Automatico si sceglie nelle Preferenze)") };
                 if icons::tool_button(ui, if dark { Icon::Sun } else { Icon::Moon }, "", tip, &p, true).clicked() {
                     self.set_theme(&ctx, if dark { "chiaro" } else { "scuro" });
                 }
-                if icons::tool_button(ui, Icon::Gear, "", "Preferenze", &p, true).clicked() {
+                if icons::tool_button(ui, Icon::Gear, "", t!("Preferenze"), &p, true).clicked() {
                     self.prefs_open = true;
                 }
-                if icons::tool_button(ui, Icon::Search, "", "Filtra le connessioni (Ctrl+Maiusc+D)", &p, true).clicked() {
+                if icons::tool_button(ui, Icon::Search, "", t!("Filtra le connessioni (Ctrl+Maiusc+D)"), &p, true).clicked() {
                     self.focus_filter = true;
                     self.show_left = true;
                 }
@@ -429,17 +431,17 @@ impl App {
                     if let Some(col) = state_dot(&p, self.state(c.id)) {
                         ui.label(RichText::new("●").color(col).small());
                     }
-                    ui.label(RichText::new(format!("Connessione: {}", c.name)).small().color(p.text));
+                    ui.label(RichText::new(tf!("Connessione: {nome}", nome = c.name)).small().color(p.text));
                     if self.state(c.id) == ConnState::Lost {
-                        ui.label(RichText::new("· Connessione persa: il server non risponde").small().color(p.err));
+                        ui.label(RichText::new(t!("· Connessione persa: il server non risponde")).small().color(p.err));
                     } else if self.live.get(&c.id).is_some_and(|l| l.plain && l.state == ConnState::Connected) {
-                        ui.label(RichText::new("· in chiaro (senza cifratura)").small().color(p.folder));
+                        ui.label(RichText::new(t!("· in chiaro (senza cifratura)")).small().color(p.folder));
                     }
                     if let Some((ec, text)) = env_badge(c) {
-                        badge(ui, ec, &text).on_hover_text(c.environment_name().map(|e| format!("Ambiente: {e}")).unwrap_or_else(|| "Ambiente personalizzato".into()));
+                        badge(ui, ec, &text).on_hover_text(c.environment_name().map(|e| tf!("Ambiente: {nome}", nome = e)).unwrap_or_else(|| t!("Ambiente personalizzato").into()));
                     }
                     if c.read_only {
-                        ui.label(RichText::new("sola lettura").small().color(p.weak));
+                        ui.label(RichText::new(t!("sola lettura")).small().color(p.weak));
                     }
                     if let Some(l) = self.live.get(&c.id) {
                         if !l.version.is_empty() {
@@ -448,7 +450,7 @@ impl App {
                     }
                 }
                 None => {
-                    ui.label(RichText::new("Nessuna connessione selezionata").small().color(p.weak));
+                    ui.label(RichText::new(t!("Nessuna connessione selezionata")).small().color(p.weak));
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -458,7 +460,7 @@ impl App {
                 ui.separator();
                 if let Some(t) = self.tabs.get(self.active_tab) {
                     if let Some(rs) = t.results.get(t.active_result) {
-                        ui.label(RichText::new(format!("{} righe · {} ms", rs.rows.len(), t.last_ms)).small().color(p.weak));
+                        ui.label(RichText::new(tf!("{righe} righe · {ms} ms", righe = rs.rows.len(), ms = t.last_ms)).small().color(p.weak));
                     }
                 }
             });

@@ -5,13 +5,13 @@
 use super::*;
 use crate::db::ddl::{self, ColumnDef, DdlPlan, Dialect, FkDef, IndexDef, MongoIndex, TableDef};
 use crate::db::{DdlFail, DefFor};
-use crate::i18n::Lang;
+use crate::i18n::{Lang, tr};
 
-pub(super) const RO_REASON: &str = "Connessione in sola lettura: le modifiche alla struttura sono disattivate";
+pub(super) const RO_REASON: &str = tn!("Connessione in sola lettura: le modifiche alla struttura sono disattivate");
 
 /// Structure changes are possible on this kind of database (else: why not).
 pub(super) fn unsupported(kind: DriverKind) -> Option<&'static str> {
-    (kind == DriverKind::Csv).then_some("Le cartelle di file CSV si aprono in sola lettura: la struttura non si può modificare da qui")
+    (kind == DriverKind::Csv).then(|| t!("Le cartelle di file CSV si aprono in sola lettura: la struttura non si può modificare da qui"))
 }
 
 // ------------------------------------------------------------------------------------- paths
@@ -460,7 +460,7 @@ impl App {
     /// Why structure changes are off for this connection, if they are.
     pub(super) fn structure_off(&self, conn: u64, kind: DriverKind) -> Option<&'static str> {
         if self.conn(conn).map(|c| c.read_only).unwrap_or(false) {
-            return Some(RO_REASON);
+            return Some(tr(RO_REASON));
         }
         unsupported(kind)
     }
@@ -1303,7 +1303,7 @@ impl App {
         let p = self.p;
         let Some(tab) = self.tabs.get(idx) else { return };
         let Some(conn) = tab.conn else { return };
-        let off = self.conn(conn).map(|c| c.kind).map(|k| self.structure_off(conn, k)).unwrap_or(Some(RO_REASON));
+        let off = self.conn(conn).map(|c| c.kind).map(|k| self.structure_off(conn, k)).unwrap_or_else(|| Some(tr(RO_REASON)));
         let names = self.names.get(&conn).cloned().unwrap_or_default();
         let tab_id = tab.id;
         let mut save = false;

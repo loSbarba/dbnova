@@ -301,6 +301,11 @@ fn every_text_has_its_english() {
             if names(text).iter().any(|n| n.is_empty() || !n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')) {
                 bad("segnaposto senza un nome semplice");
             }
+            // Maiusc, Invio… stay as they are: `theme::kbd` translates them, in one place
+            let has = |t: &str, key: &str| t.split(|c: char| !c.is_alphanumeric()).filter(|w| *w == key).count();
+            if crate::theme::KEYS.iter().any(|(it, en)| has(text, it) != has(e, it) || (has(text, it) > 0 && has(e, en) > 0)) {
+                bad("i nomi dei tasti restano in italiano");
+            }
             if e.contains(['«', '»']) {
                 bad("in inglese le virgolette sono “ ”");
             }
@@ -327,7 +332,7 @@ const ITALIAN: &str = "il lo gli del della dei delle dello degli dell dal dalla 
     vuota svuota riprova continua conferma avanti indietro pagina ordina crescente decrescente cronologia preferenze aiuto finestra \
     struttura chiave chiavi indice indici secondi giorni minuti ore ieri oggi rinomina duplica importa esporta aggiorna incolla taglia \
     seleziona scegli usa metodo operatore comando predefinita predefinito schemi azioni recenti progetto lettura scrittura generale \
-    protezioni formattazione impostazioni informazioni lingua tema esempio esempi password principale chiaro scuro";
+    protezioni formattazione impostazioni informazioni lingua tema esempio esempi principale";
 
 /// Whether a text looks like Italian for who uses the app. A help to find what was left out, not
 /// a rule: names with `_`, `-`, `:`… and no spaces (ids, settings, files) aren't texts.

@@ -2,6 +2,7 @@
 //! schemas, tables, views, collections, saved scripts, snippets and every menu action.
 
 use super::*;
+use crate::i18n::tr;
 use std::collections::HashSet;
 
 /// Every action of the menus (and the structure / data actions on the selected object), so the
@@ -80,64 +81,65 @@ const ALL: &[Cmd] = &[
 impl Cmd {
     /// (menu, label, shortcut as written in the menus: theme::kbd turns Ctrl into Cmd on macOS)
     pub(super) fn info(self) -> (&'static str, &'static str, &'static str) {
-        match self {
-            NewScript => ("File", "Nuovo script", "Ctrl+]"),
-            OpenFile => ("File", "Apri file…", "Ctrl+O"),
-            Save => ("File", "Salva", "Ctrl+S"),
-            SaveAs => ("File", "Salva con nome…", ""),
-            CloseTab => ("File", "Chiudi", "Ctrl+W"),
-            CloseAll => ("File", "Chiudi tutte le schede", ""),
-            ExportCsv => ("File", "Esporta risultati in CSV…", ""),
-            ExportConns => ("File", "Esporta connessioni…", ""),
-            ImportConns => ("File", "Importa connessioni…", ""),
-            ImportDbeaver => ("File", "Importa da DBeaver…", ""),
-            Refresh => ("File", "Aggiorna", "F5"),
-            Quit => ("File", "Esci", ""),
-            CopyValue => ("Modifica", "Copia valore selezionato", ""),
-            EditConn => ("Modifica", "Modifica connessione…", ""),
-            DeleteConn => ("Modifica", "Cancella connessione", "Elimina"),
-            Uuid => ("Modifica", "Genera UUID", ""),
-            OpenObject => ("Naviga", "Apri oggetto database…", "Ctrl+Maiusc+D"),
-            NextTab => ("Naviga", "Scheda successiva", ""),
-            SearchMeta => ("Cerca", "DB Metadata (filtra connessioni)", ""),
-            SearchResults => ("Cerca", "Nei risultati…", ""),
-            OpenEditor => ("Editor SQL", "Apri editor SQL", "F3"),
-            RunStatement => ("Editor SQL", "Esegui istruzione", "Ctrl+Invio"),
-            RunScript => ("Editor SQL", "Esegui script", "Alt+X"),
-            Format => ("Editor SQL", "Formatta", "Ctrl+Maiusc+F"),
-            NewConn => ("Database", "Nuova connessione", "Ctrl+Maiusc+N"),
-            Drivers => ("Database", "Gestore driver", ""),
-            Connect => ("Database", "Connetti", ""),
-            Reconnect => ("Database", "Invalida/Riconnetti", ""),
-            Disconnect => ("Database", "Disconnetti", ""),
-            DisconnectAll => ("Database", "Disconnetti tutto", ""),
-            ToggleReadOnly => ("Database", "Sola lettura (attiva o disattiva)", ""),
-            ShowConnections => ("Finestra", "Mostra o nascondi Connessioni", ""),
-            ShowFiles => ("Finestra", "Mostra o nascondi Script", ""),
-            ShowSide => ("Finestra", "Mostra o nascondi Pannello laterale", ""),
-            Snippets => ("Finestra", "Snippet", ""),
-            History => ("Finestra", "Cronologia", "Ctrl+Maiusc+H"),
-            ThemeLight => ("Finestra › Aspetto", "Tema chiaro", ""),
-            ThemeDark => ("Finestra › Aspetto", "Tema scuro", ""),
-            ThemeAuto => ("Finestra › Aspetto", "Tema automatico (segui il sistema)", ""),
-            ResetLayout => ("Finestra", "Reimposta la prospettiva", ""),
-            Prefs => ("Finestra", "Preferenze", ""),
-            CheckUpdates => ("Aiuto", "Cerca aggiornamenti", ""),
-            Diagnostics => ("Aiuto", "Copia diagnostica", ""),
-            LogFolder => ("Aiuto", "Apri cartella log", ""),
-            About => ("Aiuto", "Informazioni", ""),
-            SampleDb => ("Aiuto", "Crea database di esempio", ""),
-            ClearHistory => ("Aiuto", "Svuota cronologia…", ""),
-            CreateDb => ("Database", "Crea nuovo database…", ""),
-            NewTable => ("Struttura", "Nuova tabella…", ""),
-            NewView => ("Struttura", "Nuova vista…", ""),
-            EditStructure => ("Struttura", "Modifica struttura", ""),
-            RenameTable => ("Struttura", "Rinomina tabella…", ""),
-            TruncateTable => ("Struttura", "Svuota tabella…", ""),
-            DropTable => ("Struttura", "Elimina tabella…", ""),
-            ImportData => ("Dati", "Importa dati…", ""),
-            SaveEdits => ("Dati", "Salva modifiche alla tabella", "Ctrl+S"),
-        }
+        let (menu, label, keys) = match self {
+            NewScript => (tn!("File"), tn!("Nuovo script"), "Ctrl+]"),
+            OpenFile => (tn!("File"), tn!("Apri file…"), "Ctrl+O"),
+            Save => (tn!("File"), tn!("Salva"), "Ctrl+S"),
+            SaveAs => (tn!("File"), tn!("Salva con nome…"), ""),
+            CloseTab => (tn!("File"), tn!("Chiudi"), "Ctrl+W"),
+            CloseAll => (tn!("File"), tn!("Chiudi tutte le schede"), ""),
+            ExportCsv => (tn!("File"), tn!("Esporta risultati in CSV…"), ""),
+            ExportConns => (tn!("File"), tn!("Esporta connessioni…"), ""),
+            ImportConns => (tn!("File"), tn!("Importa connessioni…"), ""),
+            ImportDbeaver => (tn!("File"), tn!("Importa da DBeaver…"), ""),
+            Refresh => (tn!("File"), tn!("Aggiorna"), "F5"),
+            Quit => (tn!("File"), tn!("Esci"), ""),
+            CopyValue => (tn!("Modifica"), tn!("Copia valore selezionato"), ""),
+            EditConn => (tn!("Modifica"), tn!("Modifica connessione…"), ""),
+            DeleteConn => (tn!("Modifica"), tn!("Cancella connessione"), "Elimina"), // i18n:ok, theme::kbd
+            Uuid => (tn!("Modifica"), tn!("Genera UUID"), ""),
+            OpenObject => (tn!("Naviga"), tn!("Apri oggetto database…"), "Ctrl+Maiusc+D"),
+            NextTab => (tn!("Naviga"), tn!("Scheda successiva"), ""),
+            SearchMeta => (tn!("Cerca"), tn!("DB Metadata (filtra connessioni)"), ""),
+            SearchResults => (tn!("Cerca"), tn!("Nei risultati…"), ""),
+            OpenEditor => (tn!("Editor SQL"), tn!("Apri editor SQL"), "F3"),
+            RunStatement => (tn!("Editor SQL"), tn!("Esegui istruzione"), "Ctrl+Invio"),
+            RunScript => (tn!("Editor SQL"), tn!("Esegui script"), "Alt+X"),
+            Format => (tn!("Editor SQL"), tn!("Formatta"), "Ctrl+Maiusc+F"),
+            NewConn => (tn!("Database"), tn!("Nuova connessione"), "Ctrl+Maiusc+N"),
+            Drivers => (tn!("Database"), tn!("Gestore driver"), ""),
+            Connect => (tn!("Database"), tn!("Connetti"), ""),
+            Reconnect => (tn!("Database"), tn!("Invalida/Riconnetti"), ""),
+            Disconnect => (tn!("Database"), tn!("Disconnetti"), ""),
+            DisconnectAll => (tn!("Database"), tn!("Disconnetti tutto"), ""),
+            ToggleReadOnly => (tn!("Database"), tn!("Sola lettura (attiva o disattiva)"), ""),
+            ShowConnections => (tn!("Finestra"), tn!("Mostra o nascondi Connessioni"), ""),
+            ShowFiles => (tn!("Finestra"), tn!("Mostra o nascondi Script"), ""),
+            ShowSide => (tn!("Finestra"), tn!("Mostra o nascondi Pannello laterale"), ""),
+            Snippets => (tn!("Finestra"), tn!("Snippet"), ""),
+            History => (tn!("Finestra"), tn!("Cronologia"), "Ctrl+Maiusc+H"),
+            ThemeLight => (tn!("Finestra › Aspetto"), tn!("Tema chiaro"), ""),
+            ThemeDark => (tn!("Finestra › Aspetto"), tn!("Tema scuro"), ""),
+            ThemeAuto => (tn!("Finestra › Aspetto"), tn!("Tema automatico (segui il sistema)"), ""),
+            ResetLayout => (tn!("Finestra"), tn!("Reimposta la prospettiva"), ""),
+            Prefs => (tn!("Finestra"), tn!("Preferenze"), ""),
+            CheckUpdates => (tn!("Aiuto"), tn!("Cerca aggiornamenti"), ""),
+            Diagnostics => (tn!("Aiuto"), tn!("Copia diagnostica"), ""),
+            LogFolder => (tn!("Aiuto"), tn!("Apri cartella log"), ""),
+            About => (tn!("Aiuto"), tn!("Informazioni"), ""),
+            SampleDb => (tn!("Aiuto"), tn!("Crea database di esempio"), ""),
+            ClearHistory => (tn!("Aiuto"), tn!("Svuota cronologia…"), ""),
+            CreateDb => (tn!("Database"), tn!("Crea nuovo database…"), ""),
+            NewTable => (tn!("Struttura"), tn!("Nuova tabella…"), ""),
+            NewView => (tn!("Struttura"), tn!("Nuova vista…"), ""),
+            EditStructure => (tn!("Struttura"), tn!("Modifica struttura"), ""),
+            RenameTable => (tn!("Struttura"), tn!("Rinomina tabella…"), ""),
+            TruncateTable => (tn!("Struttura"), tn!("Svuota tabella…"), ""),
+            DropTable => (tn!("Struttura"), tn!("Elimina tabella…"), ""),
+            ImportData => (tn!("Dati"), tn!("Importa dati…"), ""),
+            SaveEdits => (tn!("Dati"), tn!("Salva modifiche alla tabella"), "Ctrl+S"),
+        };
+        (tr(menu), tr(label), keys)
     }
 
     fn key(self) -> String {
@@ -150,11 +152,11 @@ impl Cmd {
     }
 }
 
-const READ_ONLY: &str = "Connessione in sola lettura";
-const SELECT_CONN: &str = "Seleziona una connessione nel navigatore";
-const NO_TAB: &str = "Nessuna scheda aperta";
+const READ_ONLY: &str = tn!("Connessione in sola lettura");
+const SELECT_CONN: &str = tn!("Seleziona una connessione nel navigatore");
+const NO_TAB: &str = tn!("Nessuna scheda aperta");
 /// Editor SQL actions outside an editor.
-const NOT_EDITOR: &str = "Disponibile in un editor SQL";
+const NOT_EDITOR: &str = tn!("Disponibile in un editor SQL");
 
 /// Why an action can't be used now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -182,15 +184,15 @@ pub(super) enum Group {
 impl Group {
     fn label(self) -> &'static str {
         match self {
-            Group::Connections => "Connessioni",
-            Group::Tables => "Tabelle",
-            Group::Views => "Viste",
-            Group::Collections => "Collezioni",
-            Group::Databases => "Database",
-            Group::Schemas => "Schemi",
-            Group::Scripts => "Script salvati",
-            Group::Snippets => "Snippet",
-            Group::Actions => "Azioni",
+            Group::Connections => t!("Connessioni"),
+            Group::Tables => t!("Tabelle"),
+            Group::Views => t!("Viste"),
+            Group::Collections => t!("Collezioni"),
+            Group::Databases => tc!("più di uno", "Database"),
+            Group::Schemas => t!("Schemi"),
+            Group::Scripts => t!("Script salvati"),
+            Group::Snippets => t!("Snippet"),
+            Group::Actions => t!("Azioni"),
         }
     }
 }
@@ -377,7 +379,7 @@ pub(super) fn rank(items: &[PItem], query: &str, recent: &[String]) -> Vec<Row> 
     rec.truncate(if typed { 3 } else { 6 });
     let in_rec: HashSet<usize> = rec.iter().map(|x| x.1).collect();
     if !rec.is_empty() {
-        rows.push(Row::Header("Recenti", rec.len()));
+        rows.push(Row::Header(t!("Recenti"), rec.len()));
         rows.extend(rec.iter().map(|x| Row::Item(x.1)));
     }
     let mut groups: Vec<(Group, i32, Vec<(usize, i32)>)> = Vec::new();
@@ -428,8 +430,9 @@ impl App {
         let kind = conn.map(|c| c.kind).unwrap_or_default();
         let last = sel.as_ref().and_then(|s| s.1.last().cloned());
         let st = sel_conn.map(|c| self.state(c)).unwrap_or(ConnState::Disconnected);
-        let need = |ok: bool, why: &'static str| (!ok).then_some(Off { why, read_only: false });
-        let writable = |ro: bool| ro.then_some(Off { why: READ_ONLY, read_only: true });
+        // `why`: marked with tn!, translated here
+        let need = |ok: bool, why: &'static str| (!ok).then(|| Off { why: tr(why), read_only: false });
+        let writable = |ro: bool| ro.then(|| Off { why: tr(READ_ONLY), read_only: true });
         let structure = |ok: bool, what: &'static str| -> Option<Off> {
             // off because of the connection, or of CSV files: both can only be read
             need(ok, what).or_else(|| sel_conn.and_then(|c| self.structure_off(c, kind)).map(|why| Off { why, read_only: true }))
@@ -437,36 +440,36 @@ impl App {
         match cmd {
             Save | SaveAs | CloseTab | ExportCsv | CopyValue => need(has_tab, NO_TAB),
             CloseAll => need(has_tab, NO_TAB),
-            ExportConns => need(!self.store.connections.is_empty(), "Nessuna connessione da esportare"),
-            Refresh => need(sel.is_some(), "Seleziona un oggetto nel navigatore"),
+            ExportConns => need(!self.store.connections.is_empty(), tn!("Nessuna connessione da esportare")),
+            Refresh => need(sel.is_some(), tn!("Seleziona un oggetto nel navigatore")),
             EditConn | DeleteConn | ToggleReadOnly => need(conn.is_some(), SELECT_CONN),
-            NextTab => need(self.tabs.len() > 1, "C'è una sola scheda aperta"),
+            NextTab => need(self.tabs.len() > 1, tn!("C'è una sola scheda aperta")),
             SearchResults => need(has_tab, NO_TAB),
             RunStatement | RunScript => need(self.editor_in_front(), NOT_EDITOR),
             Format => need(self.can_format(), NOT_EDITOR),
-            Connect => need(conn.is_some(), SELECT_CONN).or_else(|| need(st != ConnState::Connected, "Già connessa")),
-            Reconnect | Disconnect => need(conn.is_some(), SELECT_CONN).or_else(|| need(st == ConnState::Connected, "Non connessa")),
-            DisconnectAll => need(!self.live.is_empty(), "Nessuna connessione aperta"),
-            ClearHistory => need(self.history.available(), "Cronologia non disponibile"),
+            Connect => need(conn.is_some(), SELECT_CONN).or_else(|| need(st != ConnState::Connected, tn!("Già connessa"))),
+            Reconnect | Disconnect => need(conn.is_some(), SELECT_CONN).or_else(|| need(st == ConnState::Connected, tn!("Non connessa"))),
+            DisconnectAll => need(!self.live.is_empty(), tn!("Nessuna connessione aperta")),
+            ClearHistory => need(self.history.available(), tn!("Cronologia non disponibile")),
             CreateDb => {
                 let server = matches!(kind, DriverKind::MySql | DriverKind::Postgres | DriverKind::SqlServer | DriverKind::MongoDb);
-                need(conn.is_some(), SELECT_CONN).or_else(|| need(server, "Non disponibile per questo tipo di database")).or_else(|| writable(ro))
+                need(conn.is_some(), SELECT_CONN).or_else(|| need(server, tn!("Non disponibile per questo tipo di database"))).or_else(|| writable(ro))
             }
             NewTable => structure(
                 !kind.is_mongo() && last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Database | NodeKind::Schema) || (s.kind == NodeKind::Folder && s.name == "tables")),
-                "Seleziona un database, uno schema o la cartella Tabelle nel navigatore",
+                tn!("Seleziona un database, uno schema o la cartella Tabelle nel navigatore"),
             ),
             NewView => structure(
                 !kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Schema || (s.kind == NodeKind::Folder && s.name == "views")),
-                "Seleziona uno schema o la cartella Viste nel navigatore",
+                tn!("Seleziona uno schema o la cartella Viste nel navigatore"),
             ),
-            EditStructure => need(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), "Seleziona una tabella nel navigatore"),
-            RenameTable | TruncateTable | DropTable => structure(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), "Seleziona una tabella nel navigatore"),
-            ImportData => need(last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::Collection)), "Seleziona una tabella o una collezione nel navigatore").or_else(|| writable(ro)),
+            EditStructure => need(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), tn!("Seleziona una tabella nel navigatore")),
+            RenameTable | TruncateTable | DropTable => structure(!kind.is_mongo() && last.as_ref().is_some_and(|s| s.kind == NodeKind::Table), tn!("Seleziona una tabella nel navigatore")),
+            ImportData => need(last.as_ref().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::Collection)), tn!("Seleziona una tabella o una collezione nel navigatore")).or_else(|| writable(ro)),
             SaveEdits => {
                 let tab = self.tabs.get(self.active_tab).filter(|t| matches!(t.kind, TabKind::Data { .. }));
                 let tab_ro = tab.and_then(|t| t.conn).and_then(|c| self.conn(c)).is_some_and(|c| c.read_only);
-                need(tab.is_some_and(|t| !t.edits.is_empty()), "Nessuna modifica da salvare nella scheda in primo piano").or_else(|| writable(tab_ro))
+                need(tab.is_some_and(|t| !t.edits.is_empty()), tn!("Nessuna modifica da salvare nella scheda in primo piano")).or_else(|| writable(tab_ro))
             }
             _ => None,
         }
@@ -526,7 +529,7 @@ impl App {
             Uuid => {
                 let u = make_uuid();
                 ctx.copy_text(u.clone());
-                self.toast(ctx, format!("UUID copiato: {u}"), true);
+                self.toast(ctx, tf!("UUID copiato: {uuid}", uuid = u), true);
             }
             OpenObject => self.focus_filter = true,
             NextTab => self.active_tab = (self.active_tab + 1) % self.tabs.len(),
@@ -534,7 +537,7 @@ impl App {
                 self.focus_filter = true;
                 self.show_left = true;
             }
-            SearchResults => self.toast(ctx, "Usa il campo 'Cerca nei risultati' sopra la griglia", true),
+            SearchResults => self.toast(ctx, t!("Usa il campo 'Cerca nei risultati' sopra la griglia"), true),
             OpenEditor => self.open_editor(None),
             RunStatement => self.run_tab(ctx, self.active_tab, false),
             RunScript => self.run_tab(ctx, self.active_tab, true),
@@ -610,7 +613,7 @@ impl App {
                     self.store.connections.retain(|x| !x.sample);
                     self.store.connections.push(c);
                     self.store.save();
-                    self.toast(ctx, "Database di esempio creato", true);
+                    self.toast(ctx, t!("Database di esempio creato"), true);
                 }
             }
             ClearHistory => {
@@ -675,7 +678,7 @@ impl App {
         for &cmd in ALL {
             let (menu, label, sc) = cmd.info();
             let detail = match (&target, cmd.on_selection()) {
-                (Some(t), true) => format!("{menu} · «{t}»"),
+                (Some(t), true) => tf!("{menu} · «{nome}»", menu = menu, nome = t),
                 _ => menu.to_string(),
             };
             v.push(PItem { group: Group::Actions, title: label.into(), detail, shortcut: theme::kbd(sc), key: cmd.key(), act: PAct::Cmd(cmd), disabled: self.cmd_off(cmd), driver: None });
@@ -880,7 +883,7 @@ impl App {
             ui.set_width(640.0);
             let r = ui.add(
                 egui::TextEdit::singleline(&mut st.query)
-                    .hint_text("Cerca connessioni, tabelle, collezioni, script, snippet e azioni…")
+                    .hint_text(t!("Cerca connessioni, tabelle, collezioni, script, snippet e azioni…"))
                     .font(FontId::proportional(15.0))
                     .margin(Margin::symmetric(8, 6))
                     .desired_width(f32::INFINITY),
@@ -891,14 +894,14 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if !st.rows.iter().any(|r| matches!(r, Row::Item(_))) {
                     ui.add_space(12.0);
-                    ui.label(RichText::new("Nessun risultato.").color(p.weak));
+                    ui.label(RichText::new(t!("Nessun risultato.")).color(p.weak));
                 }
                 for (n, row) in st.rows.iter().enumerate() {
                     match row {
                         Row::Header(label, count) => {
                             ui.add_space(if n == 0 { 2.0 } else { 8.0 });
                             let shown = st.rows[n + 1..].iter().take_while(|r| matches!(r, Row::Item(_))).count();
-                            let text = if *count > shown { format!("{}  ·  {} di {count}", label.to_uppercase(), shown) } else { label.to_uppercase() };
+                            let text = if *count > shown { tf!("{gruppo}  ·  {visibili} di {totale}", gruppo = label.to_uppercase(), visibili = shown, totale = count) } else { label.to_uppercase() };
                             ui.label(RichText::new(text).font(semibold(11.0)).color(p.weak));
                             ui.add_space(3.0);
                         }
@@ -962,7 +965,7 @@ impl App {
                 st.scroll_sel = false;
             });
             ui.add_space(6.0);
-            ui.label(RichText::new("↑ ↓ per scegliere · Invio per aprire · Esc per chiudere").small().color(p.weak));
+            ui.label(RichText::new(theme::kbd(t!("↑ ↓ per scegliere · Invio per aprire · Esc per chiudere"))).small().color(p.weak));
         });
         if modal.should_close() {
             close = true;
