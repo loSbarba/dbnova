@@ -162,10 +162,6 @@ fn keys_in(l: crate::i18n::Lang, text: &str) -> String {
     if l != crate::i18n::Lang::En {
         return text.to_string();
     }
-    // the menus call the same key "Elimina" next to "Cancella connessione"
-    if text == "Elimina" {
-        return "Del".into();
-    }
     // whole words only: "Canc" isn't in "Cancel"
     text.split_inclusive(|c: char| !c.is_alphanumeric())
         .map(|piece| {
@@ -274,7 +270,7 @@ mod key_tests {
         assert_eq!(en("Ctrl+Maiusc+D"), "Ctrl+Shift+D");
         assert_eq!(en("Run statement (Ctrl+Invio)"), "Run statement (Ctrl+Enter)");
         assert_eq!(en("Maiusc/Ctrl+click · Canc deletes · Cancel"), "Shift/Ctrl+click · Del deletes · Cancel");
-        assert_eq!((en("Elimina"), en("Ctrl+Spazio"), en("Ctrl+]"), en("")), ("Del".into(), "Ctrl+Space".into(), "Ctrl+]".into(), String::new()));
+        assert_eq!([en("Canc"), en("Ctrl+Spazio"), en("Ctrl+]"), en("")], ["Del", "Ctrl+Space", "Ctrl+]", ""]);
         assert_eq!(keys_in(Lang::It, "Ctrl+Maiusc+Invio"), "Ctrl+Maiusc+Invio");
     }
 }

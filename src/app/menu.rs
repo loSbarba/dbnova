@@ -460,7 +460,11 @@ impl App {
                 ui.separator();
                 if let Some(t) = self.tabs.get(self.active_tab) {
                     if let Some(rs) = t.results.get(t.active_result) {
-                        ui.label(RichText::new(tf!("{righe} righe · {ms} ms", righe = rs.rows.len(), ms = t.last_ms)).small().color(p.weak));
+                        let text = match rs.rows.len() {
+                            1 => tf!("1 riga · {ms} ms", ms = t.last_ms),
+                            n => tf!("{righe} righe · {ms} ms", righe = n, ms = t.last_ms),
+                        };
+                        ui.label(RichText::new(text).small().color(p.weak));
                     }
                 }
             });

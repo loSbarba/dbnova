@@ -406,7 +406,7 @@ impl App {
                                             file = f.display()
                                         ),
                                         None => t!(
-                                            "Il testo delle query viene salvato sul disco in chiaro, (questa sessione la tiene solo in memoria). Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
+                                            "Il testo delle query viene salvato sul disco in chiaro (questa sessione la tiene solo in memoria). Le password nelle istruzioni come CREATE USER … IDENTIFIED BY o createUser vengono sostituite da ***."
                                         )
                                         .into(),
                                     };

@@ -96,7 +96,7 @@ impl Cmd {
             Quit => (tn!("File"), tn!("Esci"), ""),
             CopyValue => (tn!("Modifica"), tn!("Copia valore selezionato"), ""),
             EditConn => (tn!("Modifica"), tn!("Modifica connessione…"), ""),
-            DeleteConn => (tn!("Modifica"), tn!("Cancella connessione"), "Elimina"), // i18n:ok, theme::kbd
+            DeleteConn => (tn!("Modifica"), tn!("Cancella connessione"), "Canc"),
             Uuid => (tn!("Modifica"), tn!("Genera UUID"), ""),
             OpenObject => (tn!("Naviga"), tn!("Apri oggetto database…"), "Ctrl+Maiusc+D"),
             NextTab => (tn!("Naviga"), tn!("Scheda successiva"), ""),
