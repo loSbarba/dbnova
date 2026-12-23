@@ -344,14 +344,26 @@ impl App {
                     ui.set_width(560.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("⚠").size(18.0).color(p.folder));
-                        ui.label(RichText::new("Connessioni che accettano qualsiasi certificato").font(semibold(16.0)));
+                        let title = if ids.len() == 1 { "Connessione che accetta qualsiasi certificato" } else { "Connessioni che accettano qualsiasi certificato" };
+                        ui.label(RichText::new(title).font(semibold(16.0)));
                     });
-                    let text = if imported {
-                        "Queste connessioni appena importate accettano qualsiasi certificato: funzionano, ma chi intercetta la rete potrebbe fingersi il server. \
-                         Rivedile quando puoi (scheda Avanzate)."
-                    } else {
-                        "Da questa versione le nuove connessioni verificano il certificato del server. Queste, create prima, accettano ancora qualsiasi certificato: \
-                         continuano a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedile quando puoi (scheda Avanzate)."
+                    let text = match (imported, ids.len()) {
+                        (true, 1) => {
+                            "Questa connessione appena importata accetta qualsiasi certificato: funziona, ma chi intercetta la rete potrebbe fingersi il server. \
+                             Rivedila quando puoi (scheda Avanzate)."
+                        }
+                        (true, _) => {
+                            "Queste connessioni appena importate accettano qualsiasi certificato: funzionano, ma chi intercetta la rete potrebbe fingersi il server. \
+                             Rivedile quando puoi (scheda Avanzate)."
+                        }
+                        (false, 1) => {
+                            "Da questa versione le nuove connessioni verificano il certificato del server. Questa, creata prima, accetta ancora qualsiasi certificato: \
+                             continua a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedila quando puoi (scheda Avanzate)."
+                        }
+                        (false, _) => {
+                            "Da questa versione le nuove connessioni verificano il certificato del server. Queste, create prima, accettano ancora qualsiasi certificato: \
+                             continuano a funzionare come prima, ma chi intercetta la rete potrebbe fingersi il server. Rivedile quando puoi (scheda Avanzate)."
+                        }
                     };
                     ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
                     ui.add_space(6.0);

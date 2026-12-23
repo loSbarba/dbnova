@@ -430,7 +430,8 @@ impl App {
                     });
                     let result = match (result, why) {
                         (Err(e), Some(CancelWhy::Timeout(n))) => Err(format!(
-                            "Query interrotta dopo {n} secondi (limite di tempo). La connessione resta utilizzabile.\nIl limite si cambia in Preferenze o nelle impostazioni Avanzate della connessione.\n\nDettaglio dal database: {e}"
+                            "{} La connessione resta utilizzabile.\nIl limite si cambia in Preferenze o nelle impostazioni Avanzate della connessione.\n\nDettaglio dal database: {e}",
+                            over_limit(n)
                         )),
                         (Err(e), Some(CancelWhy::User)) => Err(format!("Query annullata. La connessione resta utilizzabile.\n\nDettaglio dal database: {e}")),
                         (r, _) => r,

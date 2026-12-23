@@ -26,7 +26,8 @@ impl App {
         if self.palette.is_some() {
             return;
         }
-        // Delete on the navigator (nothing being typed, no window open): drop the selected object
+        // Delete on the navigator (nothing being typed, no window open): asks to delete the
+        // selected connection, or drop the selected object
         if self.tree_active && self.window_free() && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Delete)) {
             self.delete_selected();
         }

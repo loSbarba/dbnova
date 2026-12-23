@@ -664,7 +664,11 @@ pub fn show(ui: &mut Ui, p: &Palette, raw: &[String], view: DocView, search: &st
                             }
                             if m.len() > FIELDS_SHOWN {
                                 ui.add_space(2.0);
-                                let t = if all { "Mostra meno campi".to_string() } else { format!("Mostra altri {} campi", m.len() - FIELDS_SHOWN) };
+                                let t = match (all, m.len() - FIELDS_SHOWN) {
+                                    (true, _) => "Mostra meno campi".to_string(),
+                                    (false, 1) => "Mostra 1 altro campo".to_string(),
+                                    (false, n) => format!("Mostra altri {n} campi"),
+                                };
                                 if ui.link(RichText::new(t).small()).clicked() {
                                     if all {
                                         st.more.remove(&i);

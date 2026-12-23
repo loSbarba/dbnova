@@ -118,10 +118,15 @@ impl App {
         let text = crate::transfer::export(&folders, &conns, snippets, password.as_deref(), crate::crypt::PBKDF2_ROUNDS)?;
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         let n = conns.len();
-        let with = if password.is_some() { "con le password, file protetto" } else { "senza password" };
-        let snips = if snippets.is_empty() { String::new() } else { format!(" e {} snippet", snippets.len()) };
-        crate::applog::write(&format!("Esportate {n} connessioni{snips} ({with})"));
-        self.toast(ctx, format!("Esportate {n} connessioni{snips} ({with})"), true);
+        let s = snippets.len();
+        let done = match (s, password.is_some()) {
+            (0, true) => format!("Connessioni esportate: {n} (con le password, file protetto)"),
+            (0, false) => format!("Connessioni esportate: {n} (senza password)"),
+            (_, true) => format!("Connessioni esportate: {n}, snippet: {s} (con le password, file protetto)"),
+            (_, false) => format!("Connessioni esportate: {n}, snippet: {s} (senza password)"),
+        };
+        crate::applog::write(&done);
+        self.toast(ctx, done, true);
         Ok(true)
     }
 }

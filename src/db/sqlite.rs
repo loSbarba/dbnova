@@ -396,6 +396,7 @@ impl Session for SqliteSession {
         let bad = self.query_strings("SELECT \"table\", parent FROM pragma_foreign_key_check")?;
         match bad.first() {
             None => Ok(()),
+            Some(r) if bad.len() == 1 => Err(format!("Dopo la modifica 1 riga di «{}» punta a una riga mancante di «{}»: niente è stato cambiato.", r[0], r[1])),
             Some(r) => Err(format!("Dopo la modifica {} righe di «{}» puntano a righe mancanti di «{}»: niente è stato cambiato.", bad.len(), r[0], r[1])),
         }
     }

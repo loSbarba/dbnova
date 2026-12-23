@@ -80,7 +80,7 @@ fn write_object(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: Export
 
 pub fn export_one(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: ExportFormat, dest: &Path) -> DbResult<String> {
     let n = write_object(s, kind, path, fmt, dest)?;
-    Ok(format!("Esportate {n} righe in {}", dest.display()))
+    Ok(if n == 1 { format!("Esportata 1 riga in {}", dest.display()) } else { format!("Esportate {n} righe in {}", dest.display()) })
 }
 
 /// The tables (or collections) under a database / schema / connection node.
@@ -177,7 +177,7 @@ pub fn export_all(s: &mut dyn Session, kind: DriverKind, path: &[Seg], fmt: Expo
             Err(e) => errors.push(format!("{name}: {e}")),
         }
     }
-    let mut msg = format!("Esportati {} oggetti ({rows} righe) in {}", objects.len() - errors.len(), dir.display());
+    let mut msg = format!("Oggetti esportati: {} (righe: {rows}) in {}", objects.len() - errors.len(), dir.display());
     if !errors.is_empty() {
         msg.push_str(&format!("\nNon esportati: {}", errors.join("; ")));
     }
@@ -197,7 +197,7 @@ mod tests {
         let mut s = super::super::sqlite::SqliteSession::open(&cfg).unwrap();
         s.execute("CREATE TABLE a (id INTEGER PRIMARY KEY, v TEXT); INSERT INTO a VALUES (1,'x'),(2,'y'); CREATE TABLE b (n REAL); INSERT INTO b VALUES (1.5)", 10).unwrap();
         let msg = export_all(&mut s, DriverKind::Sqlite, &[], ExportFormat::Json, &dir).unwrap();
-        assert!(msg.contains("2 oggetti") && msg.contains("3 righe"), "{msg}");
+        assert!(msg.contains("esportati: 2 (righe: 3)"), "{msg}");
         let a: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("a.json")).unwrap()).unwrap();
         assert_eq!(a[1]["v"], "y");
         let one = dir.join("only.csv");

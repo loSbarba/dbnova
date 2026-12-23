@@ -153,7 +153,7 @@ pub fn import_sql<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &ImportDat
     let n = inserts.len();
     let ch = Changes { inserts, ..Default::default() };
     s.apply(path, &ch)?;
-    let mut msg = format!("Importate {n} righe in {}", meta.name);
+    let mut msg = if n == 1 { format!("Importata 1 riga in {}", meta.name) } else { format!("Importate {n} righe in {}", meta.name) };
     if !ignored.is_empty() {
         msg.push_str(&format!(" (colonne ignorate: {})", ignored.join(", ")));
     }
@@ -209,7 +209,7 @@ pub fn import_new_table<S: Session + ?Sized>(s: &mut S, path: &[Seg], data: &Imp
     let n = inserts.len();
     let ch = Changes { inserts, pre: vec![create], ..Default::default() };
     s.apply(path, &ch)?;
-    Ok(format!("Creata la tabella {name} con {} colonne e {n} righe", cols.len()))
+    Ok(format!("Creata la tabella {name} (colonne: {}, righe: {n})", cols.len()))
 }
 
 #[cfg(test)]
@@ -245,6 +245,9 @@ mod tests {
         let d = read_text("ID,Name,extra\n1,a,x\n2,b,y\n", ImportFormat::Csv, true).unwrap();
         let msg = import_sql(&mut s, &path, &d).unwrap();
         assert!(msg.contains("2 righe") && msg.contains("extra"), "{msg}");
+        let one = read_text("id,name\n9,z\n", ImportFormat::Csv, true).unwrap();
+        assert_eq!(import_sql(&mut s, &path, &one).unwrap(), "Importata 1 riga in t");
+        s.execute("DELETE FROM t WHERE id = 9", 10).unwrap();
         // a bad row (NULL name) stops the whole import: nothing more is written
         let d = read_text("id,name\n3,c\n4,\n", ImportFormat::Csv, true).unwrap();
         assert!(import_sql(&mut s, &path, &d).is_err());
@@ -254,7 +257,7 @@ mod tests {
         assert_eq!(guess_types(DriverKind::Postgres, &d), vec!["TEXT", "DOUBLE PRECISION", "TEXT", "TEXT"]);
         let np = [Seg::new(NodeKind::Folder, "tables"), Seg::new(NodeKind::Table, "nuova")];
         let msg = import_new_table(&mut s, &np, &d).unwrap();
-        assert!(msg.contains("4 colonne e 2 righe"), "{msg}");
+        assert!(msg.contains("(colonne: 4, righe: 2)"), "{msg}");
         let rs = s.open_object(&np, "", 10).unwrap();
         assert_eq!(rs.columns, vec!["code", "price", "name", "colonna_4"]);
         assert_eq!(rs.rows[0][0].as_deref(), Some("007"));

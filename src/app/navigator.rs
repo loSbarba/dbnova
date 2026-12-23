@@ -596,6 +596,7 @@ impl App {
         }
         if r.response.clicked() {
             self.select(ctx, id, vec![]);
+            self.tree_active = true;
         }
         if r.response.double_clicked() {
             self.toggle_expand(ctx, id, vec![], None);

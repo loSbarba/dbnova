@@ -189,10 +189,23 @@ enum CancelWhy {
     Timeout(u64),
 }
 
+/// The first line of a query stopped by its time limit.
+fn over_limit(secs: u64) -> String {
+    if secs == 1 { "Query interrotta dopo 1 secondo (limite di tempo).".into() } else { format!("Query interrotta dopo {secs} secondi (limite di tempo).") }
+}
+
 /// The theme choices: (setting, label).
 const THEMES: &[(&str, &str)] = &[("chiaro", tn!("Chiaro")), ("scuro", tn!("Scuro")), ("auto", tn!("Automatico (segui il sistema)"))];
-/// The sections of Preferenze, in the list on the left.
-const PREF_SECTIONS: [&str; 6] = [tn!("Generale"), tn!("Formattazione"), tn!("Schede"), tn!("Cronologia"), tn!("Protezioni"), tn!("Password")];
+/// The sections of Preferenze, in the list on the left: the name for `--demo prefs-…` and the
+/// one shown.
+const PREF_SECTIONS: [(&str, fn() -> &'static str); 6] = [
+    ("generale", || t!("Generale")),
+    ("formattazione", || t!("Formattazione")),
+    ("schede", || t!("Schede")),
+    ("cronologia", || t!("Cronologia")),
+    ("protezioni", || t!("Protezioni")),
+    ("password", || tc!("più di uno", "Password")),
+];
 
 /// An idle open connection is checked this often.
 const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(45);

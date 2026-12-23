@@ -20,7 +20,7 @@ fn results_area(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, max_rows: 
                         ui.label(RichText::new(m).color(p.ok));
                     }
                 } else {
-                    let mut s = format!("{} righe", rs.rows.len());
+                    let mut s = if rs.rows.len() == 1 { "1 riga".to_string() } else { format!("{} righe", rs.rows.len()) };
                     if rs.truncated {
                         s.push_str(&format!(" (limite {max_rows})"));
                     }
@@ -278,11 +278,15 @@ impl App {
                         // text when the panel is narrow, nothing when even that does not fit
                         // (a right-to-left layout would otherwise paint over the buttons)
                         let n = tab.edits.count();
-                        let full = theme::kbd(&format!("● {n} modifiche non salvate — Ctrl+S per salvare"));
+                        let (full, less) = match n {
+                            1 => ("● 1 modifica non salvata — Ctrl+S per salvare".to_string(), "● 1 non salvata".to_string()),
+                            _ => (format!("● {n} modifiche non salvate — Ctrl+S per salvare"), format!("● {n} non salvate")),
+                        };
+                        let full = theme::kbd(&full);
                         let font = egui::TextStyle::Body.resolve(ui.style());
                         let room = ui.available_width() - 12.0;
                         let fits = |s: &str| ui.ctx().fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), p.text).size().x) <= room;
-                        let shown = [full.clone(), format!("● {n} non salvate"), format!("● {n}")].into_iter().find(|s| fits(s));
+                        let shown = [full.clone(), less, format!("● {n}")].into_iter().find(|s| fits(s));
                         if let Some(text) = shown {
                             let short = text != full;
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

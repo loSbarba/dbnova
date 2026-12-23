@@ -46,7 +46,7 @@ impl App {
         let why = t.cancel.map(|c| c.0).unwrap_or(CancelWhy::User);
         self.disconnect(conn);
         let first = match why {
-            CancelWhy::Timeout(n) => format!("Query interrotta dopo {n} secondi (limite di tempo)."),
+            CancelWhy::Timeout(n) => over_limit(n),
             CancelWhy::User => "Query annullata.".to_string(),
         };
         let msg = format!(

@@ -145,7 +145,8 @@ impl App {
                     if ui.button(t!("Copia")).clicked() {
                         ui.ctx().copy_text(val.clone());
                     }
-                    ui.label(RichText::new(tf!("{n} caratteri", n = val.chars().count())).color(p.weak));
+                    let n = val.chars().count();
+                    ui.label(RichText::new(if n == 1 { t!("1 carattere").to_string() } else { tf!("{n} caratteri", n = n) }).color(p.weak));
                 });
                 egui::ScrollArea::both().show(ui, |ui| {
                     let mut v = val.clone();
@@ -256,7 +257,7 @@ impl App {
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(150.0);
-                            for (i, name) in PREF_SECTIONS.iter().enumerate() {
+                            for (i, (_, name)) in PREF_SECTIONS.iter().enumerate() {
                                 let sel = self.prefs_section == i;
                                 let (rect, resp) = ui.allocate_exact_size(vec2(150.0, 28.0), Sense::click());
                                 if sel {
@@ -267,7 +268,7 @@ impl App {
                                 ui.painter().text(
                                     rect.left_center() + vec2(10.0, 0.0),
                                     egui::Align2::LEFT_CENTER,
-                                    crate::i18n::tr(name),
+                                    name(),
                                     if sel { semibold(13.5) } else { FontId::proportional(13.5) },
                                     if sel { p.accent } else { p.text },
                                 );
@@ -390,10 +391,12 @@ impl App {
                                         self.store.save();
                                     }
                                     ui.horizontal(|ui| {
+                                        let days = if self.store.history_days == 1 { t!(" giorno") } else { t!(" giorni") };
+                                        let queries = if self.store.history_max == 1 { tc!("una", " query") } else { t!(" query") };
                                         ui.label(t!("Conserva al massimo"));
-                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(t!(" giorni"))).changed();
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_days).range(0..=3650).suffix(days)).changed();
                                         ui.label(t!("e"));
-                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(t!(" query"))).changed();
+                                        keep_changed |= ui.add(egui::DragValue::new(&mut self.store.history_max).range(0..=1_000_000).suffix(queries)).changed();
                                         if ui.small_button(t!("Predefinito")).on_hover_text(t!("90 giorni e 20.000 query")).clicked() {
                                             self.store.history_days = model::HISTORY_DAYS;
                                             self.store.history_max = model::HISTORY_MAX_ENTRIES;

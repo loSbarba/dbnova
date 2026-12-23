@@ -10,6 +10,15 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+### Correzioni
+- Quando c'è una cosa sola i testi sono al singolare: "1 riga", "1 modifica in sospeso", "Fatto: 1
+  istruzione eseguita", "Importa 1 riga", "1 connessione" e così via. I riepiloghi con più numeri
+  sono scritti come elenco ("Righe modificate: 1, aggiunte: 0, eliminate: 0").
+- Nuova connessione: anche i gruppi dei database nella colonna a sinistra sono in italiano (Tutti,
+  Popolari, Analitici, File, Incorporati, Serie temporali, Ricerca full-text).
+- Il tasto Canc con una connessione selezionata nell'albero chiede "Eliminare la connessione?",
+  come indicato nel menu Modifica: prima non faceva niente.
+
 ## [0.8.5] - 2026-12-09
 
 ### Miglioramenti

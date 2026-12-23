@@ -89,9 +89,11 @@ pub(super) fn diagram_view(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool)
 
     ui.horizontal(|ui| {
         ui.add_space(12.0);
-        ui.label(
-            RichText::new(format!("{} collegata a {} tabelle · le linee sono le chiavi esterne", m.name, left.len() + right.len())).color(p.weak).small(),
-        );
+        let linked = match left.len() + right.len() {
+            1 => format!("{} collegata a 1 tabella · le linee sono le chiavi esterne", m.name),
+            n => format!("{} collegata a {n} tabelle · le linee sono le chiavi esterne", m.name),
+        };
+        ui.label(RichText::new(linked).color(p.weak).small());
     });
     // the whole diagram in the panel when it opens: first shorter links (90 down to 40), then
     // everything smaller, down to DIAGRAM_MIN_SCALE (below it the area scrolls, texts stay legible)

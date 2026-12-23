@@ -164,16 +164,18 @@ impl App {
         // delete a folder: what it holds goes back to the main level
         if let Some(id) = self.folder_delete {
             let name = self.store.folder(id).map(|f| f.name.clone()).unwrap_or_default();
-            let inside = self.store.connections.iter().filter(|c| c.folder == Some(id)).count() + self.store.folders.iter().filter(|f| f.parent == Some(id)).count();
+            let conns = self.store.connections.iter().filter(|c| c.folder == Some(id)).count();
+            let folders = self.store.folders.iter().filter(|f| f.parent == Some(id)).count();
             let (mut del, mut close) = (false, false);
             egui::Modal::new(egui::Id::new("folder-delete")).show(ctx, |ui| {
                 ui.set_width(400.0);
                 ui.label(RichText::new(tf!("Eliminare la cartella «{nome}»?", nome = name)).font(semibold(16.0)));
                 ui.add_space(4.0);
-                let what = if inside == 0 {
-                    t!("La cartella è vuota.").to_string()
-                } else {
-                    tf!("Le connessioni e le cartelle che contiene ({n}) tornano al livello principale: nessuna connessione viene eliminata.", n = inside)
+                let what = match (conns, folders) {
+                    (0, 0) => t!("La cartella è vuota.").to_string(),
+                    (1, 0) => t!("La connessione che contiene torna al livello principale: non viene eliminata.").to_string(),
+                    (0, 1) => t!("La cartella che contiene torna al livello principale: nessuna connessione viene eliminata.").to_string(),
+                    _ => tf!("Le connessioni e le cartelle che contiene ({n}) tornano al livello principale: nessuna connessione viene eliminata.", n = conns + folders),
                 };
                 ui.add(egui::Label::new(RichText::new(what).color(p.weak)).wrap());
                 ui.add_space(8.0);

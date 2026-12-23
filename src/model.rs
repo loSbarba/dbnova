@@ -65,6 +65,8 @@ impl DriverInfo {
     }
 }
 
+/// The groups of the drivers in a new connection. These names are compared (`DriverInfo.categories`,
+/// "All" is every driver): what is shown is `category_label`.
 pub const CATEGORIES: &[&str] = &[
     "All",
     "Popular",
@@ -77,6 +79,21 @@ pub const CATEGORIES: &[&str] = &[
     "Hadoop / BigData",
     "Full-text search",
 ];
+
+/// A category's name on screen.
+pub fn category_label(category: &'static str) -> &'static str {
+    match category {
+        "All" => t!("Tutti"),
+        "Popular" => t!("Popolari"),
+        "Analytical" => t!("Analitici"),
+        "Files" => tc!("più di uno", "File"),
+        "Embedded" => t!("Incorporati"),
+        "Timeseries" => t!("Serie temporali"),
+        "Full-text search" => t!("Ricerca full-text"),
+        // SQL, NoSQL, Hadoop / BigData
+        name => name,
+    }
+}
 
 // Default ports, users and URL templates of each driver (see MECHANICS.md).
 static DRIVERS: &[DriverInfo] = &[
@@ -1449,6 +1466,18 @@ impl Store {
 #[cfg(test)]
 mod language_tests {
     use super::*;
+
+    #[test]
+    fn categories_have_their_names_and_still_filter() {
+        use crate::i18n::{Lang, with_lang};
+        let shown = |l: Lang| with_lang(l, || CATEGORIES.iter().map(|c| category_label(c)).collect::<Vec<_>>());
+        assert_eq!(shown(Lang::It), ["Tutti", "Popolari", "SQL", "NoSQL", "Analitici", "File", "Incorporati", "Serie temporali", "Hadoop / BigData", "Ricerca full-text"]);
+        assert_eq!(shown(Lang::En), ["All", "Popular", "SQL", "NoSQL", "Analytical", "Files", "Embedded", "Time series", "Hadoop / BigData", "Full-text search"]);
+        // the filter compares the names in the code: every group of a driver is in the list, and
+        // every group has drivers
+        assert!(drivers().iter().flat_map(|d| d.categories).all(|c| CATEGORIES.contains(c)));
+        assert!(CATEGORIES.iter().filter(|c| **c != "All").all(|c| drivers().iter().any(|d| d.categories.contains(c))));
+    }
 
     /// Settings from before 0.9.0 stay in Italian; new installations follow the system.
     #[test]

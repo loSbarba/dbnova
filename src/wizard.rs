@@ -3,7 +3,7 @@
 
 use crate::i18n::tr;
 use crate::icons::{self, Icon};
-use crate::model::{CATEGORIES, ConnectionConfig, DriverKind, SshAuth, drivers};
+use crate::model::{CATEGORIES, category_label, ConnectionConfig, DriverKind, SshAuth, drivers};
 use crate::theme::{Palette, semibold};
 use egui::{Align, Color32, CornerRadius, Layout, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
 
@@ -335,7 +335,7 @@ fn step1(ui: &mut Ui, w: &mut Wizard, p: &Palette, h: f32) {
                 ui.painter().text(
                     rect.left_center() + vec2(32.0, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    *c,
+                    category_label(c),
                     if sel { semibold(13.5) } else { egui::FontId::proportional(13.5) },
                     if sel { p.accent } else { p.text },
                 );

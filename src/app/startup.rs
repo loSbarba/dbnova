@@ -513,7 +513,7 @@ impl App {
                 }
                 self.prefs_open = true;
                 let want = v.trim_start_matches("prefs").trim_start_matches('-');
-                self.prefs_section = PREF_SECTIONS.iter().position(|s| s.to_lowercase().starts_with(want)).unwrap_or(0);
+                self.prefs_section = PREF_SECTIONS.iter().position(|s| s.0.starts_with(want)).unwrap_or(0);
             }
             // test aid: a connection whose server was stopped while a query ran (the reply the
             // connection's thread sends when it can't reconnect)

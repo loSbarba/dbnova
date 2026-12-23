@@ -754,12 +754,15 @@ impl App {
         self.open_preview(conn, kind, Change::Empty(what, seg.name), plan, path.clone(), vec![parent], Some(path));
     }
 
-    /// The Delete key on the navigator: drop the selected object (after the preview).
+    /// The Delete key on the navigator: asks to delete the selected connection, or drops the
+    /// selected object (after the preview).
     pub(super) fn delete_selected(&mut self) {
         let Some((conn, path)) = self.selected.clone() else { return };
         let Some(kind) = self.conn(conn).map(|c| c.kind) else { return };
-        if path.last().is_some_and(|s| matches!(s.kind, NodeKind::Table | NodeKind::View | NodeKind::Schema | NodeKind::Database | NodeKind::Collection | NodeKind::Index)) {
-            self.ask_delete(conn, kind, path);
+        match canc_on(&path) {
+            CancOn::Connection => self.confirm_delete = Some(conn),
+            CancOn::Object => self.ask_delete(conn, kind, path),
+            CancOn::Nothing => {}
         }
     }
 
@@ -828,9 +831,9 @@ impl App {
                     Ok(n) => {
                         let Some(pv) = self.ddl_preview.take() else { return };
                         let done = match (pv.kind.is_mongo(), n) {
-                            (true, 1) => tcf!("uno", "Fatto: {n} comandi eseguiti", n = n),
+                            (true, 1) => t!("Fatto: 1 comando eseguito").to_string(),
                             (true, _) => tf!("Fatto: {n} comandi eseguiti", n = n),
-                            (false, 1) => tcf!("uno", "Fatto: {n} istruzioni eseguite", n = n),
+                            (false, 1) => t!("Fatto: 1 istruzione eseguita").to_string(),
                             (false, _) => tf!("Fatto: {n} istruzioni eseguite", n = n),
                         };
                         self.toast(ctx, done, true);
@@ -1043,6 +1046,8 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(msg).color(p.text)).wrap());
                     let done = if f.rolled_back || f.applied == 0 {
                         t!("Nessuna modifica è stata applicata.").to_string()
+                    } else if f.applied == 1 {
+                        t!("Applicata (e rimasta): la prima istruzione. Non applicate: questa e le successive.").to_string()
                     } else {
                         tf!("Applicate (e rimaste): le prime {n} istruzioni. Non applicate: questa e le successive.", n = f.applied)
                     };
@@ -1152,7 +1157,7 @@ impl App {
                             ui.label(RichText::new(db::split_details(e).0).color(p.err));
                         }
                         Some(Ok((t, _))) => {
-                            ui.label(RichText::new(tf!("{colonne} colonne, {indici} indici", colonne = t.columns.len(), indici = t.indexes.len())).small().color(p.weak));
+                            ui.label(RichText::new(tf!("Colonne: {colonne}, indici: {indici}", colonne = t.columns.len(), indici = t.indexes.len())).small().color(p.weak));
                         }
                     }
                 }
@@ -1712,7 +1717,7 @@ fn editor_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, names: &db::Names, off: 
         }
         if dirty {
             let pending = match ed.changes() {
-                1 => tcf!("uno", "● {n} modifiche in sospeso", n = 1),
+                1 => t!("● 1 modifica in sospeso").to_string(),
                 n => tf!("● {n} modifiche in sospeso", n = n),
             };
             ui.label(RichText::new(pending).color(p.folder));
@@ -2096,6 +2101,25 @@ fn columns_ui(ui: &mut Ui, p: &Palette, ed: &mut Editor, d: &Dialect, editable: 
     }
 }
 
+/// What Canc on the navigator asks to delete.
+#[derive(Debug, PartialEq)]
+enum CancOn {
+    /// the row of a connection: "Eliminare la connessione?", as in its menu
+    Connection,
+    /// a table, a database… (`App::ask_delete`)
+    Object,
+    /// folders, columns and the rest can't be deleted from here
+    Nothing,
+}
+
+fn canc_on(path: &[Seg]) -> CancOn {
+    match path.last().map(|s| s.kind) {
+        None => CancOn::Connection,
+        Some(NodeKind::Table | NodeKind::View | NodeKind::Schema | NodeKind::Database | NodeKind::Collection | NodeKind::Index) => CancOn::Object,
+        Some(_) => CancOn::Nothing,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2213,6 +2237,14 @@ mod tests {
         assert_eq!(view_edit_sql(&d, &[], "v x", "CREATE VIEW \"v x\" AS SELECT 1"), "DROP VIEW \"v x\";\nCREATE VIEW \"v x\" AS SELECT 1;\n");
         let d = Dialect::new(DriverKind::Postgres);
         assert_eq!(view_edit_sql(&d, &[Seg::new(NodeKind::Schema, "s")], "v", " SELECT 1;"), "CREATE OR REPLACE VIEW \"s\".\"v\" AS\nSELECT 1;\n");
+    }
+
+    #[test]
+    fn canc_on_a_connection_asks_to_delete_it() {
+        let on = |k: NodeKind| canc_on(&[Seg::new(NodeKind::Folder, "tables"), Seg::new(k, "x")]);
+        assert_eq!(canc_on(&[]), CancOn::Connection);
+        assert_eq!([on(NodeKind::Table), on(NodeKind::Collection), on(NodeKind::Index)], [CancOn::Object, CancOn::Object, CancOn::Object]);
+        assert_eq!([on(NodeKind::Column), on(NodeKind::Folder), on(NodeKind::Info)], [CancOn::Nothing, CancOn::Nothing, CancOn::Nothing]);
     }
 
     #[test]

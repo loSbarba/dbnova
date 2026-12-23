@@ -5,7 +5,7 @@
 //! - `t!("Salva")`: a fixed text (`&'static str`).
 //! - `tf!("Eliminare {nome}?", nome = c.name)`: a text with values, only by name.
 //! - `tc!("contesto", "Annulla")`: the same Italian with more than one translation; in en.json
-//!   the key is `contesto|Annulla`. `tcf!("uno", "{n} righe", n = n)`: the same with values.
+//!   the key is `contesto|Annulla`. `tcf!("contesto", "{n} righe", n = n)`: the same with values.
 //! - `tn!("Chiaro")`: marks a text without translating it, for `const` tables; where it's shown
 //!   it goes through `tr`.
 //!
@@ -57,7 +57,7 @@ macro_rules! tc {
     };
 }
 
-/// The two together: `tcf!("uno", "{n} righe", n = 1)`.
+/// The two together: `tcf!("contesto", "{n} righe", n = n)`.
 macro_rules! tcf {
     ($context:literal, $text:literal $(, $name:ident = $value:expr)+ $(,)?) => {
         match ($(&$value,)+) {

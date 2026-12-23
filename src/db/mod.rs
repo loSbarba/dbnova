@@ -144,7 +144,7 @@ pub struct Changes {
 impl Changes {
     pub fn summary(&self) -> String {
         format!(
-            "Salvato: {} righe modificate, {} aggiunte, {} eliminate",
+            "Salvato. Righe modificate: {}, aggiunte: {}, eliminate: {}",
             self.updates.len(),
             self.inserts.len(),
             self.deletes.len()

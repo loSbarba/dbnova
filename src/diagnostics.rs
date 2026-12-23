@@ -96,7 +96,10 @@ pub fn build(store: &Store, gfx: Option<&Gfx>, screen: &Screen, log: &str) -> St
 
     let lines: Vec<&str> = log.lines().collect();
     let from = lines.len().saturating_sub(LOG_LINES);
-    t.push_str(&format!("\nUltime {} righe di dbnova.log\n", lines.len() - from));
+    t.push_str(&match lines.len() - from {
+        1 => "\nUltima riga di dbnova.log\n".to_string(),
+        n => format!("\nUltime {n} righe di dbnova.log\n"),
+    });
     if lines.is_empty() {
         t.push_str("  (log vuoto o non leggibile)\n");
     }

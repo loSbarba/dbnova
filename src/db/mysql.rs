@@ -480,7 +480,11 @@ impl Session for MySession {
                     .strings(&sql)?
                     .into_iter()
                     .map(|r| {
-                        let detail = if kind == NodeKind::Table && !r[1].is_empty() { format!("~{} righe", r[1]) } else { r[1].clone() };
+                        let detail = match r[1].as_str() {
+                            "1" if kind == NodeKind::Table => "~1 riga".to_string(),
+                            n if kind == NodeKind::Table && !n.is_empty() => format!("~{n} righe"),
+                            other => other.to_string(),
+                        };
                         NodeInfo::node(kind, r[0].clone(), detail, leaf)
                     })
                     .collect())

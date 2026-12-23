@@ -19,10 +19,11 @@ impl App {
                         ui.label(RichText::new(t!("Se DBeaver tiene il workspace altrove, scegli a mano il file data-sources.json (nella cartella .dbeaver del progetto).")).color(p.weak));
                     } else {
                         let files = dlg.files.len();
-                        ui.label(
-                            RichText::new(tf!("{n} connessioni in {file} file di DBeaver. Scegli quali importare.", n = total, file = files))
-                                .color(p.weak),
-                        );
+                        let found = match total {
+                            1 => tf!("1 connessione in {file} file di DBeaver. Scegli se importarla.", file = files),
+                            _ => tf!("{n} connessioni in {file} file di DBeaver. Scegli quali importare.", n = total, file = files),
+                        };
+                        ui.label(RichText::new(found).color(p.weak));
                         ui.add(
                             egui::Label::new(
                                 RichText::new(t!("Le password non vengono importate (DBeaver le tiene cifrate e non vengono lette): ti saranno chieste al primo collegamento, insieme al nome utente se manca, e potrai salvarle cifrate."))
@@ -51,7 +52,7 @@ impl App {
                         }
                         let n = dlg.files.iter().flat_map(|f| f.1.found.iter()).filter(|x| x.selected && x.conn.is_some() && (x.duplicate_of.is_none() || x.import_anyway)).count();
                         if total > 0 {
-                            ui.label(RichText::new(tf!("{n} selezionate", n = n)).color(p.weak));
+                            ui.label(RichText::new(if n == 1 { t!("1 selezionata").to_string() } else { tf!("{n} selezionate", n = n) }).color(p.weak));
                         }
                     });
                     if let Some(v) = sel_all {
@@ -237,7 +238,7 @@ impl App {
                             ui.label(RichText::new(format!("⚠ {e}")).color(p.err));
                         }
                         Ok(d) => {
-                            ui.label(RichText::new(tf!("{righe} righe · {n} colonne: {colonne}", righe = d.rows.len(), n = d.columns.len(), colonne = d.columns.join(", "))).color(p.text));
+                            ui.label(RichText::new(tf!("Righe: {righe} · Colonne ({n}): {colonne}", righe = d.rows.len(), n = d.columns.len(), colonne = d.columns.join(", "))).color(p.text));
                             ui.add_space(4.0);
                             // the first rows, as they will be written
                             egui::Frame::new().fill(p.surface2).corner_radius(CornerRadius::same(6)).inner_margin(6).show(ui, |ui| {
@@ -283,7 +284,7 @@ impl App {
                     let ok = im.data.as_ref().map(|d| !d.rows.is_empty()).unwrap_or(false) && im.new_coll.as_ref().map(|n| !n.trim().is_empty()).unwrap_or(true);
                     let n = im.data.as_ref().map(|d| d.rows.len()).unwrap_or(0);
                     let label = match n {
-                        1 => tcf!("uno", "Importa {n} righe", n = n),
+                        1 => t!("Importa 1 riga").to_string(),
                         _ => tf!("Importa {n} righe", n = n),
                     };
                     let b = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(p.accent).min_size(vec2(120.0, 28.0));
@@ -313,7 +314,7 @@ impl App {
                         };
                         let create = im.new_coll.is_some();
                         let started = match data.rows.len() {
-                            1 => tcf!("uno", "Importazione di {n} righe in corso…", n = 1),
+                            1 => t!("Importazione di 1 riga in corso…").to_string(),
                             n => tf!("Importazione di {n} righe in corso…", n = n),
                         };
                         self.toast(ctx, started, true);
@@ -404,7 +405,11 @@ impl App {
                     });
                     ui.add_space(8.0);
                     if !custom.is_empty() {
-                        ui.checkbox(with_snips, tf!("Includi gli snippet ({n} creati o modificati)", n = custom.len()))
+                        let label = match custom.len() {
+                            1 => t!("Includi gli snippet (1 creato o modificato)").to_string(),
+                            n => tf!("Includi gli snippet ({n} creati o modificati)", n = n),
+                        };
+                        ui.checkbox(with_snips, label)
                             .on_hover_text(t!("Gli snippet predefiniti non servono: ci sono già in ogni Dbnova"));
                     }
                     ui.checkbox(include, t!("Includi le password"));
@@ -524,10 +529,11 @@ impl App {
                 ui.set_width(640.0);
                 modal_body(ui, 50.0, |ui| {
                     ui.label(RichText::new(t!("Importa connessioni")).font(semibold(16.0)));
-                    let what = if bundle.with_passwords {
-                        tf!("{nome} · {n} connessioni. Il file contiene le password: verranno salvate cifrate.", nome = name, n = rows.len())
-                    } else {
-                        tf!("{nome} · {n} connessioni. Il file non contiene password: verranno chieste al primo collegamento.", nome = name, n = rows.len())
+                    let what = match (bundle.with_passwords, rows.len()) {
+                        (true, 1) => tf!("{nome} · 1 connessione. Il file contiene le password: verranno salvate cifrate.", nome = name),
+                        (true, n) => tf!("{nome} · {n} connessioni. Il file contiene le password: verranno salvate cifrate.", nome = name, n = n),
+                        (false, 1) => tf!("{nome} · 1 connessione. Il file non contiene password: verranno chieste al primo collegamento.", nome = name),
+                        (false, n) => tf!("{nome} · {n} connessioni. Il file non contiene password: verranno chieste al primo collegamento.", nome = name, n = n),
                     };
                     ui.label(RichText::new(what).color(p.weak));
                     if !bundle.snippets.is_empty() {
@@ -604,13 +610,13 @@ impl App {
                     }
                     self.store.save();
                     crate::applog::write(&format!("Importate connessioni: {} nuove, {} sostituite, {} saltate", s.added, s.replaced, s.skipped));
-                    let mut msg = tf!("Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate)", n = s.added + s.replaced, sostituite = s.replaced, saltate = s.skipped);
+                    let mut msg = tf!("Connessioni importate: {n} (sostituite: {sostituite}, saltate: {saltate})", n = s.added + s.replaced, sostituite = s.replaced, saltate = s.skipped);
                     if self.conn_import_snippets && !bundle.snippets.is_empty() {
                         let (added, same) = self.snippets.merge(&bundle.snippets);
                         self.snippets.save();
                         crate::applog::write(&format!("Importati snippet: {added} nuovi, {same} saltati"));
                         msg = tf!(
-                            "Importate {n} connessioni ({sostituite} sostituite, {saltate} saltate) e {snippet} snippet ({presenti} già presenti)",
+                            "Connessioni importate: {n} (sostituite: {sostituite}, saltate: {saltate}). Snippet importati: {snippet} (già presenti: {presenti})",
                             n = s.added + s.replaced,
                             sostituite = s.replaced,
                             saltate = s.skipped,

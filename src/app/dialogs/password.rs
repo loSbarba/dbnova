@@ -198,16 +198,25 @@ impl App {
             ui.set_width(460.0);
             ui.label(RichText::new(if list.len() == 1 { t!("Password non salvata") } else { t!("Password non salvate") }).font(semibold(16.0)));
             ui.add_space(4.0);
-            ui.label(tf!(
-                "Non è stato possibile salvarle in {dove}. Restano solo finché Dbnova è aperto: al prossimo avvio andranno scritte di nuovo. Per sicurezza non vengono mai salvate in chiaro nel file delle impostazioni.",
-                dove = tr(crate::secrets::backend_label())
-            ));
+            let place = tr(crate::secrets::backend_label());
+            ui.label(if list.len() == 1 {
+                tf!(
+                    "Non è stato possibile salvarla in {dove}. Resta solo finché Dbnova è aperto: al prossimo avvio andrà scritta di nuovo. Per sicurezza le password non vengono mai salvate in chiaro nel file delle impostazioni.",
+                    dove = place
+                )
+            } else {
+                tf!(
+                    "Non è stato possibile salvarle in {dove}. Restano solo finché Dbnova è aperto: al prossimo avvio andranno scritte di nuovo. Per sicurezza non vengono mai salvate in chiaro nel file delle impostazioni.",
+                    dove = place
+                )
+            });
             ui.add_space(6.0);
             for f in list.iter().take(8) {
                 ui.label(RichText::new(f).small().color(p.weak));
             }
             if list.len() > 8 {
-                ui.label(RichText::new(tf!("e altre {n}", n = list.len() - 8)).small().color(p.weak));
+                let more = if list.len() == 9 { t!("e un'altra").to_string() } else { tf!("e altre {n}", n = list.len() - 8) };
+                ui.label(RichText::new(more).small().color(p.weak));
             }
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

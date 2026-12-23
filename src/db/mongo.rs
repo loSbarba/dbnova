@@ -835,7 +835,7 @@ impl MongoSession {
             }
             "insertMany" | "insert" => {
                 let (n, _) = self.insert(db, name, to_docs(args)?)?;
-                Ok(ResultSet::message(&title, format!("Inseriti {n} documenti")))
+                Ok(ResultSet::message(&title, if n == 1 { "Inserito 1 documento".to_string() } else { format!("Inseriti {n} documenti") }))
             }
             "updateOne" | "updateMany" | "update" => {
                 let q = to_doc(args.first())?;
@@ -845,19 +845,19 @@ impl MongoSession {
                 };
                 let multi = method == "updateMany" || (method == "update" && args.get(2).and_then(|o| o.get("multi")).and_then(|m| m.as_bool()).unwrap_or(false));
                 let (n, m) = self.update(db, name, q, u, multi)?;
-                Ok(ResultSet::message(&title, format!("Trovati {n}, modificati {m}")))
+                Ok(ResultSet::message(&title, format!("Documenti trovati: {n}, modificati: {m}")))
             }
             "replaceOne" => {
                 let (n, m) = self.update(db, name, to_doc(args.first())?, Bson::Document(to_doc(args.get(1))?), false)?;
-                Ok(ResultSet::message(&title, format!("Trovati {n}, modificati {m}")))
+                Ok(ResultSet::message(&title, format!("Documenti trovati: {n}, modificati: {m}")))
             }
             "deleteOne" => {
                 let n = self.delete(db, name, to_doc(args.first())?, true)?;
-                Ok(ResultSet::message(&title, format!("Eliminati {n} documenti")))
+                Ok(ResultSet::message(&title, if n == 1 { "Eliminato 1 documento".to_string() } else { format!("Eliminati {n} documenti") }))
             }
             "deleteMany" | "remove" => {
                 let n = self.delete(db, name, to_doc(args.first())?, false)?;
-                Ok(ResultSet::message(&title, format!("Eliminati {n} documenti")))
+                Ok(ResultSet::message(&title, if n == 1 { "Eliminato 1 documento".to_string() } else { format!("Eliminati {n} documenti") }))
             }
             "drop" => {
                 self.cmd(db, doc! {"drop": name})?;
@@ -1169,7 +1169,7 @@ impl Session for MongoSession {
             }
             done += chunk.len();
         }
-        Ok(format!("Importati {total} documenti in {}.{}", d.name, c.name))
+        Ok(if total == 1 { format!("Importato 1 documento in {}.{}", d.name, c.name) } else { format!("Importati {total} documenti in {}.{}", d.name, c.name) })
     }
 
     fn stats(&mut self) -> DbResult<Stats> {

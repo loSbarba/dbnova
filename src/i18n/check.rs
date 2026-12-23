@@ -286,7 +286,9 @@ fn every_text_has_its_english() {
             if ["tf", "tf_in", "tcf"].iter().any(|m| is_word(&t, from, m)) && value_names(&t, from + 2, to) != names(&key) {
                 wrong.push(format!("{file}:{line}: i valori non corrispondono ai segnaposto: {key:?}"));
             }
-            let text = key.split_once('|').filter(|_| !en.contains_key(&key)).map_or(key.as_str(), |x| x.1);
+            // without the context of `tc!`
+            let with_context = is_word(&t, from, "tc") || is_word(&t, from, "tcf");
+            let text = key.split_once('|').filter(|_| with_context).map_or(key.as_str(), |x| x.1);
             let Some(e) = en.get(&key) else {
                 wrong.push(format!("{file}:{line}: manca in en.json: {key:?}"));
                 continue;

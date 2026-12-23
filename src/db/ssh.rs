@@ -532,6 +532,8 @@ async fn agent_login(h: &mut client::Handle<Checker>, user: &str) -> Result<(), 
             "nessuna chiave disponibile: avvia ssh-agent (SSH_AUTH_SOCK) e aggiungi la chiave con ssh-add."
         }
         .to_string()
+    } else if tried == 1 {
+        format!("l'unica chiave dell'agente non è accettata per l'utente {user}.")
     } else {
         format!("nessuna delle {tried} chiavi dell'agente è accettata per l'utente {user}.")
     };

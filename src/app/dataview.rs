@@ -145,7 +145,10 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
             });
             ui.horizontal_wrapped(|ui| {
                 if let Some(rs) = tab.results.first() {
-                    let mut s = format!("{} righe caricate in {} ms", rs.rows.len(), tab.last_ms);
+                    let mut s = match rs.rows.len() {
+                        1 => format!("1 riga caricata in {} ms", tab.last_ms),
+                        n => format!("{n} righe caricate in {} ms", tab.last_ms),
+                    };
                     if !tab.fetched_at.is_empty() {
                         s.push_str(&format!(" · il {}", tab.fetched_at));
                     }
@@ -157,7 +160,11 @@ fn data_view_inner(ui: &mut Ui, p: &Palette, tab: &mut Tab, mongo: bool, read_on
                 if !why_not.is_empty() {
                     ui.label(RichText::new(format!("· {why_not}")).small().color(p.folder));
                 } else if !tab.edits.is_empty() {
-                    ui.label(RichText::new(theme::kbd(&format!("· {} righe con modifiche da salvare (Ctrl+S)", tab.edits.count()))).small().color(p.folder));
+                    let changed = match tab.edits.count() {
+                        1 => "· 1 riga con modifiche da salvare (Ctrl+S)".to_string(),
+                        n => format!("· {n} righe con modifiche da salvare (Ctrl+S)"),
+                    };
+                    ui.label(RichText::new(theme::kbd(&changed)).small().color(p.folder));
                 } else if has_rows {
                     ui.label(RichText::new(theme::kbd("· doppio clic per modificare · Maiusc/Ctrl+clic per più righe · Canc elimina · Ctrl+Z annulla")).small().color(p.weak));
                 }
@@ -392,7 +399,8 @@ pub(super) fn properties_view(ui: &mut Ui, p: &Palette, tab: &mut Tab) {
             ui.label(RichText::new("Tipo:").color(p.weak));
             ui.label(RichText::new(&m.kind).font(semibold(13.0)));
             ui.add_space(20.0);
-            ui.label(RichText::new(format!("{} colonne", m.columns.len())).color(p.weak));
+            let columns = if m.columns.len() == 1 { "1 colonna".to_string() } else { format!("{} colonne", m.columns.len()) };
+            ui.label(RichText::new(columns).color(p.weak));
         });
     });
     ui.add(egui::Separator::default().spacing(0.0));
