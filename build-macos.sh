@@ -56,7 +56,8 @@ done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/Dbnova.icns"
 
 # CFBundleLocalizations: the languages of the app (src/i18n.rs), so the Mac's own windows (open,
-# save, permissions) follow the user's language instead of always being in Italian
+# save, permissions) follow the user's language. CFBundleDevelopmentRegion is the one for every
+# other language: English, as in the app
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -70,7 +71,7 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
-    <key>CFBundleDevelopmentRegion</key><string>it</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
     <key>LSMinimumSystemVersion</key><string>10.13</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
