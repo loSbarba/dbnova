@@ -151,7 +151,10 @@ $section
 ## Installazione
 
 - **Windows**: scarica \`$(exe_name "$v")\` e avvialo; si installa per l'utente corrente, senza diritti di amministratore. L'installer non è firmato: se compare "Windows ha protetto il PC", scegli **Ulteriori informazioni** → **Esegui comunque**.
-- **macOS** (Intel e Apple Silicon): apri \`$(dmg_name "$v")\` e trascina Dbnova in Applicazioni. L'app non è firmata da Apple: la prima volta aprila con tasto destro > **Apri**, oppure dal Terminale con \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
+- **macOS** (Intel e Apple Silicon): apri \`$(dmg_name "$v")\` e trascina Dbnova in Applicazioni. L'app non è firmata da Apple: la prima volta va autorizzata.
+  - macOS 15 e successivi: apri Dbnova una volta e chiudi l'avviso; poi in Impostazioni di Sistema > Privacy e sicurezza, in fondo, scegli **Apri comunque**. Il pulsante compare solo dopo aver provato ad aprire l'app e resta per circa un'ora;
+  - macOS 14 e precedenti: tasto destro su Dbnova > **Apri**;
+  - in alternativa, con qualsiasi versione, dal Terminale: \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
 - **Linux** (x86_64, glibc 2.31 o successiva):
   - Debian, Ubuntu, Mint: \`sudo apt install ./$(deb_name "$v")\`;
   - altre distribuzioni: scompatta \`$(tgz_name "$v")\` ed esegui \`./install.sh\`.
@@ -161,7 +164,10 @@ Chi ha già Dbnova riceve l'aggiornamento dall'app: su Windows si installa da so
 ## Installation
 
 - **Windows**: download \`$(exe_name "$v")\` and run it; it installs for the current user, without administrator rights. The installer is not signed: if "Windows protected your PC" appears, choose **More info** → **Run anyway**.
-- **macOS** (Intel and Apple Silicon): open \`$(dmg_name "$v")\` and drag Dbnova to Applications. The app is not signed by Apple: the first time, open it with right-click > **Open**, or from the Terminal with \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
+- **macOS** (Intel and Apple Silicon): open \`$(dmg_name "$v")\` and drag Dbnova to Applications. The app is not signed by Apple: the first time you have to allow it.
+  - macOS 15 and later: open Dbnova once and close the warning; then go to System Settings > Privacy & Security, scroll to the bottom and choose **Open Anyway**. The button appears only after you have tried to open the app, and stays for about an hour;
+  - macOS 14 and earlier: right-click Dbnova > **Open**;
+  - alternatively, on any version, from the Terminal: \`xattr -dr com.apple.quarantine /Applications/Dbnova.app\`.
 - **Linux** (x86_64, glibc 2.31 or later):
   - Debian, Ubuntu, Mint: \`sudo apt install ./$(deb_name "$v")\`;
   - other distributions: unpack \`$(tgz_name "$v")\` and run \`./install.sh\`.

@@ -41,7 +41,14 @@ Va compilato su un Mac (o su un runner macOS): servono gli strumenti Xcode
 `build-macos.sh` ne ricava `Dbnova.icns` con `sips` e `iconutil` (strumenti di macOS).
 Linux usa direttamente il PNG.
 
-Il `.dmg` non è firmato da Apple: la prima volta si apre con tasto destro > **Apri**.
+Il programma nel `.dmg` non è firmato da Apple: la prima volta va autorizzato.
+
+- macOS 15 e successivi: si apre Dbnova una volta e si chiude l'avviso; poi in Impostazioni di
+  Sistema > Privacy e sicurezza, in fondo, **Apri comunque**. Il pulsante compare solo dopo aver
+  provato ad aprire l'app e resta per circa un'ora.
+- macOS 14 e precedenti: tasto destro > **Apri**.
+- In alternativa, con qualsiasi versione: `xattr -dr com.apple.quarantine /Applications/Dbnova.app`.
+
 Con un certificato sviluppatore: `SIGN_ID="Developer ID Application: …" bash build-macos.sh`.
 
 ## Aggiornamenti

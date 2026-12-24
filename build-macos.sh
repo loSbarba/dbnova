@@ -3,8 +3,12 @@
 #   Dbnova-<version>-macos.dmg   (open it and drag Dbnova into Applications)
 # Run it on a Mac: Apple's tools (lipo, iconutil, hdiutil) only exist there.
 # Needs: Xcode command line tools (xcode-select --install) and Rust (https://rustup.rs).
-# Without a paid Apple developer certificate the app isn't signed by Apple: the first time,
-# right-click Dbnova > Apri (or System Settings > Privacy & Security > Apri comunque).
+# Without a paid Apple developer certificate the app isn't signed by Apple. The first time:
+#   macOS 15 and later: open Dbnova once and close the warning, then System Settings > Privacy &
+#     Security, at the bottom, "Open Anyway" (it's there only after trying to open the app, for
+#     about an hour);
+#   macOS 14 and earlier: right-click Dbnova > Open;
+#   any version: xattr -dr com.apple.quarantine /Applications/Dbnova.app
 # Set SIGN_ID="Developer ID Application: ..." to sign it with your certificate instead.
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -70,7 +70,10 @@ I dettagli sul comportamento (impostazioni predefinite, protocolli, compromessi)
 Le versioni pubblicate si scaricano dalle **[release di loSbarba/dbnova](https://github.com/loSbarba/dbnova/releases/latest)**. Le versioni fino alla 0.8.4 sono anche in `loSbarba/dbnova-releases`, che non viene più aggiornato.
 
 - **Windows:** `Dbnova-Setup-<versione>.exe`. Si installa per l'utente corrente, senza diritti di amministratore. L'installer non è firmato: se SmartScreen avvisa, scegli "Ulteriori informazioni" → "Esegui comunque".
-- **macOS:** `Dbnova-<versione>-macos.dmg`, un solo programma per Intel e Apple Silicon. Non è firmato da Apple: la prima volta si apre con tasto destro > **Apri**, oppure con `xattr -dr com.apple.quarantine /Applications/Dbnova.app`.
+- **macOS:** `Dbnova-<versione>-macos.dmg`, un solo programma per Intel e Apple Silicon. Non è firmato da Apple: la prima volta va autorizzato.
+  - macOS 15 e successivi: apri Dbnova una volta e chiudi l'avviso; poi in Impostazioni di Sistema > Privacy e sicurezza, in fondo, scegli **Apri comunque**. Il pulsante compare solo dopo aver provato ad aprire l'app e resta per circa un'ora;
+  - macOS 14 e precedenti: tasto destro su Dbnova > **Apri**;
+  - in alternativa, con qualsiasi versione, dal Terminale: `xattr -dr com.apple.quarantine /Applications/Dbnova.app`.
 - **Linux (x86_64):**
   - Debian, Ubuntu, Mint: `sudo apt install ./dbnova_<versione>_amd64.deb`;
   - altre distribuzioni: scompatta `Dbnova-<versione>-linux-x86_64.tar.gz` e lancia `./install.sh`;

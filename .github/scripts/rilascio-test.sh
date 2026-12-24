@@ -249,13 +249,23 @@ expect "senza riga EN: avviso nel log" grep -qF "non ha la frase in inglese" "$F
 expect "installazione per Windows" state_is \
     '.releases[0].body | contains("Dbnova-Setup-0.8.0.exe") and contains("Windows ha protetto il PC") and contains("Ulteriori informazioni") and contains("Esegui comunque")' true
 expect "installazione per macOS" state_is \
-    '.releases[0].body | contains("Dbnova-0.8.0-macos.dmg") and contains("tasto destro > **Apri**") and contains("xattr -dr com.apple.quarantine /Applications/Dbnova.app")' true
+    '.releases[0].body | contains("apri `Dbnova-0.8.0-macos.dmg`") and contains("trascina Dbnova in Applicazioni")' true
+expect "prima apertura su macOS 15 e successivi" state_is \
+    '.releases[0].body | contains("  - macOS 15 e successivi: ") and contains("Impostazioni di Sistema > Privacy e sicurezza") and contains("**Apri comunque**") and contains("circa un\u0027ora")' true
+expect "prima apertura su macOS 14 e precedenti" state_is \
+    '.releases[0].body | contains("  - macOS 14 e precedenti: tasto destro su Dbnova > **Apri**")' true
+expect "comando xattr nelle due lingue" state_is \
+    '.releases[0].body | [scan("`xattr -dr com.apple.quarantine /Applications/Dbnova.app`")] | length' 2
 expect "installazione per Linux" state_is \
     '.releases[0].body | contains("sudo apt install ./dbnova_0.8.0_amd64.deb") and contains("Dbnova-0.8.0-linux-x86_64.tar.gz") and contains("./install.sh")' true
 expect "installazione in inglese per Windows" state_is \
     '.releases[0].body | contains("## Installation\n") and contains("download `Dbnova-Setup-0.8.0.exe`") and contains("Windows protected your PC") and contains("**More info** → **Run anyway**")' true
 expect "installazione in inglese per macOS e Linux" state_is \
     '.releases[0].body | contains("open `Dbnova-0.8.0-macos.dmg`") and contains("unpack `Dbnova-0.8.0-linux-x86_64.tar.gz`")' true
+expect "prima apertura in inglese su macOS 15 e successivi" state_is \
+    '.releases[0].body | contains("  - macOS 15 and later: ") and contains("System Settings > Privacy & Security") and contains("**Open Anyway**") and contains("about an hour")' true
+expect "prima apertura in inglese su macOS 14 e precedenti" state_is \
+    '.releases[0].body | contains("  - macOS 14 and earlier: right-click Dbnova > **Open**")' true
 expect "l'inglese viene dopo l'italiano" state_is \
     '.releases[0].body | (index("## Installazione") < index("## Installation\n")) and (index("## Installation\n") < index("## Codice sorgente"))' true
 expect "link alla Code signing policy in inglese" state_is \

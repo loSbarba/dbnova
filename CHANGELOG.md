@@ -29,7 +29,8 @@ Le versioni pubblicate si scaricano da
 - macOS: le finestre di sistema, come quelle per aprire e salvare un file, seguono la lingua del Mac
   (italiano, oppure inglese per tutte le altre lingue) invece di essere sempre in italiano. Nel file
   `.dmg` non c'è più la cartella `Dbnova.iconset`, che non serviva, e quella su cui trascinare l'app
-  si chiama "Applications".
+  si chiama "Applications". Le istruzioni per la prima apertura valgono anche per macOS 15 e
+  successivi, dove "tasto destro > Apri" non basta più.
 
 ### Sicurezza
 - Aiuto > Copia diagnostica: nelle ultime righe del log anche il server e l'utente del tunnel SSH e i
