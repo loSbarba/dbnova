@@ -10,13 +10,19 @@ Le versioni pubblicate si scaricano da
 
 ## [Non rilasciato]
 
+## [0.9.0] - 2026-12-24
+
 ### Novità
 - Dbnova è disponibile anche in inglese. La lingua si sceglie in Preferenze > Generale, "Lingua /
   Language" (Automatica, Italiano, English), e cambia subito, senza riavviare. Chi usa già Dbnova
-  resta in italiano; nelle nuove installazioni si segue la lingua del sistema.
+  resta in italiano; nelle nuove installazioni Dbnova è in italiano se il sistema è in italiano, in
+  inglese negli altri casi.
 
 ### Miglioramenti
 - Snippet: il punto in cui finisce il cursore si può scrivere sia `${cursore}` sia `${cursor}`.
+- macOS: il file `.dmg` contiene solo Dbnova e la cartella "Applications" su cui trascinarlo. Le
+  istruzioni per la prima apertura valgono anche per macOS 15 e successivi, dove
+  "tasto destro > Apri" non basta più.
 
 ### Correzioni
 - Quando c'è una cosa sola i testi sono al singolare: "1 riga", "1 modifica in sospeso", "Fatto: 1
@@ -27,10 +33,7 @@ Le versioni pubblicate si scaricano da
 - Il tasto Canc con una connessione selezionata nell'albero chiede "Eliminare la connessione?",
   come indicato nel menu Modifica: prima non faceva niente.
 - macOS: le finestre di sistema, come quelle per aprire e salvare un file, seguono la lingua del Mac
-  (italiano, oppure inglese per tutte le altre lingue) invece di essere sempre in italiano. Nel file
-  `.dmg` non c'è più la cartella `Dbnova.iconset`, che non serviva, e quella su cui trascinare l'app
-  si chiama "Applications". Le istruzioni per la prima apertura valgono anche per macOS 15 e
-  successivi, dove "tasto destro > Apri" non basta più.
+  (italiano, oppure inglese per tutte le altre lingue) invece di essere sempre in italiano.
 
 ### Sicurezza
 - Aiuto > Copia diagnostica: nelle ultime righe del log anche il server e l'utente del tunnel SSH e i
