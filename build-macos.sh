@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Dbnova for macOS (Apple Silicon and Intel in one program) and packs it in dist/:
-#   Dbnova-<version>-macos.dmg   (open it and drag Dbnova into Applicazioni)
+#   Dbnova-<version>-macos.dmg   (open it and drag Dbnova into Applications)
 # Run it on a Mac: Apple's tools (lipo, iconutil, hdiutil) only exist there.
 # Needs: Xcode command line tools (xcode-select --install) and Rust (https://rustup.rs).
 # Without a paid Apple developer certificate the app isn't signed by Apple: the first time,
@@ -22,8 +22,10 @@ cargo build --release --target aarch64-apple-darwin --target-dir "$TARGET_DIR"
 cargo build --release --target x86_64-apple-darwin --target-dir "$TARGET_DIR"
 
 mkdir -p dist
+# $stage becomes the dmg as it is: whatever is only needed to build goes in $work
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$stage" "$work"' EXIT
 app="$stage/Dbnova.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create -output "$app/Contents/MacOS/dbnova" \
@@ -44,7 +46,7 @@ if [ -n "${CI:-}" ]; then
 fi
 
 # icon: every size Apple asks for, from the 1024 px PNG build.rs draws
-iconset="$stage/Dbnova.iconset"
+iconset="$work/Dbnova.iconset"
 mkdir -p "$iconset"
 for s in 16 32 128 256 512; do
     sips -z $s $s installer/app.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
@@ -53,6 +55,8 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/Dbnova.icns"
 
+# CFBundleLocalizations: the languages of the app (src/i18n.rs), so the Mac's own windows (open,
+# save, permissions) follow the user's language instead of always being in Italian
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -67,6 +71,7 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
     <key>CFBundleDevelopmentRegion</key><string>it</string>
+    <key>CFBundleLocalizations</key><array><string>it</string><string>en</string></array>
     <key>LSMinimumSystemVersion</key><string>10.13</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -79,7 +84,7 @@ codesign --force --deep --options runtime --sign "${SIGN_ID:--}" "$app"
 
 dmg="dist/Dbnova-$version-macos.dmg"
 rm -f "$dmg"
-ln -s /Applications "$stage/Applicazioni"
+ln -s /Applications "$stage/Applications"
 
 # hdiutil sizes the image by itself and on some runners fails with "No space left on device"
 # even with plenty of free disk. So: give it an explicit size (the tools that make dmg files do

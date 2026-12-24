@@ -26,6 +26,9 @@ Le versioni pubblicate si scaricano da
   Popolari, Analitici, File, Incorporati, Serie temporali, Ricerca full-text).
 - Il tasto Canc con una connessione selezionata nell'albero chiede "Eliminare la connessione?",
   come indicato nel menu Modifica: prima non faceva niente.
+- macOS: le finestre di sistema, come quelle per aprire e salvare un file, seguono la lingua del Mac
+  (italiano o inglese) invece di essere sempre in italiano. Nel file `.dmg` non c'è più la cartella
+  `Dbnova.iconset`, che non serviva, e quella su cui trascinare l'app si chiama "Applications".
 
 ### Sicurezza
 - Aiuto > Copia diagnostica: nelle ultime righe del log anche il server e l'utente del tunnel SSH e i
